@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 229,
+      "date": "2026-11-24",
+      "notes": [
+        "New: Play flies the stops in your remarks too: low approach, touch and go, pickup, drop off and hot refuel each have their own animation.",
+        "Improved: Play always starts zoomed in on the departure runway and shows the runways at every airport on the route.",
+        "Improved: The day bar in Log flight has calmer colours: a pale sun for day instead of yellow, and a thinner bar."
+      ]
+    },
+    {
       "id": 228,
       "date": "2026-11-24",
       "notes": [

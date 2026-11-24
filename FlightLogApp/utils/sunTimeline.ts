@@ -9,13 +9,15 @@ export type SunPhase = 'day' | 'twilight' | 'night';
 
 // Samma färger överallt: guld = dag, solnedgångstoning = skymning, blålila = natt. Cyan är bara för det man trycker på.
 export const SUN = {
-  day: '#FFB830',
-  twilight: '#F2784B',
-  night: '#6C8CFF',
+  // "Pale sun" (användarens val 2026-11-24): mjuk gräddvit dag i stället för gult.
+  day: '#EEDDB0',
+  dayText: '#F2E2B8',
+  twilight: '#E0A48A',
+  night: '#5470D8',
   nightText: '#A9BEFF',
   nightOnMap: '#8FA8FF',
   // Skymningens toning dag → natt (gryningen vänds).
-  twilightGradient: ['#FFB830', '#F2784B', '#B25FB0', '#6C8CFF'] as const,
+  twilightGradient: ['#EEDDB0', '#E0A48A', '#8E6FB8', '#5470D8'] as const,
 };
 
 export const phaseOf = (s: SunState): SunPhase => (s === 'day' ? 'day' : s === 'night' ? 'night' : 'twilight');

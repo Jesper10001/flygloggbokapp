@@ -14,7 +14,7 @@ import { getVisitedAirportIcaos, getVisitedAirportDates, getAirportLandingCounts
 import { LatestFlightCard } from './logbook-page/LatestFlightCard';
 import { useReplay } from './milestones/ReplayKit';
 import type { GeoPt } from './milestones/MilestoneMap';
-import { FlightReplayLayer, buildReplay, replayTotal, replayProgress, replayCaption, replayLandFit, replayChip, type ReplayFlight } from './FlightReplay';
+import { FlightReplayLayer, buildReplay, replayTotal, replayProgress, replayCaption, replayFit, replayChip, type ReplayFlight } from './FlightReplay';
 import { ReplayChip } from './ReplayChip';
 import { getAirportCoordinates, getAllTemporaryPlaces, getSeedAirports } from '../db/icao';
 import runwayData from '../assets/runways.json';
@@ -256,8 +256,8 @@ export function AirportMapWidget({ compact = false, rightSlot, asButton = false 
     if (!selectedAirport) return;
     let alive = true;
     (async () => {
-      // Helst senaste flygningen FRÅN flygplatsen: då startar farkosten på banan som i Global map.
-      // Finns ingen, senaste till eller från (utan banstart).
+      // Helst senaste flygningen FRÅN flygplatsen, annars senaste till eller från. Play startar alltid inzoomat
+      // på avgångsbanan (design 2026-11-24).
       const fromF = await getLastFlightAt(selectedAirport, 'from');
       const f = fromF ?? await getLastFlightAt(selectedAirport, 'any');
       if (!f) return;
@@ -269,16 +269,14 @@ export function AirportMapWidget({ compact = false, rightSlot, asButton = false 
       };
       const [dep, arr] = await Promise.all([where(f.dep_place.trim().toUpperCase()), where(f.arr_place.trim().toUpperCase())]);
       if (!dep || !arr || !alive) return;
-      const r = await buildReplay(selectedAirport, f, dep, arr, !!fromF);
+      const r = await buildReplay(selectedAirport, f, dep, arr);
       if (alive) setReplayCand(r);
     })().catch(() => {});
     return () => { alive = false; };
   }, [selectedAirport, airports]);
 
-  // Med banstart (roll) som i Global map: 2,2 s på banan (inzoomat) innan kartan ramar in båda flygplatserna.
-  const PLAY_PRE = 2.2;
-  const pre = replayCand?.roll ? PLAY_PRE : 0;
-  const REPLAY_TOTAL = replayTotal(pre); // s: (banan) ~1 s inramning, 4,8 s flygning, 1,2 s landning
+  // Längden beror på flygningen (stopp, etapper): FlightReplay bygger hela tidslinjen.
+  const REPLAY_TOTAL = replayTotal(replayCand);
   const replay = useReplay(REPLAY_TOTAL);
   // Zoom: in på vald flygplats med banorna utritade (GlobalAirportMap focus); länderlistan döljs under tiden.
   const [zoomed, setZoomed] = useState(false);
@@ -292,7 +290,6 @@ export function AirportMapWidget({ compact = false, rightSlot, asButton = false 
   const startReplay = () => {
     if (!replayCand) return;
     setMetarPopup(null);
-    if (replayCand.roll) setZoomed(true); // startar på banan → zooma in dit först, som i Global map
     replay.seek(0);
     setReplayOn(true);
     replay.play();
@@ -318,7 +315,7 @@ export function AirportMapWidget({ compact = false, rightSlot, asButton = false 
   }, [replayOn, cardShift]);
   const [cardH, setCardH] = useState(150);
   const [flightCardH, setFlightCardH] = useState(150);
-  const fly = replayProgress(replay.t, pre);
+  const fly = replayCand ? replayProgress(replay.t, replayCand) : 0;
 
   if (!allIcaos.length) return null;
 
@@ -460,15 +457,14 @@ export function AirportMapWidget({ compact = false, rightSlot, asButton = false 
                 // Valt land: konturen i guld (zoomen är densamma som förut, ramad kring besökta flygplatser).
                 goldOutline={selectedCountry ? (() => { const rings = countryOutline(selectedCountry); return rings ? { key: selectedCountry, rings } : null; })() : null}
                 focus={focusRow}
-                fitTo={replayOn && replayCand && replay.t >= pre - 0.15 ? {
-                  // Under landningen: in på finalen och banan (replayLandFit), annars båda flygplatserna
-                  key: replayLandFit(replayCand, replay.t, pre) ? `land-${replayCand.flight.id}` : `play-${replayCand.flight.id}`,
-                  pts: replayLandFit(replayCand, replay.t, pre) ?? [replayCand.dep, replayCand.arr],
-                  padding: { top: insets.top + 8 + cardH + 44, bottom: insets.bottom + 6 + flightCardH + 44, left: 56, right: 56 },
+                fitTo={replayOn && replayCand ? {
+                  // Inzoomat på banan, stoppen och landningen, etapperna inramade (replayFit)
+                  ...replayFit(replayCand, replay.t),
+                  padding: { top: insets.top + 8 + cardH + 64, bottom: insets.bottom + 6 + flightCardH + 44, left: 56, right: 56 },
                   endAt: !zoomed && replayCand.arrIcao !== selectedAirport && airports.some((a) => a.icao === replayCand.arrIcao) ? replayCand.arr : null,
                 } : null}
               >
-                {replayOn && replayCand && <FlightReplayLayer r={replayCand} t={replay.t} pre={pre} playing={replay.playing} />}
+                {replayOn && replayCand && <FlightReplayLayer r={replayCand} t={replay.t} playing={replay.playing} />}
               </GlobalAirportMap>
             );
           })()}
@@ -511,14 +507,14 @@ export function AirportMapWidget({ compact = false, rightSlot, asButton = false 
 
           {/* Skylten under landningen: inflygningens typ och skedet */}
           {replayOn && replayCand && (() => {
-            const chip = replayChip(replayCand, replay.t, pre);
+            const chip = replayChip(replayCand, replay.t);
             return chip ? <ReplayChip {...chip} top={insets.top + 56 + cardH - 48 + 10} /> : null;
           })()}
           {/* Uppspelningen: det avskalade flygkortet i länderlistans ställe */}
           {replayOn && replayCand && (
             <View pointerEvents="none" onLayout={(e) => setFlightCardH(e.nativeEvent.layout.height)}
               style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 6 }}>
-              <LatestFlightCard flight={replayCand.flight} accent={Colors.primary} placeNames={{}} onPress={() => {}} bare progress={fly} caption={replayCaption(replayCand)} />
+              <LatestFlightCard flight={replayCand.flight} accent={Colors.primary} placeNames={{}} onPress={() => {}} bare progress={fly} progressMarks={replayCand.marks} caption={replayCaption(replayCand)} />
             </View>
           )}
 

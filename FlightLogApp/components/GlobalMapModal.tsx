@@ -21,7 +21,7 @@ import { getAirportLandingCounts, getAirportLastFlight, getLastFlightAt, getSett
 import { formatCoord, COORD_SYSTEMS, type CoordSystem } from '../utils/coords';
 import { LatestFlightCard } from './logbook-page/LatestFlightCard';
 import { useReplay } from './milestones/ReplayKit';
-import { FlightReplayLayer, buildReplay, replayTotal, replayProgress, replayCaption, replayLandFit, replayChip, type ReplayFlight } from './FlightReplay';
+import { FlightReplayLayer, buildReplay, replayTotal, replayProgress, replayCaption, replayFit, replayChip, type ReplayFlight } from './FlightReplay';
 import { ReplayChip } from './ReplayChip';
 import { getRunwayIndex, SURFACE_FILTERS, surfaceBit } from '../utils/runways';
 import { countryNameFull } from '../constants/countryNames';
@@ -193,9 +193,8 @@ export function GlobalMapModal({ visible, onClose }: { visible: boolean; onClose
     copiedTimer.current = setTimeout(() => setCoordCopied(false), 1600);
   };
 
-  const PLAY_PRE = 2.2;
   const [playCand, setPlayCand] = useState<(ReplayFlight & { arrRow: SeedRow }) | null>(null);
-  const play = useReplay(replayTotal(PLAY_PRE));
+  const play = useReplay(replayTotal(playCand));
   const [playOn, setPlayOn] = useState(false);
   const playGuardRef = useRef(0); // fram till den tiden får en utzoomning inte avmarkera flygplatsen
   const [playCardH, setPlayCardH] = useState(150);
@@ -209,7 +208,7 @@ export function GlobalMapModal({ visible, onClose }: { visible: boolean; onClose
       if (!f) return;
       const arrRow = seedData.find((r) => r[0] === f.arr_place.trim().toUpperCase());
       if (!arrRow) return;
-      const r = await buildReplay(focusAirport[0], f, { lat: focusAirport[4], lon: focusAirport[5] }, { lat: arrRow[4], lon: arrRow[5] }, true);
+      const r = await buildReplay(focusAirport[0], f, { lat: focusAirport[4], lon: focusAirport[5] }, { lat: arrRow[4], lon: arrRow[5] });
       if (alive) setPlayCand({ ...r, arrRow });
     })().catch(() => {});
     return () => { alive = false; };
@@ -232,7 +231,7 @@ export function GlobalMapModal({ visible, onClose }: { visible: boolean; onClose
   };
   // Klar → ankomstflygplatsen blir vald: kartan zoomar in där (GlobalAirportMap focus) och dess kort visas.
   useEffect(() => {
-    if (!playOn || play.playing || play.t < replayTotal(PLAY_PRE) - 0.01) return;
+    if (!playOn || play.playing || play.t < replayTotal(playCand) - 0.01) return;
     const id = setTimeout(() => {
       const to = playCand?.arrRow;
       playGuardRef.current = Date.now() + 2000;
@@ -821,18 +820,17 @@ export function GlobalMapModal({ visible, onClose }: { visible: boolean; onClose
             neighborShapes={neighborShapes}
             onSelectNeighbor={handleSelectNeighbor}
             frameRegion={clusterMode ? undefined : frameRegion}
-            fitTo={playOn && playCand && play.t >= PLAY_PRE - 0.15 ? {
-              // Under landningen: in på finalen och banan (replayLandFit), annars båda flygplatserna
-              key: replayLandFit(playCand, play.t, PLAY_PRE) ? `land-${playCand.flight.id}` : `play-${playCand.flight.id}`,
-              pts: replayLandFit(playCand, play.t, PLAY_PRE) ?? [playCand.dep, playCand.arr],
-              padding: { top: insets.top + 8 + playCardH + 44, bottom: insets.bottom + 6 + playFlightH + 44, left: 56, right: 56 },
+            fitTo={playOn && playCand ? {
+              // Inzoomat på banan, stoppen och landningen, etapperna inramade (replayFit)
+              ...replayFit(playCand, play.t),
+              padding: { top: insets.top + 8 + playCardH + 64, bottom: insets.bottom + 6 + playFlightH + 44, left: 56, right: 56 },
             } : null}
             ownCompass
             onHeading={(h) => setMapHeading(Math.round(h))}
             camCmd={camCmd}
             showsUser={!!userPos}
           >
-            {playOn && playCand && <FlightReplayLayer r={playCand} t={play.t} pre={PLAY_PRE} playing={play.playing} labels />}
+            {playOn && playCand && <FlightReplayLayer r={playCand} t={play.t} playing={play.playing} labels />}
             {/* News: platserna i listan; vald post lyser (större prick med gloria). */}
             {newsOpen && newsPts.map((p) => {
               const sel = p.icao === newsSel;
@@ -1499,13 +1497,13 @@ export function GlobalMapModal({ visible, onClose }: { visible: boolean; onClose
         {/* Play: det avskalade flygkortet längst ner */}
         {/* Skylten under landningen: inflygningens typ och skedet ("ILS 19 · On glide path 3°") */}
         {playOn && playCand && (() => {
-          const chip = replayChip(playCand, play.t, PLAY_PRE);
+          const chip = replayChip(playCand, play.t);
           return chip ? <ReplayChip {...chip} top={insets.top + 8 + playCardH + 10} /> : null;
         })()}
         {playOn && playCand && (
           <View pointerEvents="none" onLayout={(e) => setPlayFlightH(e.nativeEvent.layout.height)}
             style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 6, zIndex: 16 }}>
-            <LatestFlightCard flight={playCand.flight} accent={Colors.primary} placeNames={{}} onPress={() => {}} bare progress={replayProgress(play.t, PLAY_PRE)} caption={replayCaption(playCand)} />
+            <LatestFlightCard flight={playCand.flight} accent={Colors.primary} placeNames={{}} onPress={() => {}} bare progress={replayProgress(play.t, playCand)} progressMarks={playCand.marks} caption={replayCaption(playCand)} />
           </View>
         )}
 

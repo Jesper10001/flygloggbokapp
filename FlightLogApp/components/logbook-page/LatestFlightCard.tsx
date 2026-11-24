@@ -13,7 +13,7 @@ import { roleLabel, isPicFlight, arrUtc, parseDate } from './flightDisplay';
 import { NightRoute } from './NightRoute';
 import { useNightFraction } from './useNightFraction';
 
-export function LatestFlightCard({ flight: f, accent, placeNames, onPress, onAddPhoto, onShare, onShareFile, showLabel = true, bare = false, progress, caption }: {
+export function LatestFlightCard({ flight: f, accent, placeNames, onPress, onAddPhoto, onShare, onShareFile, showLabel = true, bare = false, progress, progressMarks, caption }: {
   flight: Flight; accent: string; placeNames: Record<string, string>; onPress: () => void;
   onAddPhoto?: (flight: Flight) => void; // snabbknapp för att lägga till media (visas bara utan befintligt media)
   onShare?: (flight: Flight) => void;     // dela flygningen med sin second pilot (rund ikon i headern); visas bara när den är satt
@@ -21,6 +21,7 @@ export function LatestFlightCard({ flight: f, accent, placeNames, onPress, onAdd
   showLabel?: boolean; // false på icke-senaste kort i karusellen → datumet står till vänster i stället för rubriken
   bare?: boolean;      // avskalat (uppspelningen i Visited airports): ingen rubrikrad med datum och knappar, 20 % genomskinligt
   progress?: number;   // 0–1: tunn förloppslinje längst ner (uppspelningen)
+  progressMarks?: number[]; // 0–1: guldmarkeringar på förloppslinjen (Plays stopp)
   caption?: string;    // bare: rubrikrad överst, t.ex. "25/01/24 · Last flight from ETHB"
 }) {
   const { formatTime, timeFormat } = useTimeFormat();
@@ -149,6 +150,9 @@ export function LatestFlightCard({ flight: f, accent, placeNames, onPress, onAdd
         {progress != null && (
           <View style={{ height: 3, backgroundColor: 'rgba(255,255,255,0.10)' }}>
             <View style={{ height: 3, width: `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%`, backgroundColor: accent }} />
+            {progressMarks?.map((m, i) => (
+              <View key={i} style={{ position: 'absolute', top: -3, left: `${m * 100}%`, marginLeft: -1.5, width: 3, height: 9, borderRadius: 2, backgroundColor: '#FFB830' }} />
+            ))}
           </View>
         )}
       </TouchableOpacity>

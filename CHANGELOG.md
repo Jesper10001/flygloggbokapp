@@ -10,6 +10,9 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### What's New
 
+- New: Play flies the stops in your remarks too: low approach, touch and go, pickup, drop off and hot refuel each have their own animation.
+- Improved: Play always starts zoomed in on the departure runway and shows the runways at every airport on the route.
+- Improved: The day bar in Log flight has calmer colours: a pale sun for day instead of yellow, and a thinner bar.
 - New: Play lands on a runway at the arrival airport, flying the approach you logged (for example ILS 19), with its name on screen. Without runway data the aircraft or helicopter descends in a turn over the field.
 - Improved: Switching between Dashboard, Logbook and Insights is quicker, without short freezes.
 - Improved: Edit flights in drone mode works like in pilot mode: tap the pen next to Logbook, pick a column, then the flights. Remarks, delete and duplicates are new.
@@ -46,6 +49,8 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- Play (Global map + Visited airports) omskriven efter designen 2026-11-24 (artifact Hn6EHQxheL9hnyjwvvziAH): components/FlightReplay.tsx bygger en tidslinje av delar (start på banan, etapper, stopp ur remarks "ICAO LA/TnG/PU/DO/HR [- APP RWY]", landning) med eget förfarande per stopptyp för flygplan och helikopter; kameran (replayFit) zoomar in på varje bana/stopp/landning och ramar in etapperna; banorna ritas vid alla flygplatser i rutten (aktiv bana cyan); skylten har en tag-rad (STOP 1 · ESSB · LOW APPROACH); flygkortets förloppslinje får guldmarkeringar per stopp (LatestFlightCard progressMarks). Rättat: Visited airports zoomade bara in när flygningen startade från vald flygplats, banan ritades bara vid avgången, och loggad "ILS 19" hittade inte 19L/19R (numret räcker nu, längsta banan väljs). Test: scripts/test-flight-replay.cjs [notes 229].
+- Dagsbaren (SunStrip) och Sun route: färgsetet "Pale sun" (dag #EEDDB0, skymning #E0A48A → #8E6FB8, natt #5470D8; soltext #F2E2B8 via nya SUN.dayText), baren 8 px i stället för 12 (utils/sunTimeline.ts, components/sun/SunStrip.tsx) [notes 229].
 - Väderkortet: UTC/zon-växeln flyttad till vänster bredvid Map så att METAR-tiden till höger aldrig kapas ("METAR 05:5…").
 - Play (FlightReplay.tsx, design artifact Xbqp4hTxLnfjQ1qZvt5oB2): flygningen går till finalens början (4 NM före tröskeln), sedan en landningsfas (3,2 s) där kartan zoomar in (replayLandFit → fitTo-nyckel land-…) och farkosten flyger finalen, sätter sig på tröskeln och rullar ut till halva banan. Banan: den loggade ankomstinflygningen i remarks ("ESDF ILS 19", arrivalApproach mot ALL_APPROACHES) väljer bana, annars den vars landningsriktning ligger närmast kursen in. Loggad inflygning: fjäder för ILS/LOC/GLS/PAR/SRA, FAF, cyan centrumlinje; ReplayChip-skylten (typ + skede: Localizer captured / On glide path 3° / On final / Touchdown / Landed). Utan banedata: sjunkande sväng (290°, 0,6 NM) över platsen och sättning på punkten. Samma symboler (AircraftIcon) och samma flygkort som förut. replayTotal = pre + 11. Väderkortets rubrik omvänd (Map vänster, UTC/zon mitten, METAR + kategori höger).
 - Väderkortet (MapWxPanel): rubriken omvänd — Map/✕ till vänster, UTC/zon-växeln i mitten, METAR-tid och kategori (med ev. annan stations ICAO under) till höger.

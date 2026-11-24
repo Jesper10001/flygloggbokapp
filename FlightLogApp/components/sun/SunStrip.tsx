@@ -13,7 +13,7 @@ const EVENT_ICON: Record<SunEventKind, keyof typeof MaterialCommunityIcons.glyph
   sunset: 'weather-sunset-down', night: 'weather-night', nightEnd: 'weather-night', sunrise: 'weather-sunset-up',
 };
 const EVENT_LABEL: Record<SunEventKind, string> = { sunset: 'Sunset', night: 'Night', nightEnd: 'Night ends', sunrise: 'Sunrise' };
-export const eventColor = (k: SunEventKind) => (k === 'night' || k === 'nightEnd' ? SUN.nightText : SUN.day);
+export const eventColor = (k: SunEventKind) => (k === 'night' || k === 'nightEnd' ? SUN.nightText : SUN.dayText);
 
 export function SunBar({ tl, height = 12 }: { tl: SunTimeline; height?: number }) {
   return (
@@ -129,8 +129,8 @@ export function SunStrip({ tl, nightLabel, nvgPct = 0 }: { tl: SunTimeline; nigh
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: GAP }}>
         <Text style={side}>T/O</Text>
         <View style={{ flex: 1 }}>
-          <SunBar tl={tl} height={12} />
-          {glow ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: `${glow.l}%`, width: `${glow.w}%`, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.45)' }} /> : null}
+          <SunBar tl={tl} height={8} />
+          {glow ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: `${glow.l}%`, width: `${glow.w}%`, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.45)' }} /> : null}
           {redR > 0 ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: `${validR}%`, width: `${redR}%`, backgroundColor: 'rgba(255,77,106,0.7)' }} /> : null}
           {redL > 0 ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: `${validL - redL}%`, width: `${redL}%`, backgroundColor: 'rgba(255,77,106,0.7)' }} /> : null}
         </View>
