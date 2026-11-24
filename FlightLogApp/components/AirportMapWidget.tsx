@@ -14,7 +14,8 @@ import { getVisitedAirportIcaos, getVisitedAirportDates, getAirportLandingCounts
 import { LatestFlightCard } from './logbook-page/LatestFlightCard';
 import { useReplay } from './milestones/ReplayKit';
 import type { GeoPt } from './milestones/MilestoneMap';
-import { FlightReplayLayer, buildReplay, replayTotal, replayProgress, replayCaption, type ReplayFlight } from './FlightReplay';
+import { FlightReplayLayer, buildReplay, replayTotal, replayProgress, replayCaption, replayLandFit, replayChip, type ReplayFlight } from './FlightReplay';
+import { ReplayChip } from './ReplayChip';
 import { getAirportCoordinates, getAllTemporaryPlaces, getSeedAirports } from '../db/icao';
 import runwayData from '../assets/runways.json';
 import { getRunways } from '../utils/runways';
@@ -460,8 +461,9 @@ export function AirportMapWidget({ compact = false, rightSlot, asButton = false 
                 goldOutline={selectedCountry ? (() => { const rings = countryOutline(selectedCountry); return rings ? { key: selectedCountry, rings } : null; })() : null}
                 focus={focusRow}
                 fitTo={replayOn && replayCand && replay.t >= pre - 0.15 ? {
-                  key: `play-${replayCand.flight.id}`,
-                  pts: [replayCand.dep, replayCand.arr],
+                  // Under landningen: in på finalen och banan (replayLandFit), annars båda flygplatserna
+                  key: replayLandFit(replayCand, replay.t, pre) ? `land-${replayCand.flight.id}` : `play-${replayCand.flight.id}`,
+                  pts: replayLandFit(replayCand, replay.t, pre) ?? [replayCand.dep, replayCand.arr],
                   padding: { top: insets.top + 8 + cardH + 44, bottom: insets.bottom + 6 + flightCardH + 44, left: 56, right: 56 },
                   endAt: !zoomed && replayCand.arrIcao !== selectedAirport && airports.some((a) => a.icao === replayCand.arrIcao) ? replayCand.arr : null,
                 } : null}
@@ -507,6 +509,11 @@ export function AirportMapWidget({ compact = false, rightSlot, asButton = false 
             );
           })()}
 
+          {/* Skylten under landningen: inflygningens typ och skedet */}
+          {replayOn && replayCand && (() => {
+            const chip = replayChip(replayCand, replay.t, pre);
+            return chip ? <ReplayChip {...chip} top={insets.top + 56 + cardH - 48 + 10} /> : null;
+          })()}
           {/* Uppspelningen: det avskalade flygkortet i länderlistans ställe */}
           {replayOn && replayCand && (
             <View pointerEvents="none" onLayout={(e) => setFlightCardH(e.nativeEvent.layout.height)}

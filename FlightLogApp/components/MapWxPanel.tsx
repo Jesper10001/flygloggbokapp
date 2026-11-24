@@ -95,18 +95,22 @@ export function MapWxPanel({ icao, height, onMap, onClose, translucent = false, 
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: translucent ? 'rgba(15,30,58,0.8)' : 'rgba(15,30,58,0.97)' }} />
       <LinearGradient colors={[accent + '1F', 'rgba(15,30,58,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
 
-      {/* Rubrik: kategori, METAR-tid och ålder, Map */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, paddingLeft: 12, paddingRight: 8, borderBottomWidth: 1, borderBottomColor: line }}>
-        {/* Väder från en annan flygplats: dess ICAO-kod i liten text under kategorin */}
-        <View style={{ alignItems: 'center', gap: 2 }}>
-          {wx?.category ? <Pill cat={wx.category} /> : <Text style={{ fontFamily: FONT_MONO, fontSize: 11, fontWeight: '800', letterSpacing: 1.6, color: accent }}>WEATHER</Text>}
-          {!!wx?.metarStation && wx.metarStation !== icao && (
-            <Text style={{ fontFamily: FONT_MONO, fontSize: 10, color: SUB }} accessibilityLabel={`Weather from ${wx.metarStation}`}>{wx.metarStation}</Text>
-          )}
+      {/* Rubrik (2026-11-23): Map/✕ till vänster, UTC/zon-växeln i mitten, METAR-tid och kategori till höger */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, paddingLeft: 8, paddingRight: 12, borderBottomWidth: 1, borderBottomColor: line }}>
+        <View style={{ flex: 1, alignItems: 'flex-start' }}>
+          {onMap ? (
+            <TouchableOpacity onPress={onMap} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Show map"
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 11, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', backgroundColor: 'rgba(10,22,40,0.9)' }}>
+              <Ionicons name="map-outline" size={13} color="#fff" />
+              <Text style={{ color: '#fff', fontSize: 12.5, fontWeight: '800' }}>Map</Text>
+            </TouchableOpacity>
+          ) : onClose ? (
+            <TouchableOpacity onPress={onClose} hitSlop={6} accessibilityRole="button" accessibilityLabel="Close weather"
+              style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', backgroundColor: 'rgba(255,255,255,0.10)' }}>
+              <Ionicons name="close" size={18} color="#fff" />
+            </TouchableOpacity>
+          ) : null}
         </View>
-        <Text numberOfLines={1} style={{ flex: 1, fontFamily: FONT_MONO, fontSize: 10.5, color: ageColor, fontWeight: min != null && min > 60 ? '700' : '500' }}>
-          {state === 'loading' ? '' : wx?.metarObsMs != null ? `METAR ${clock(wx.metarObsMs)}` : ''}
-        </Text>
         {nowOff != null && (
           <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', borderRadius: 13, borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' }}>
             {[false, true].map((l) => (
@@ -117,18 +121,18 @@ export function MapWxPanel({ icao, height, onMap, onClose, translucent = false, 
             ))}
           </View>
         )}
-        {onMap ? (
-          <TouchableOpacity onPress={onMap} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Show map"
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 11, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', backgroundColor: 'rgba(10,22,40,0.9)' }}>
-            <Ionicons name="map-outline" size={13} color="#fff" />
-            <Text style={{ color: '#fff', fontSize: 12.5, fontWeight: '800' }}>Map</Text>
-          </TouchableOpacity>
-        ) : onClose ? (
-          <TouchableOpacity onPress={onClose} hitSlop={6} accessibilityRole="button" accessibilityLabel="Close weather"
-            style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', backgroundColor: 'rgba(255,255,255,0.10)' }}>
-            <Ionicons name="close" size={18} color="#fff" />
-          </TouchableOpacity>
-        ) : null}
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
+          <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: FONT_MONO, fontSize: 10.5, color: ageColor, fontWeight: min != null && min > 60 ? '700' : '500' }}>
+            {state === 'loading' ? '' : wx?.metarObsMs != null ? `METAR ${clock(wx.metarObsMs)}` : ''}
+          </Text>
+          {/* Väder från en annan flygplats: dess ICAO-kod i liten text under kategorin */}
+          <View style={{ alignItems: 'center', gap: 2 }}>
+            {wx?.category ? <Pill cat={wx.category} /> : <Text style={{ fontFamily: FONT_MONO, fontSize: 11, fontWeight: '800', letterSpacing: 1.6, color: accent }}>WEATHER</Text>}
+            {!!wx?.metarStation && wx.metarStation !== icao && (
+              <Text style={{ fontFamily: FONT_MONO, fontSize: 10, color: SUB }} accessibilityLabel={`Weather from ${wx.metarStation}`}>{wx.metarStation}</Text>
+            )}
+          </View>
+        </View>
       </View>
 
       {state === 'loading' ? (

@@ -21,7 +21,8 @@ import { getAirportLandingCounts, getAirportLastFlight, getLastFlightAt, getSett
 import { formatCoord, COORD_SYSTEMS, type CoordSystem } from '../utils/coords';
 import { LatestFlightCard } from './logbook-page/LatestFlightCard';
 import { useReplay } from './milestones/ReplayKit';
-import { FlightReplayLayer, buildReplay, replayTotal, replayProgress, replayCaption, type ReplayFlight } from './FlightReplay';
+import { FlightReplayLayer, buildReplay, replayTotal, replayProgress, replayCaption, replayLandFit, replayChip, type ReplayFlight } from './FlightReplay';
+import { ReplayChip } from './ReplayChip';
 import { getRunwayIndex, SURFACE_FILTERS, surfaceBit } from '../utils/runways';
 import { countryNameFull } from '../constants/countryNames';
 import { COUNTRY_POPULATION, formatPopulation } from '../constants/countryPopulation';
@@ -821,8 +822,9 @@ export function GlobalMapModal({ visible, onClose }: { visible: boolean; onClose
             onSelectNeighbor={handleSelectNeighbor}
             frameRegion={clusterMode ? undefined : frameRegion}
             fitTo={playOn && playCand && play.t >= PLAY_PRE - 0.15 ? {
-              key: `play-${playCand.flight.id}`,
-              pts: [playCand.dep, playCand.arr],
+              // Under landningen: in på finalen och banan (replayLandFit), annars båda flygplatserna
+              key: replayLandFit(playCand, play.t, PLAY_PRE) ? `land-${playCand.flight.id}` : `play-${playCand.flight.id}`,
+              pts: replayLandFit(playCand, play.t, PLAY_PRE) ?? [playCand.dep, playCand.arr],
               padding: { top: insets.top + 8 + playCardH + 44, bottom: insets.bottom + 6 + playFlightH + 44, left: 56, right: 56 },
             } : null}
             ownCompass
@@ -1495,6 +1497,11 @@ export function GlobalMapModal({ visible, onClose }: { visible: boolean; onClose
         })()}
 
         {/* Play: det avskalade flygkortet längst ner */}
+        {/* Skylten under landningen: inflygningens typ och skedet ("ILS 19 · On glide path 3°") */}
+        {playOn && playCand && (() => {
+          const chip = replayChip(playCand, play.t, PLAY_PRE);
+          return chip ? <ReplayChip {...chip} top={insets.top + 8 + playCardH + 10} /> : null;
+        })()}
         {playOn && playCand && (
           <View pointerEvents="none" onLayout={(e) => setPlayFlightH(e.nativeEvent.layout.height)}
             style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 6, zIndex: 16 }}>

@@ -10,6 +10,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### What's New
 
+- New: Play lands on a runway at the arrival airport, flying the approach you logged (for example ILS 19), with its name on screen. Without runway data the aircraft or helicopter descends in a turn over the field.
 - Improved: Switching between Dashboard, Logbook and Insights is quicker, without short freezes.
 - Improved: Edit flights in drone mode works like in pilot mode: tap the pen next to Logbook, pick a column, then the flights. Remarks, delete and duplicates are new.
 - Improved: The Add media button on the drone dashboard looks the same as in pilot mode.
@@ -45,6 +46,8 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- Play (FlightReplay.tsx, design artifact Xbqp4hTxLnfjQ1qZvt5oB2): flygningen går till finalens början (4 NM före tröskeln), sedan en landningsfas (3,2 s) där kartan zoomar in (replayLandFit → fitTo-nyckel land-…) och farkosten flyger finalen, sätter sig på tröskeln och rullar ut till halva banan. Banan: den loggade ankomstinflygningen i remarks ("ESDF ILS 19", arrivalApproach mot ALL_APPROACHES) väljer bana, annars den vars landningsriktning ligger närmast kursen in. Loggad inflygning: fjäder för ILS/LOC/GLS/PAR/SRA, FAF, cyan centrumlinje; ReplayChip-skylten (typ + skede: Localizer captured / On glide path 3° / On final / Touchdown / Landed). Utan banedata: sjunkande sväng (290°, 0,6 NM) över platsen och sättning på punkten. Samma symboler (AircraftIcon) och samma flygkort som förut. replayTotal = pre + 11. Väderkortets rubrik omvänd (Map vänster, UTC/zon mitten, METAR + kategori höger).
+- Väderkortet (MapWxPanel): rubriken omvänd — Map/✕ till vänster, UTC/zon-växeln i mitten, METAR-tid och kategori (med ev. annan stations ICAO under) till höger.
 - Global map: AD info-knappen flyttad från under toppraden till ovanför flygplatskortet till höger (Weather till vänster, samma stil), dold under Play och för förbandskortet.
 - AD info: öppettidernas växel visar zonens namn (CET/CEST via tzAbbr) i stället för "Local".
 - Weather-knappen utanför flygplatskortet (WeatherPill i AirportInfoCard.tsx, prick via kortets onMetar): Global map ovanför kortet till vänster, Visited airports nedanför kortet till vänster; dold under Play och för förbandskortet (Specific).

@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 227,
+      "date": "2026-11-24",
+      "notes": [
+        "New: Play lands on a runway at the arrival airport, flying the approach you logged, such as an ILS, with its name on screen.",
+        "Improved: Without runway data, the aircraft or helicopter descends in a turn over the field and lands on the spot.",
+        "Improved: The weather card shows Map on the left, UTC and local time in the middle, and METAR with the flight category on the right."
+      ]
+    },
+    {
       "id": 226,
       "date": "2026-11-21",
       "notes": [
