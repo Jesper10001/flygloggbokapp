@@ -46,6 +46,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- Väderkortet: UTC/zon-växeln flyttad till vänster bredvid Map så att METAR-tiden till höger aldrig kapas ("METAR 05:5…").
 - Play (FlightReplay.tsx, design artifact Xbqp4hTxLnfjQ1qZvt5oB2): flygningen går till finalens början (4 NM före tröskeln), sedan en landningsfas (3,2 s) där kartan zoomar in (replayLandFit → fitTo-nyckel land-…) och farkosten flyger finalen, sätter sig på tröskeln och rullar ut till halva banan. Banan: den loggade ankomstinflygningen i remarks ("ESDF ILS 19", arrivalApproach mot ALL_APPROACHES) väljer bana, annars den vars landningsriktning ligger närmast kursen in. Loggad inflygning: fjäder för ILS/LOC/GLS/PAR/SRA, FAF, cyan centrumlinje; ReplayChip-skylten (typ + skede: Localizer captured / On glide path 3° / On final / Touchdown / Landed). Utan banedata: sjunkande sväng (290°, 0,6 NM) över platsen och sättning på punkten. Samma symboler (AircraftIcon) och samma flygkort som förut. replayTotal = pre + 11. Väderkortets rubrik omvänd (Map vänster, UTC/zon mitten, METAR + kategori höger).
 - Väderkortet (MapWxPanel): rubriken omvänd — Map/✕ till vänster, UTC/zon-växeln i mitten, METAR-tid och kategori (med ev. annan stations ICAO under) till höger.
 - Global map: AD info-knappen flyttad från under toppraden till ovanför flygplatskortet till höger (Weather till vänster, samma stil), dold under Play och för förbandskortet.

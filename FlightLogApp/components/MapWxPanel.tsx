@@ -95,9 +95,10 @@ export function MapWxPanel({ icao, height, onMap, onClose, translucent = false, 
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: translucent ? 'rgba(15,30,58,0.8)' : 'rgba(15,30,58,0.97)' }} />
       <LinearGradient colors={[accent + '1F', 'rgba(15,30,58,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
 
-      {/* Rubrik (2026-11-23): Map/✕ till vänster, UTC/zon-växeln i mitten, METAR-tid och kategori till höger */}
+      {/* Rubrik: Map/✕ och UTC/zon-växeln till vänster, METAR-tid och kategori till höger. METAR-tiden får alltid
+          hela sin plats (2026-11-24: "METAR 05:5…" kapades när växeln stod i mitten). */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, paddingLeft: 8, paddingRight: 12, borderBottomWidth: 1, borderBottomColor: line }}>
-        <View style={{ flex: 1, alignItems: 'flex-start' }}>
+        <View>
           {onMap ? (
             <TouchableOpacity onPress={onMap} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Show map"
               style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 11, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', backgroundColor: 'rgba(10,22,40,0.9)' }}>
@@ -121,8 +122,9 @@ export function MapWxPanel({ icao, height, onMap, onClose, translucent = false, 
             ))}
           </View>
         )}
-        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
-          <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: FONT_MONO, fontSize: 10.5, color: ageColor, fontWeight: min != null && min > 60 ? '700' : '500' }}>
+        <View style={{ flex: 1 }} />
+        <View style={{ flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text numberOfLines={1} style={{ fontFamily: FONT_MONO, fontSize: 10.5, color: ageColor, fontWeight: min != null && min > 60 ? '700' : '500' }}>
             {state === 'loading' ? '' : wx?.metarObsMs != null ? `METAR ${clock(wx.metarObsMs)}` : ''}
           </Text>
           {/* Väder från en annan flygplats: dess ICAO-kod i liten text under kategorin */}
