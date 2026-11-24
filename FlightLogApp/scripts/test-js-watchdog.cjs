@@ -68,6 +68,7 @@ function load({ file = null, updateId = 'u2', crashed = null } = {}) {
   eq(S({ foreground: true, clean: 'update restart', updateId: 'u2' }, 'u2', null), false, 'avsiktlig omstart → inget');
   eq(S({ foreground: true, updateId: 'u1' }, 'u2', null), false, 'ny uppdatering mellan sessionerna → inget');
   eq(S({ foreground: true, updateId: 'u2' }, 'u2', true), false, 'krasch (Sentry rapporterar själv) → inget');
+  eq(S({ foreground: true, at: 1, screen: '/', screenSince: 1 }, 'u2', null), false, 'gammalt format utan updateId (före 2026-11-21) → inget');
 
   // 4) markCleanExit skriver en ren avslutning som nästa start respekterar
   const b = load();

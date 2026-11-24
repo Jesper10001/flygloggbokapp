@@ -435,9 +435,14 @@ export async function sentryIssueDetails(env: OpsEnv, id: string) {
   const org = env.SENTRY_ORG || 'jesper-toreld';
   const base = 'https://de.sentry.io/api/0';
   const init = { headers: { Authorization: `Bearer ${env.SENTRY_API_TOKEN.trim()}` } };
-  const [issue, event] = await Promise.all([
+  // Fördelning per tagg (t.ex. vilken skärm) + de senaste händelserna med sina extra-fält, så att ett fel som
+  // grupperar många händelser (som vaktens js_unclean_exit) går att läsa utan Sentrys webbsida.
+  const TAG_KEYS = ['screen', 'kind', 'release', 'device', 'os'];
+  const [issue, event, recent, ...tagDist] = await Promise.all([
     getJson(`${base}/organizations/${org}/issues/${id}/`, init),
     getJson(`${base}/organizations/${org}/issues/${id}/events/latest/`, init),
+    getJson(`${base}/organizations/${org}/issues/${id}/events/?full=true&per_page=20`, init).catch(() => ({ status: 0, json: null, headers: new Headers() })),
+    ...TAG_KEYS.map((k) => getJson(`${base}/organizations/${org}/issues/${id}/tags/${k}/`, init).catch(() => ({ status: 0, json: null, headers: new Headers() }))),
   ]);
   if (issue.status === 404) throw new Error('Felet finns inte (längre) i Sentry');
   if (issue.status !== 200) throw new Error(`Sentry svarade ${issue.status}`);
@@ -468,6 +473,33 @@ export async function sentryIssueDetails(env: OpsEnv, id: string) {
     message: clip(b?.message || (b?.data?.url ? `${b.data.method ?? ''} ${b.data.url} ${b.data.status_code ?? ''}` : ''), 160),
     level: clip(b?.level, 12),
   }));
+  // Extra-fälten (Sentry lägger dem i event.context): bara enkla värden, kapade.
+  const extraOf = (e: any): Record<string, string | number | boolean | null> => {
+    const out: Record<string, string | number | boolean | null> = {};
+    const src = e?.context && typeof e.context === 'object' ? e.context : {};
+    for (const [k, v] of Object.entries(src).slice(0, 20)) {
+      if (v === null || typeof v === 'number' || typeof v === 'boolean') out[clip(k, 40)] = v as any;
+      else if (typeof v === 'string') out[clip(k, 40)] = clip(v, 160);
+    }
+    return out;
+  };
+  const tagsOf = (e: any): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const t of Array.isArray(e?.tags) ? e.tags : []) if (t?.key && TAG_KEYS.includes(String(t.key))) out[String(t.key)] = clip(t.value, 120);
+    return out;
+  };
+  const tagCounts: Record<string, { total: number; top: { value: string; count: number }[] }> = {};
+  TAG_KEYS.forEach((k, n) => {
+    const d = tagDist[n];
+    if (d?.status !== 200 || !d.json) return;
+    tagCounts[k] = {
+      total: Number(d.json.totalValues ?? 0),
+      top: (Array.isArray(d.json.topValues) ? d.json.topValues : []).slice(0, 10).map((v: any) => ({ value: clip(v?.value ?? v?.name, 120), count: Number(v?.count ?? 0) })),
+    };
+  });
+  const recentEvents = recent?.status === 200 && Array.isArray(recent.json)
+    ? recent.json.slice(0, 20).map((e: any) => ({ at: e?.dateCreated ?? null, tags: tagsOf(e), extra: extraOf(e) }))
+    : [];
   const i = issue.json ?? {};
   const ctx = ev.contexts ?? {};
   return {
@@ -486,7 +518,10 @@ export async function sentryIssueDetails(env: OpsEnv, id: string) {
       exceptions,
       breadcrumbs: crumbs,
       sourceMapped: !bundled,
+      extra: extraOf(ev),
     } : null,
+    tagCounts,
+    recentEvents,
   };
 }
 

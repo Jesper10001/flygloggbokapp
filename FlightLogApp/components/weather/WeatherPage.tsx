@@ -1,15 +1,16 @@
 // Vädersidan för en flygplats (visas i AirportPickerModal när en station är vald). Uppifrån och ned:
 // stationen med kategorin just nu, de två närmaste förändringarna, Now (ETT kort: karta, banvind och fyra
-// värden) och prognosen (ETT kort: tidsbandet för TAF:en överst, en rad per TAF-grupp i klartext under).
-// Etiketten på varje rad ser ut som sin stapel: fylld = grundprognosen, streckad = tillfällig (TEMPO/PROB),
-// och raden säger TAF:ens egen term (TEMPORARY, BECOMING, FROM, PROBABILITY). Raw visar samma rader med
+// värden), prognosen (ETT kort: en rad per TAF-grupp som TAF-raden på väderkorten, 2026-11-24: guldetikett med
+// term + tid, värdena i TAF-form, kategorin; streckad = tillfällig TEMPO/PROB) och Night illumination
+// (components/weather/NightCard.tsx, services/nightLight.ts). Raw visar samma rader med
 // den råa texten. All logik i services/wxPage.ts; design: Claude design "Blades vädersida" (2026-11-16).
 import { useEffect, useMemo, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
 import { Colors } from '../../constants/colors';
 import { categoryColor, type DecodedWx, type FlightCat } from '../../services/weather';
-import { buildWxPage, fmtTime, runwayWinds, type WxSeg, type WxTz } from '../../services/wxPage';
+import { buildWxPage, fmtTime, fmtRange, runwayWinds, type WxSeg, type WxTz } from '../../services/wxPage';
+import { nightIllumination } from '../../services/nightLight';
+import { NightCard } from './NightCard';
 import { getRunwayGeo, runwayBearing } from '../../constants/runwayGeo';
 import { WxRunwayMap } from './WxRunwayMap';
 
@@ -37,6 +38,11 @@ export function WeatherPage({ wx, fallbackName, view = 'decoded', tz = 'utc' }: 
   useEffect(() => { const t = setInterval(() => setNowMs(Date.now()), 60000); return () => clearInterval(t); }, []);
 
   const page = useMemo(() => buildWxPage(wx.metarObj, wx.tafObj, tz, nowMs), [wx, tz, nowMs]);
+  // Night illumination: stationens läge ur METAR/TAF-objektet (aviationweather.gov har lat/lon).
+  const night = useMemo(() => {
+    const o = wx.metarObj ?? wx.tafObj;
+    return o ? nightIllumination(Number(o.lat), Number(o.lon), nowMs, wx.tafObj, wx.metarObj) : null;
+  }, [wx, nowMs]);
   const station = wx.metarStation ?? wx.tafStation ?? wx.destIcao;
   const name = (station === wx.metarStation ? wx.metarStationName : wx.tafStationName) || fallbackName || '';
 
@@ -58,7 +64,6 @@ export function WeatherPage({ wx, fallbackName, view = 'decoded', tz = 'utc' }: 
   const upcoming = page.glance.filter((g) => g.when !== 'NOW');
   const obsAge = wx.metarObsMs ? Math.max(0, Math.round((nowMs - wx.metarObsMs) / 60000)) : null;
   const obsTime = wx.metarObsMs ? fmtTime(wx.metarObsMs / 1000, tz, nowMs / 1000).toUpperCase() : '';
-  const pct = (sec: number) => (tl ? ((sec - tl.start) / (tl.end - tl.start)) * 100 : 0);
 
   // Raden som är markerad: den man tryckt på, annars stapelns rader, annars den som gäller nu.
   const nowCard = page.cards.find((c) => !c.temp)?.id ?? null;
@@ -202,72 +207,36 @@ export function WeatherPage({ wx, fallbackName, view = 'decoded', tz = 'utc' }: 
           <Text style={st.sec}>{tl ? `NEXT ${Math.round((tl.end - tl.start) / 3600)} HOURS` : 'FORECAST'}</Text>
           {page.tafIssued ? <Text style={st.secSub}>TAF {page.tafIssued}</Text> : null}
         </View>
-        {tl ? (
+        {tl && page.cards.length > 0 ? (
           <View style={[st.card, { overflow: 'hidden' }]}>
-            <View style={{ padding: 14, paddingTop: 16, paddingBottom: 12, gap: 8 }}>
-              <View style={{ height: 34 }}>
-                {tl.base.map((s, i) => (
-                  <TouchableOpacity key={i} activeOpacity={0.85} onPress={() => pickBar(s.id)}
-                    style={{ position: 'absolute', top: 0, height: 34, left: `${pct(s.from)}%`, width: `${pct(s.to) - pct(s.from)}%`, paddingRight: 2 }}>
-                    <View style={[st.bar, { backgroundColor: catColor(s.cat), opacity: s.kind === 'becmg' ? 0.55 : 1, borderWidth: isSel(s.id) ? 2 : 0 }]}>
-                      <Text style={st.barTxt} numberOfLines={1}>{s.label}</Text>
-                    </View>
-                  </TouchableOpacity>
-                ))}
-                <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: -6, bottom: -6, width: 2, borderRadius: 1, backgroundColor: Colors.textPrimary }} />
-              </View>
-              {tl.temp.map((row, ri) => (
-                <View key={ri} style={{ height: 22 }}>
-                  {row.map((s, i) => (
-                    <TouchableOpacity key={i} activeOpacity={0.85} onPress={() => pickBar(s.id)}
-                      style={{ position: 'absolute', top: 0, height: 22, left: `${pct(s.from)}%`, width: `${pct(s.to) - pct(s.from)}%` }}>
-                      <View style={[st.tempBar, { borderColor: catColor(s.cat), backgroundColor: catColor(s.cat) + '29', borderWidth: isSel(s.id) ? 2 : 1, borderStyle: 'dashed' }]}>
-                        <Text style={[st.tempTxt, { color: catColor(s.cat) }]} numberOfLines={1}>{s.label}</Text>
-                      </View>
-                    </TouchableOpacity>
-                  ))}
+            {page.cards.map((c, i) => (
+              <TouchableOpacity key={c.id} activeOpacity={0.85} onPress={() => pickRow(c.id)}
+                style={[st.row, i > 0 && { borderTopWidth: 1, borderTopColor: Colors.border }, rowOn(c.id) && { backgroundColor: Colors.background }]}
+                accessibilityRole="button" accessibilityState={{ selected: rowOn(c.id) }}
+                accessibilityLabel={`${c.kind || 'Forecast'} ${c.when}. ${c.text}`}>
+                <View style={st.rowLbl}>
+                  <Text style={st.rowTag} numberOfLines={1}>{c.tag}</Text>
+                  <Text style={st.rowSpan} numberOfLines={1}>{c.span}</Text>
                 </View>
-              ))}
-              <View style={{ height: 40, borderTopWidth: 1, borderTopColor: Colors.border }}>
-                {tl.winds.map((w, i) => (
-                  <View key={i} style={{ position: 'absolute', top: 8, left: `${pct(w.t)}%`, width: 40, marginLeft: i === 0 ? 0 : -20, alignItems: i === 0 ? 'flex-start' : 'center', gap: 3 }}>
-                    {w.dir != null ? (
-                      <Svg width={13} height={13} viewBox="0 0 24 24" style={{ transform: [{ rotate: `${w.dir}deg` }] }}>
-                        <Path d="M12 4v16M6 14l6 6 6-6" stroke={Colors.textSecondary} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-                      </Svg>
-                    ) : <Text style={[st.windTick, { color: Colors.textSecondary }]}>VRB</Text>}
-                    <Text style={[st.windTick, { color: w.gust ? Colors.warning : Colors.textSecondary }]}>{w.gust ? `${w.spd}G${w.gust}` : w.spd}</Text>
-                  </View>
-                ))}
-              </View>
-              <View style={{ height: 14 }}>
-                {tl.ticks.map((t, i) => (
-                  <Text key={i} style={[st.tick, { left: `${pct(t.t)}%`, marginLeft: i === 0 ? 0 : -15, textAlign: i === 0 ? 'left' : 'center' }, i === 0 && { color: Colors.textPrimary, fontWeight: '700' }]}>{t.label}</Text>
-                ))}
-              </View>
-            </View>
-            {page.cards.length > 0 && (
-              <View style={{ borderTopWidth: 1, borderTopColor: Colors.border, padding: 8, gap: 4 }}>
-                {page.cards.map((c) => (
-                  <TouchableOpacity key={c.id} activeOpacity={0.85} onPress={() => pickRow(c.id)}
-                    style={[st.row, rowOn(c.id) && { backgroundColor: Colors.background }]}
-                    accessibilityRole="button" accessibilityState={{ selected: rowOn(c.id) }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <Tag cat={c.cat} temp={c.temp} />
-                      <Text style={st.rowWhen}>{c.when.toUpperCase()}</Text>
-                      <View style={{ flex: 1 }} />
-                      {c.kind ? <Text style={st.rowKind}>{c.kind}</Text> : null}
-                    </View>
-                    <Text style={st.rowTxt}>{c.text}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            )}
+                <Text style={st.rowTxt}>{c.values}</Text>
+                <Tag cat={c.cat} temp={c.temp} />
+              </TouchableOpacity>
+            ))}
           </View>
         ) : (
           <Text style={st.empty}>No forecast for this station</Text>
         )}
       </View>
+
+      {night && (
+        <View style={{ gap: 10 }}>
+          <View style={st.secHead}>
+            <Text style={st.sec}>{night.ongoing ? 'TONIGHT' : 'NEXT NIGHT'}</Text>
+            <Text style={st.secSub}>{fmtRange(night.start / 1000, night.end / 1000, tz, nowMs / 1000, ' – ').toUpperCase()}</Text>
+          </View>
+          <NightCard n={night} tz={tz} />
+        </View>
+      )}
 
     </View>
   );
@@ -307,10 +276,12 @@ const st = StyleSheet.create({
   tick: { position: 'absolute', width: 30, fontFamily: MONO, fontSize: 10, letterSpacing: 0.4, color: SUB },
   tag: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, borderWidth: 1 },
   tagTxt: { fontFamily: MONO, fontSize: 10, fontWeight: '800' },
-  row: { gap: 7, padding: 12, borderRadius: 12 },
-  rowWhen: { fontFamily: MONO, fontSize: 11, fontWeight: '700', letterSpacing: 0.4, color: Colors.textPrimary },
-  rowKind: { fontFamily: MONO, fontSize: 10, letterSpacing: 1, color: Colors.textSecondary },
-  rowTxt: { fontSize: 14, lineHeight: 20, color: Colors.textPrimary },
+  // TAF-rad som på väderkorten: guldetikett (term + tid) · värdena · kategorin.
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 12 },
+  rowLbl: { width: 76, gap: 2 },
+  rowTag: { fontFamily: MONO, fontSize: 9, fontWeight: '700', letterSpacing: 1, color: Colors.gold },
+  rowSpan: { fontFamily: MONO, fontSize: 10.5, color: Colors.textSecondary },
+  rowTxt: { flex: 1, fontFamily: MONO, fontSize: 13, lineHeight: 18, fontWeight: '700', color: Colors.textPrimary },
   rawRow: { alignItems: 'flex-start', gap: 8, padding: 12 },
   raw: { fontFamily: MONO, fontSize: 13, lineHeight: 21, color: Colors.textPrimary },
   empty: { color: Colors.textMuted, fontSize: 13, textAlign: 'center', paddingVertical: 20 },

@@ -15,6 +15,8 @@
 //  - "Restart" i uppdateringsrutan laddar om JavaScript medan appen är framme (Updates.reloadAsync) → före
 //    omladdningen skrivs en ren avslutning (markCleanExit), och en ny uppdatering mellan två sessioner räknas
 //    aldrig som frysning (hjärtslaget bär uppdateringens id).
+//  - Hjärtslag i det gamla formatet (utan updateId, från appens inbyggda kod före 2026-11-21) rapporteras inte:
+//    de kom alltid från en kort start följd av en omladdning till den nya koden (2026-11-24).
 //  - Skrivningarna köas i ordning: ett "framme" som startade strax före bytet till bakgrunden kan inte längre
 //    landa efter "inte framme" och lämna filen i fel läge när appen sveps bort.
 //
@@ -82,7 +84,11 @@ export function shouldReportUncleanExit(last: any, updateIdNow: string, crashed:
   if (!last?.foreground) return false;                  // appen var inte framme → inget avbrott
   if (last.clean) return false;                          // avsiktlig omstart
   if (crashed === true) return false;                    // Sentry rapporterar kraschen själv
-  if (last.updateId && last.updateId !== updateIdNow) return false;   // ny uppdatering = omstart, inte frysning
+  // Hjärtslag utan updateId skrevs av vakten före 2026-11-21 (t.ex. appens inbyggda kod vid första starten efter
+  // en installation, innan uppdateringen laddats) → går inte att skilja en omstart från en frysning (BLADES-IOS-6:
+  // alla rapporter efter rättningen var sådana, startskärmen, 0–5 s, nästa start direkt efter).
+  if (!last.updateId) return false;
+  if (last.updateId !== updateIdNow) return false;     // ny uppdatering = omstart, inte frysning
   return true;
 }
 

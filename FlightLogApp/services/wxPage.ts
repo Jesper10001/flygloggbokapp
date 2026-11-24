@@ -30,7 +30,10 @@ export type WxTimeline = {
 };
 // kind = TAF:ens egen term (TEMPORARY, BECOMING, FROM, PROBABILITY 40%); tom för grundprognosen.
 // temp = tillfällig grupp (TEMPO/PROB): streckad etikett, som stapeln i tidsbandet.
-export type WxCard = { id: string; when: string; kind: string; temp: boolean; cat: FlightCat | null; text: string };
+// tag/span/values = raden som den ritas (2026-11-24, som TAF-raden på väderkorten): kort term ("NOW", "BECOMING",
+// "TEMPO", "PROB40"), kort tid ("until 21z", "21z–03z") och värdena i TAF-form ("330/06 · 6 km · -RA · BKN012").
+// Grundprognosen visar hela läget; BECOMING/FROM bara det som ändras; TEMPO/PROB det gruppen själv anger.
+export type WxCard = { id: string; when: string; kind: string; temp: boolean; cat: FlightCat | null; text: string; tag: string; span: string; values: string };
 export type WxRawGroup = { text: string; cat: FlightCat | null; marker: boolean };
 export type WxPage = {
   summary: string;
@@ -77,6 +80,53 @@ function merge(prev: State | null, f: any, full: boolean): State {
   return base;
 }
 const catOf = (s: { clouds: any; visib: any }) => categoryOf(s.clouds, s.visib);
+
+// ── Värden i TAF-form för raderna ──
+const pad3 = (n: number) => String(Math.round(n)).padStart(3, '0');
+function windVal(s: { wdir: any; wspd: any; wgst: any }): string {
+  if (s.wspd == null || !Number.isFinite(num(s.wspd))) return '';
+  const spd = num(s.wspd), g = num(s.wgst), dir = num(s.wdir);
+  if (spd <= 0) return 'Calm';
+  return `${s.wdir === 'VRB' || !Number.isFinite(dir) ? 'VRB' : pad3(dir)}/${pad2(spd)}${Number.isFinite(g) && g > 0 ? 'G' + g : ''}`;
+}
+function visVal(v: any): string {
+  if (v == null) return '';
+  const c = visCell(v);
+  return c.value === '—' ? '' : `${c.value} ${c.unit}`;
+}
+function cloudVal(clouds: any[]): string {
+  if (!Array.isArray(clouds) || !clouds.length) return '';
+  const cov = clouds[0]?.cover;
+  if (cov === 'CAVOK' || cov === 'NSC' || cov === 'SKC' || cov === 'CLR' || cov === 'NCD') return cov;
+  return clouds.map((c) => {
+    if (c?.cover === 'OVX') return typeof c.base === 'number' ? `VV${pad3(c.base / 100)}` : 'VV///';
+    if (!c?.cover || typeof c.base !== 'number') return '';
+    return `${c.cover}${pad3(c.base / 100)}${c.type === 'CB' || c.type === 'TCU' ? c.type : ''}`;
+  }).filter(Boolean).join(' ');
+}
+const wxVal = (w: any) => (typeof w === 'string' && w.trim() ? w.trim() : '');
+/** Värdena i en grupp. diffFrom = läget före (BECOMING/FROM): bara det som ändras visas. */
+export function tafValues(s: { wdir: any; wspd: any; wgst: any; visib: any; wxString: any; clouds: any[] }, diffFrom?: State | null): string {
+  const now = [windVal(s), visVal(s.visib), wxVal(s.wxString), cloudVal(s.clouds)];
+  if (!diffFrom) return now.filter(Boolean).join(' · ');
+  const was = [windVal(diffFrom), visVal(diffFrom.visib), wxVal(diffFrom.wxString), cloudVal(diffFrom.clouds)];
+  const out = now.map((v, i) => (v === was[i] ? '' : v || (i === 2 && was[2] ? 'NSW' : '')));
+  return out.filter(Boolean).join(' · ');
+}
+/** Grundprognosens läge vid en tidpunkt (sekunder), för Night illumination (services/nightLight.ts). */
+export function tafStateAt(t: any, sec: number): State | null {
+  const fcsts: any[] = (Array.isArray(t?.fcsts) ? t.fcsts : []).filter((f: any) => num(f?.timeFrom) > 0)
+    .sort((a: any, b: any) => num(a.timeFrom) - num(b.timeFrom));
+  let prev: State | null = null, at: State | null = null;
+  for (const f of fcsts) {
+    if (isTemp(f)) continue;
+    prev = merge(prev, f, !prev || f.fcstChange !== 'BECMG');
+    // BECMG räknas från när övergången är klar (timeBec), som i tidslinjen
+    const from = f.fcstChange === 'BECMG' ? (num(f.timeBec) || num(f.timeFrom)) : num(f.timeFrom);
+    if (from <= sec || !at) at = prev;
+  }
+  return at;
+}
 
 function stateProse(s: State): string {
   const vis = parseVis(s.visib);
@@ -273,7 +323,13 @@ export function buildWxPage(m: any, t: any, tz: WxTz, nowMs: number = Date.now()
       const state = temp ? null : baseList.find((b) => b.id === `f${i}`)?.s ?? null;
       const own = tafPeriodProse(f);
       const text = state ? stateProse(state) : cap(own) + (own ? '.' : '');
-      cards.push({ id: `f${i}`, when, kind, temp, cat: seg?.cat ?? null, text: text || 'No change in the conditions.' });
+      const bi = baseList.findIndex((b) => b.id === `f${i}`);
+      const values = temp ? tafValues({ wdir: f.wdir, wspd: f.wspd, wgst: f.wgst, visib: f.visib, wxString: f.wxString, clouds: Array.isArray(f.clouds) ? f.clouds : [] })
+        : tafValues(state!, bi > 0 && from > now ? baseList[bi - 1].s : null);
+      const hl = (x: number) => hourLabel(x, tz) + (tz === 'utc' ? 'z' : '');
+      const tag = temp ? (p > 0 ? `PROB${p}` : 'TEMPO') : from <= now ? 'NOW' : f.fcstChange === 'BECMG' ? 'BECOMING' : 'FROM';
+      const span = from <= now ? `until ${hl(toS)}` : `${hl(from)}–${hl(toS)}`;
+      cards.push({ id: `f${i}`, when, kind, temp, cat: seg?.cat ?? null, text: text || 'No change in the conditions.', tag, span, values: values || 'No change' });
     });
   }
 

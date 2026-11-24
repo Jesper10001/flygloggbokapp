@@ -10,6 +10,8 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### What's New
 
+- New: Night illumination on the weather page: Poor, Okay, Good or Great for the coming night, with the moon as it looks, cloud from the TAF, twilight and fog risk.
+- Improved: The forecast on the weather page is simpler: one row per TAF group, like the weather cards, with only what each group changes.
 - Improved: On the global map, after Play lands, the map glides smoothly into the arrival airport instead of jumping away and back.
 - Improved: Play slows down gently into each landing and speeds up gently after take-off, with longer finals and a smoother camera.
 - New: Play flies the stops in your remarks too: low approach, touch and go, pickup, drop off and hot refuel each have their own animation.
@@ -51,6 +53,9 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- Vädersidan: TAF-kortet utan tidsband, en rad per TAF-grupp som TAF-raden på väderkorten (guldetikett NOW/BECOMING/TEMPO/PROB40 + kort tid, värdena i TAF-form, kategorin). Grundprognosen visar hela läget, BECOMING/FROM bara det som ändras, TEMPO/PROB det gruppen anger (services/wxPage.ts tafValues, WxCard.tag/span/values).
+- Night illumination (fas 1): services/nightLight.ts räknar månen och solen lokalt (SunCalc-port), molnen per kvart ur TAF:ens grundprognos (tafStateAt), METAR:ens moln utan TAF, dimrisk ur temp/daggpunkt; betyg = median över natten, hög dimrisk → högst Good. Kortet components/weather/NightCard.tsx under prognosen. Markljus (fas 2) ingår inte än. Test: scripts/test-night-light.cjs.
+- JS-vakten (Sentry BLADES-IOS-6): hjärtslag i det gamla formatet utan updateId rapporteras inte längre som "session ended while the app was in front". Alla 4 rapporter efter 2026-11-21 var sådana (startskärmen, 0–5 s, nästa start direkt efter). Proxyn: /ops/inbox/sentry ger nu taggfördelning (skärm, version, enhet) och de 20 senaste händelserna med extra-fält.
 - Global map Play: när uppspelningen landat går kameran inte längre tillbaka till vyn före Play (fitTo.stay), utan glider 1,4 s vidare in i ankomstflygplatsens fokusvy (GlobalAirportMap glideFocusRef). [notes 231]
 - Play: mjukare övergångar mellan etapp och start/landning: etappens fart följer en Hermite-kurva med ändfart ≈ finalens (2,3 NM/s), längre finaler (1,8–2,2 s), utflygningar (1,4–1,6 s) och startrullning; etapperna 5,2 s totalt (minst 1,6 s); kameran börjar 0,9 s före nästa del och glider 1,3 s (GlobalAirportMap fitTo.duration → regionFitting + animateToRegion) [notes 230].
 - Play (Global map + Visited airports) omskriven efter designen 2026-11-24 (artifact Hn6EHQxheL9hnyjwvvziAH): components/FlightReplay.tsx bygger en tidslinje av delar (start på banan, etapper, stopp ur remarks "ICAO LA/TnG/PU/DO/HR [- APP RWY]", landning) med eget förfarande per stopptyp för flygplan och helikopter; kameran (replayFit) zoomar in på varje bana/stopp/landning och ramar in etapperna; banorna ritas vid alla flygplatser i rutten (aktiv bana cyan); skylten har en tag-rad (STOP 1 · ESSB · LOW APPROACH); flygkortets förloppslinje får guldmarkeringar per stopp (LatestFlightCard progressMarks). Rättat: Visited airports zoomade bara in när flygningen startade från vald flygplats, banan ritades bara vid avgången, och loggad "ILS 19" hittade inte 19L/19R (numret räcker nu, längsta banan väljs). Test: scripts/test-flight-replay.cjs [notes 229].

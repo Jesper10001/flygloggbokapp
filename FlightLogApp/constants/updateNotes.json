@@ -2,6 +2,14 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 232,
+      "date": "2026-11-24",
+      "notes": [
+        "New: Night illumination on the weather page: Poor, Okay, Good or Great for the coming night, with the moon as it looks, cloud from the TAF, twilight and fog risk.",
+        "Improved: The forecast on the weather page is simpler: one row per TAF group, like the weather cards, with only what each group changes."
+      ]
+    },
+    {
       "id": 231,
       "date": "2026-11-24",
       "notes": [
