@@ -68,7 +68,7 @@ export function GlobalAirportMap({ airports, initialRegion, interactive = true, 
   // Rama in punkter med marginaler (Visited airports: uppspelningen av senaste flygningen, mellan korten). Sätts den
   // till null igen glider kartan tillbaka till vyn den hade innan.
   // endAt: tillbaka med samma zoom men centrerat där (Visited airports: flygningen slutade på en annan flygplats).
-  fitTo?: { key: string; pts: { lat: number; lon: number }[]; padding: { top: number; right: number; bottom: number; left: number }; endAt?: { lat: number; lon: number } | null; duration?: number } | null;
+  fitTo?: { key: string; pts: { lat: number; lon: number }[]; padding: { top: number; right: number; bottom: number; left: number }; endAt?: { lat: number; lon: number } | null; duration?: number; stay?: boolean } | null;
   children?: ReactNode; // extra lager inuti kartan (uppspelningens rutt, farkost, ringar)
   goldOutline?: { key: string; rings: { latitude: number; longitude: number }[][] } | null; // valt land (Visited airports)
   ownCompass?: boolean;                 // föräldern ritar kompassen själv (Global map) → ingen Apple-kompass/kompassros här
@@ -271,6 +271,10 @@ export function GlobalAirportMap({ airports, initialRegion, interactive = true, 
   const fitKey = fitTo?.key ?? null;
   const endAtRef = useRef<{ lat: number; lon: number } | null>(null);
   endAtRef.current = fitTo ? fitTo.endAt ?? null : endAtRef.current;
+  // stay (Play klar): släppt inramning går INTE tillbaka; kameran glider i stället vidare till fokus (ankomsten)
+  const stayRef = useRef(false);
+  stayRef.current = fitTo ? !!fitTo.stay : stayRef.current;
+  const glideFocusRef = useRef(false);
   useEffect(() => {
     if (fitTo) {
       if (!beforeFitRef.current) beforeFitRef.current = regionRef.current;
@@ -278,6 +282,12 @@ export function GlobalAirportMap({ airports, initialRegion, interactive = true, 
       // Med duration (Play): egen, längre glidning; annars kartans vanliga inramning
       if (r) mapRef.current?.animateToRegion(r, fitTo.duration);
       else mapRef.current?.fitToCoordinates(fitTo.pts.map((p) => ({ latitude: p.lat, longitude: p.lon })), { edgePadding: fitTo.padding, animated: true });
+    } else if (beforeFitRef.current && stayRef.current) {
+      beforeFitRef.current = null;
+      endAtRef.current = null;
+      stayRef.current = false;
+      glideFocusRef.current = true;
+      setTimeout(() => { glideFocusRef.current = false; }, 400); // samma flygplats (rundflygning) → inget fokusbyte
     } else if (beforeFitRef.current) {
       const end = endAtRef.current;
       mapRef.current?.animateToRegion(end ? { ...beforeFitRef.current, latitude: end.lat, longitude: end.lon } : beforeFitRef.current, 650);
@@ -298,8 +308,8 @@ export function GlobalAirportMap({ airports, initialRegion, interactive = true, 
     return () => timers.forEach(clearTimeout);
   }, [outlineKey]);
 
-  const zoomTo = (lat: number, lon: number, d: number) =>
-    mapRef.current?.animateToRegion({ latitude: lat, longitude: lon, latitudeDelta: d, longitudeDelta: d }, 450);
+  const zoomTo = (lat: number, lon: number, d: number, ms = 450) =>
+    mapRef.current?.animateToRegion({ latitude: lat, longitude: lon, latitudeDelta: d, longitudeDelta: d }, ms);
 
   // Kompassros → återställ norr uppåt + platt vy (behåll center/zoom).
   const resetNorth = async () => {
@@ -335,13 +345,16 @@ export function GlobalAirportMap({ airports, initialRegion, interactive = true, 
       const longestM = getRunways(focus[0]).reduce((m, r) => Math.max(m, r.lengthM), 0);
       const km = longestM > 0 ? longestM / 1000 : 0.9;
       const delta = Math.min(0.11, Math.max(0.018, (km / 111) * 2.2));
-      zoomTo(focus[4], focus[5], delta);
+      // Efter Play (landat): lång, mjuk glidning från landningsbilden till flygplatsvyn
+      const glide = glideFocusRef.current;
+      glideFocusRef.current = false;
+      zoomTo(focus[4], focus[5], delta, glide ? 1400 : 450);
       // Kartläget (standard) stannar i kartläget: ett byte standard → satelliteFlyover nollställer
       // kameran på iOS (zoomen försvann, och utzoomningen avmarkerade flygplatsen direkt). Bara när man
       // redan står i satellit (hybridFlyover) byts lagret, och FÖRST efter att zoom-animationen körts
       // klart — ändras mapType under animationen avbryter iOS den.
       if (layer === 'standard' || layer === 'mutedStandard') return;
-      const id = setTimeout(() => setLayer('satelliteFlyover'), 550);
+      const id = setTimeout(() => setLayer('satelliteFlyover'), glide ? 1500 : 550);
       return () => clearTimeout(id);
     } else if (prevRegionRef.current) {
       const p = prevRegionRef.current, pl = prevLayerRef.current;

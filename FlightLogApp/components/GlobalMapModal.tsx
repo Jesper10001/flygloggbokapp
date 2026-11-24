@@ -823,6 +823,8 @@ export function GlobalMapModal({ visible, onClose }: { visible: boolean; onClose
             fitTo={playOn && playCand ? {
               // Inzoomat på banan, stoppen och landningen, etapperna inramade (replayFit)
               ...replayFit(playCand, play.t), duration: REPLAY_CAM_MS,
+              // Landat → kameran stannar och glider sedan in i ankomstflygplatsens vy (ingen hoppa-tillbaka)
+              stay: play.t >= replayTotal(playCand) - 0.01,
               padding: { top: insets.top + 8 + playCardH + 64, bottom: insets.bottom + 6 + playFlightH + 44, left: 56, right: 56 },
             } : null}
             ownCompass
