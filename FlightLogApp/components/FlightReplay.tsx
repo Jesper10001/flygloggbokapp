@@ -47,7 +47,9 @@ export type ReplayFlight = {
   trail: { t: number; p: GeoPt }[];
 };
 
-const LEG_TOTAL = 4.8, LEG_MIN = 1.2;
+const LEG_TOTAL = 5.2, LEG_MIN = 1.6;
+const CAM_LEAD = 0.9;     // kameran börjar glida mot nästa del så här långt innan (s)
+export const REPLAY_CAM_MS = 1300;   // kamerans glidning mellan delarna (ms)
 const FINAL_NM = 4;      // finalen börjar 4 NM före tröskeln
 const SPIRAL_NM = 0.6;   // svängen över platsen utan banedata
 const LIFT = 6;          // ReplayAircraft lift vid full höjd
@@ -199,17 +201,17 @@ export async function buildReplay(icao: string, flight: Flight, dep: GeoPt, arr:
   const heliStop = (kind: StopKind, at: GeoPt, h: number, out: GeoPt, code: string, tag: string, rwCode: string) => {
     if (kind === 'LA') {
       seg(0.7, hold(at, h, 0.08), { code: rwCode, tag, text: 'Low approach', approach: false });
-      seg(1.0, move(at, out, 0.08, 0.6, easeIn), { code, tag, text: 'Go around', approach: false });
+      seg(1.4, move(at, out, 0.08, 0.6, easeIn), { code, tag, text: 'Go around', approach: false });
     } else if (kind === 'TNG') {
       seg(0.5, (u) => ({ p: at, heading: h, lift: 0.08 * (1 - u) * LIFT, touch: u }), { code: rwCode, tag, text: 'Touchdown', approach: false });
       seg(0.5, (u) => ({ p: at, heading: h, lift: 0.12 * u * LIFT }), { code: rwCode, tag, text: 'Touch & go', approach: false });
-      seg(0.9, move(at, out, 0.12, 0.6, easeIn), { code, tag, text: 'Take-off', approach: false });
+      seg(1.4, move(at, out, 0.12, 0.6, easeIn), { code, tag, text: 'Take-off', approach: false });
     } else {
       const dwell = kind === 'HR' ? 2.0 : 1.1;
       seg(0.5, (u) => ({ p: at, heading: h, lift: 0.08 * (1 - u) * LIFT, touch: u }), { code, tag, text: 'Touchdown', approach: false });
       seg(dwell, (u) => ({ p: at, heading: h, lift: 0, ring: u }), { code, tag, text: KIND[kind].label, approach: false });
       seg(0.4, (u) => ({ p: at, heading: h, lift: 0.15 * u * LIFT }), { code, tag, text: 'Lift-off', approach: false });
-      seg(0.9, move(at, out, 0.15, 0.6, easeIn), { code, tag, text: 'Take-off', approach: false });
+      seg(1.4, move(at, out, 0.15, 0.6, easeIn), { code, tag, text: 'Take-off', approach: false });
     }
   };
 
@@ -225,8 +227,8 @@ export async function buildReplay(icao: string, flight: Flight, dep: GeoPt, arr:
       P0 = start; h0 = depEnd.hdg;
       const g = open({ type: 'dep', fit: [offsetPt(depEnd.thr, depEnd.hdg + 180, 0.6), depEnd.thr, depEnd.far], rwKey: rwKeyOf(depEnd) });
       seg(0.6, hold(lined, h0, 0), { code: `RWY ${depEnd.ident}`, tag, text: heli ? 'Ready' : 'Lined up', approach: false });
-      if (heli) seg(1.6, (u) => ({ p: lerpPt(lined, start, ss(u)), heading: depEnd.hdg, lift: 0.3 * ss(u) * LIFT }), { code: depIcao, tag, text: 'Lift-off', approach: false });
-      else seg(1.6, (u) => ({ p: lerpPt(lined, start, easeIn(u)), heading: depEnd.hdg, lift: (u > 0.7 ? (0.15 * (u - 0.7)) / 0.3 : 0) * LIFT }), { code: `RWY ${depEnd.ident}`, tag, text: 'Take-off', approach: false });
+      if (heli) seg(1.9, (u) => ({ p: lerpPt(lined, start, ss(u)), heading: depEnd.hdg, lift: 0.3 * ss(u) * LIFT }), { code: depIcao, tag, text: 'Lift-off', approach: false });
+      else seg(2.0, (u) => ({ p: lerpPt(lined, start, easeIn(u)), heading: depEnd.hdg, lift: (u > 0.7 ? (0.15 * (u - 0.7)) / 0.3 : 0) * LIFT }), { code: `RWY ${depEnd.ident}`, tag, text: 'Take-off', approach: false });
       close(g);
     } else {
       P0 = dep; h0 = headingDeg(dep, firstNext);
@@ -273,31 +275,31 @@ export async function buildReplay(icao: string, flight: Flight, dep: GeoPt, arr:
           : { code: `RWY ${rid}`, tag, text: 'Final', approach: false };
         const S = (x: number) => lerpPt(e.thr, e.far, x);
         if (!heli) {
-          seg(1.3, move(tgt.entry, e.thr, 0.35, 0.05), appChip);
+          seg(1.8, move(tgt.entry, e.thr, 0.35, 0.05), appChip);
           if (kind === 'LA') {
             seg(0.8, move(e.thr, S(0.75), 0.05, 0.09), { code: `RWY ${rid}`, tag, text: 'Low approach', approach: false });
-            seg(0.9, move(S(0.75), out, 0.09, 0.6, easeIn), { code: s.icao, tag, text: 'Go around', approach: false });
+            seg(1.4, move(S(0.75), out, 0.09, 0.6, easeIn), { code: s.icao, tag, text: 'Go around', approach: false });
           } else if (kind === 'TNG') {
             const f = move(e.thr, S(0.32), 0.05, 0);
             seg(0.7, (u) => ({ ...f(u), touch: u }), { code: `RWY ${rid}`, tag, text: 'Touchdown', approach: false });
             seg(0.6, move(S(0.32), S(0.72), 0, 0.02), { code: `RWY ${rid}`, tag, text: 'Touch & go', approach: false });
-            seg(0.9, move(S(0.72), out, 0.02, 0.6, easeIn), { code: s.icao, tag, text: 'Take-off', approach: false });
+            seg(1.4, move(S(0.72), out, 0.02, 0.6, easeIn), { code: s.icao, tag, text: 'Take-off', approach: false });
           } else {
             const at = S(0.45), dwell = kind === 'HR' ? 2.0 : 1.1, f = move(e.thr, at, 0.05, 0, easeOut);
             g.touchAt = at;
             seg(0.9, (u) => ({ ...f(u), touch: u }), { code: `RWY ${rid}`, tag, text: 'Touchdown', approach: false });
             seg(dwell, (u) => ({ p: at, heading: e.hdg, lift: 0, ring: u }), { code: s.icao, tag, text: KIND[kind].label, approach: false });
-            seg(1.1, (u) => ({ p: lerpPt(at, out, easeIn(u)), heading: e.hdg, lift: (u < 0.45 ? 0 : (0.6 * (u - 0.45)) / 0.55) * LIFT }), { code: s.icao, tag, text: 'Take-off', approach: false });
+            seg(1.6, (u) => ({ p: lerpPt(at, out, easeIn(u)), heading: e.hdg, lift: (u < 0.45 ? 0 : (0.6 * (u - 0.45)) / 0.55) * LIFT }), { code: s.icao, tag, text: 'Take-off', approach: false });
           }
         } else {
-          seg(1.3, move(tgt.entry, stopPt, 0.35, 0.08, easeOut), appChip);
+          seg(1.9, move(tgt.entry, stopPt, 0.35, 0.08, easeOut), appChip);
           heliStop(kind, stopPt, headingDeg(tgt.entry, stopPt), out, s.icao, tag, `RWY ${rid}`);
         }
         close(g);
       } else {
         // Ingen banedata: in mot platsen, LA vänder lågt, övriga landar på punkten
         const g = open({ type: 'stop', fit: [tgt.entry, offsetPt(tgt.at, 0, 1), offsetPt(tgt.at, 90, 1), offsetPt(tgt.at, 180, 1), offsetPt(tgt.at, 270, 1)], touchAt: kind === 'LA' ? null : tgt.at });
-        seg(1.2, move(tgt.entry, tgt.at, 0.35, 0.08, easeOut), { code: s.icao, tag, text: 'Over the field', approach: false });
+        seg(1.8, move(tgt.entry, tgt.at, 0.35, 0.08, easeOut), { code: s.icao, tag, text: 'Over the field', approach: false });
         heliStop(kind, tgt.at, tgt.hdg, out, s.icao, tag, s.icao);
         close(g);
       }
@@ -317,7 +319,7 @@ export async function buildReplay(icao: string, flight: Flight, dep: GeoPt, arr:
       const feather = !!app && FEATHER_CATS.has(app.cat);
       const touchP = heli ? lerpPt(e.thr, e.far, 0.15) : e.thr;
       const g = open({ type: 'arr', fit: [arrTgt.entry, e.thr, e.far], rwKey: rwKeyOf(e), approach: { thr: e.thr, hdg: e.hdg, entry: arrTgt.entry, feather }, touchAt: touchP });
-      seg(1.6, move(arrTgt.entry, touchP, 0.35, heli ? 0.06 : 0.05), (u) => app
+      seg(2.2, move(arrTgt.entry, touchP, 0.35, heli ? 0.06 : 0.05, heli ? easeOut : undefined), (u) => app
         ? { code: `${app.app} ${rid}`, tag, text: u < 0.18 ? (feather ? 'Localizer captured' : 'Established on final') : (app.dim === '3d' ? 'On glide path 3°' : 'On final'), approach: true }
         : { code: `RWY ${rid}`, tag, text: 'Final', approach: false });
       let endP = touchP;
@@ -353,8 +355,13 @@ export async function buildReplay(icao: string, flight: Flight, dep: GeoPt, arr:
     if ('leg' in pl) {
       const { leg, a0 } = pl;
       const g = open({ type: 'leg', fit: leg.pts });
-      const legLift = (u: number) => (u < 0.25 ? a0 + (1 - a0) * ss(u / 0.25) : u > 0.7 ? 1 - 0.65 * ss((u - 0.7) / 0.3) : 1);
-      seg(Math.max(LEG_MIN, (LEG_TOTAL * leg.L) / sumL), (u) => { const a = leg.at(u); return { p: a.p, heading: a.heading, lift: legLift(u) * LIFT }; }, null);
+      const dur = Math.max(LEG_MIN, (LEG_TOTAL * leg.L) / sumL);
+      const legLift = (u: number) => (u < 0.3 ? a0 + (1 - a0) * ss(u / 0.3) : u > 0.6 ? 1 - 0.65 * ss((u - 0.6) / 0.4) : 1);
+      // Farten in i och ut ur etappen nära finalens och startens fart (≈ 2,3 NM/s, finalens 4 NM på 1,8 s), så att farkosten saktar in
+      // mjukt mot finalen och accelererar mjukt efter starten i stället för att hoppa i fart.
+      const vEnd = clamp((2.3 * dur) / Math.max(0.1, leg.L), 0.15, 1);
+      const sOf = (u: number) => { const u2 = u * u, u3 = u2 * u; return (u3 - 2 * u2 + u) * vEnd + (-2 * u3 + 3 * u2) + (u3 - u2) * vEnd; };
+      seg(dur, (u) => { const a = leg.at(clamp(sOf(u), 0, 1)); return { p: a.p, heading: a.heading, lift: legLift(u) * LIFT }; }, null);
       close(g);
     } else pl.build();
   }
@@ -389,9 +396,9 @@ function groupAt(r: ReplayFlight, t: number): Group {
 export const replayTotal = (r: ReplayFlight | null | undefined) => r?.total ?? 10;
 export const replayProgress = (t: number, r: ReplayFlight) => clamp(t / r.total, 0, 1);
 
-/** Kameran: den del som börjar inom 0,35 s (inzoomat på banan, stoppen och landningen; etappen inramad). */
+/** Kameran: den del som börjar inom CAM_LEAD (inzoomat på banan, stoppen och landningen; etappen inramad). */
 export function replayFit(r: ReplayFlight, t: number): { key: string; pts: GeoPt[] } {
-  let i = r.groups.indexOf(groupAt(r, Math.min(r.total, t + 0.35)));
+  let i = r.groups.indexOf(groupAt(r, Math.min(r.total, t + CAM_LEAD)));
   // Korta överflygningar (fler än tre stopp) zoomar inte: delen före fortsätter gälla
   while (i > 0 && !r.groups[i].fit.length) i--;
   return { key: `${r.flight.id}-g${i}`, pts: r.groups[i].fit };
@@ -419,7 +426,7 @@ export function FlightReplayLayer({ r, t, playing, labels = false }: {
 }) {
   const pose = replayPose(r, t);
   const g = groupAt(r, t);
-  const next = groupAt(r, Math.min(r.total, t + 0.35));
+  const next = groupAt(r, Math.min(r.total, t + CAM_LEAD));
   const trail = r.trail.filter((x) => x.t <= t).map((x) => x.p);
   trail.push(pose.p);
   const ap = next.approach ?? g.approach ?? null;

@@ -44,13 +44,31 @@ const INITIAL: Region = { latitude: 25, longitude: 5, latitudeDelta: 110, longit
 // land-flaggor oavsett zoom (för den stora 34k-databasen → byter aldrig till pins, kraschar ej).
 export type RegionMarker = { key: string; label: string; count: number; lat: number; lon: number };
 
+// Regionen som ramar in punkterna inom kartans yta minus padding (som fitToCoordinates, men så att glidningens
+// längd går att styra med animateToRegion). null om kartans storlek inte är känd än.
+function regionFitting(pts: { lat: number; lon: number }[], pad: { top: number; right: number; bottom: number; left: number }, W: number, H: number): Region | null {
+  if (!pts.length || W <= 0 || H <= 0) return null;
+  let la0 = 90, la1 = -90, lo0 = 180, lo1 = -180;
+  for (const p of pts) { la0 = Math.min(la0, p.lat); la1 = Math.max(la1, p.lat); lo0 = Math.min(lo0, p.lon); lo1 = Math.max(lo1, p.lon); }
+  const aw = Math.max(40, W - pad.left - pad.right), ah = Math.max(40, H - pad.top - pad.bottom);
+  const k = Math.cos((((la0 + la1) / 2) * Math.PI) / 180) || 1;
+  // Samma skala i båda led (meter per punkt): det led som kräver mest bestämmer
+  const perPt = Math.max((la1 - la0) / ah, ((lo1 - lo0) * k) / aw, 0.0004);
+  const latD = perPt * H, lonD = (perPt * W) / k;
+  return {
+    latitude: (la0 + la1) / 2 + ((pad.top - pad.bottom) / 2 / H) * latD,
+    longitude: (lo0 + lo1) / 2 - ((pad.left - pad.right) / 2 / W) * lonD,
+    latitudeDelta: latD, longitudeDelta: lonD,
+  };
+}
+
 export function GlobalAirportMap({ airports, initialRegion, interactive = true, mode = 'auto', onSelectAirport, onSelectCountry, selectedIcao, mapType = 'standard', focus, hideCountries, showLayerToggle, pins, pinCategory, hulls, regionShapes, regionMarkers, onSelectRegion, frameRegion, showCompass, compassTop, neighborShapes, neighborMarkers, onSelectNeighbor, clustering, clusterKey, onRegionChange, onFlagView, roleTagFor, fitTo, children, goldOutline, ownCompass, onHeading, camCmd, showsUser }: { airports: SeedRow[]; initialRegion?: Region; interactive?: boolean; mode?: 'auto' | 'pins' | 'country'; onSelectAirport?: (icao: string) => void; onSelectCountry?: (cc: string) => void; selectedIcao?: string; mapType?: MapType; focus?: SeedRow | null; hideCountries?: boolean; showLayerToggle?: boolean; pins?: SeedRow[]; pinCategory?: Map<string, FlightCat | null>; hulls?: { latitude: number; longitude: number }[][]; regionShapes?: { key: string; rings: { latitude: number; longitude: number }[][] }[]; regionMarkers?: RegionMarker[]; onSelectRegion?: (key: string) => void; frameRegion?: Region; showCompass?: boolean; compassTop?: number; neighborShapes?: { key: string; rings: { latitude: number; longitude: number }[][] }[]; neighborMarkers?: RegionMarker[]; onSelectNeighbor?: (key: string) => void; clustering?: boolean; clusterKey?: string; onRegionChange?: (r: Region) => void;
   onFlagView?: (flags: boolean) => void; // kartan visar land-flaggor (true) eller kluster/nålar (false)
   roleTagFor?: (icao: string) => RoleKey[] | null; // Air Bases → Specific: basens roller (rollsymbolerna), annars null
   // Rama in punkter med marginaler (Visited airports: uppspelningen av senaste flygningen, mellan korten). Sätts den
   // till null igen glider kartan tillbaka till vyn den hade innan.
   // endAt: tillbaka med samma zoom men centrerat där (Visited airports: flygningen slutade på en annan flygplats).
-  fitTo?: { key: string; pts: { lat: number; lon: number }[]; padding: { top: number; right: number; bottom: number; left: number }; endAt?: { lat: number; lon: number } | null } | null;
+  fitTo?: { key: string; pts: { lat: number; lon: number }[]; padding: { top: number; right: number; bottom: number; left: number }; endAt?: { lat: number; lon: number } | null; duration?: number } | null;
   children?: ReactNode; // extra lager inuti kartan (uppspelningens rutt, farkost, ringar)
   goldOutline?: { key: string; rings: { latitude: number; longitude: number }[][] } | null; // valt land (Visited airports)
   ownCompass?: boolean;                 // föräldern ritar kompassen själv (Global map) → ingen Apple-kompass/kompassros här
@@ -65,6 +83,7 @@ export function GlobalAirportMap({ airports, initialRegion, interactive = true, 
   const [layer, setLayer] = useState<MapType>(mapType);
   useEffect(() => { setLayer(mapType); }, [mapType]); // följ extern mapType-prop (t.ex. visited-kartans satellitknapp)
   const [mapH, setMapH] = useState(0);   // kartans höjd i punkter → meter per punkt för banornas utzoomade läge
+  const mapWRef = useRef(0);
   const [heading, setHeading] = useState(0); // kartans rotation (0 = norr uppåt) → styr kompassrosen
   const [pitch, setPitch] = useState(0);     // kartans lutning (0 = platt)
   // Pin-markörerna måste fångas (renderas) medan kartan initieras — i satellit/flyover hinner de
@@ -255,7 +274,10 @@ export function GlobalAirportMap({ airports, initialRegion, interactive = true, 
   useEffect(() => {
     if (fitTo) {
       if (!beforeFitRef.current) beforeFitRef.current = regionRef.current;
-      mapRef.current?.fitToCoordinates(fitTo.pts.map((p) => ({ latitude: p.lat, longitude: p.lon })), { edgePadding: fitTo.padding, animated: true });
+      const r = fitTo.duration ? regionFitting(fitTo.pts, fitTo.padding, mapWRef.current, mapH) : null;
+      // Med duration (Play): egen, längre glidning; annars kartans vanliga inramning
+      if (r) mapRef.current?.animateToRegion(r, fitTo.duration);
+      else mapRef.current?.fitToCoordinates(fitTo.pts.map((p) => ({ latitude: p.lat, longitude: p.lon })), { edgePadding: fitTo.padding, animated: true });
     } else if (beforeFitRef.current) {
       const end = endAtRef.current;
       mapRef.current?.animateToRegion(end ? { ...beforeFitRef.current, latitude: end.lat, longitude: end.lon } : beforeFitRef.current, 650);
@@ -340,7 +362,7 @@ export function GlobalAirportMap({ airports, initialRegion, interactive = true, 
   }, [frameRegion]);
 
   return (
-    <View style={{ flex: 1 }} onLayout={(e) => setMapH(e.nativeEvent.layout.height)}>
+    <View style={{ flex: 1 }} onLayout={(e) => { setMapH(e.nativeEvent.layout.height); mapWRef.current = e.nativeEvent.layout.width; }}>
     <MapView
       ref={mapRef}
       style={{ flex: 1 }}

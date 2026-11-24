@@ -21,7 +21,7 @@ import { getAirportLandingCounts, getAirportLastFlight, getLastFlightAt, getSett
 import { formatCoord, COORD_SYSTEMS, type CoordSystem } from '../utils/coords';
 import { LatestFlightCard } from './logbook-page/LatestFlightCard';
 import { useReplay } from './milestones/ReplayKit';
-import { FlightReplayLayer, buildReplay, replayTotal, replayProgress, replayCaption, replayFit, replayChip, type ReplayFlight } from './FlightReplay';
+import { FlightReplayLayer, buildReplay, replayTotal, replayProgress, replayCaption, replayFit, replayChip, REPLAY_CAM_MS, type ReplayFlight } from './FlightReplay';
 import { ReplayChip } from './ReplayChip';
 import { getRunwayIndex, SURFACE_FILTERS, surfaceBit } from '../utils/runways';
 import { countryNameFull } from '../constants/countryNames';
@@ -822,7 +822,7 @@ export function GlobalMapModal({ visible, onClose }: { visible: boolean; onClose
             frameRegion={clusterMode ? undefined : frameRegion}
             fitTo={playOn && playCand ? {
               // Inzoomat på banan, stoppen och landningen, etapperna inramade (replayFit)
-              ...replayFit(playCand, play.t),
+              ...replayFit(playCand, play.t), duration: REPLAY_CAM_MS,
               padding: { top: insets.top + 8 + playCardH + 64, bottom: insets.bottom + 6 + playFlightH + 44, left: 56, right: 56 },
             } : null}
             ownCompass

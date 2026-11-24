@@ -14,7 +14,7 @@ import { getVisitedAirportIcaos, getVisitedAirportDates, getAirportLandingCounts
 import { LatestFlightCard } from './logbook-page/LatestFlightCard';
 import { useReplay } from './milestones/ReplayKit';
 import type { GeoPt } from './milestones/MilestoneMap';
-import { FlightReplayLayer, buildReplay, replayTotal, replayProgress, replayCaption, replayFit, replayChip, type ReplayFlight } from './FlightReplay';
+import { FlightReplayLayer, buildReplay, replayTotal, replayProgress, replayCaption, replayFit, replayChip, REPLAY_CAM_MS, type ReplayFlight } from './FlightReplay';
 import { ReplayChip } from './ReplayChip';
 import { getAirportCoordinates, getAllTemporaryPlaces, getSeedAirports } from '../db/icao';
 import runwayData from '../assets/runways.json';
@@ -459,7 +459,7 @@ export function AirportMapWidget({ compact = false, rightSlot, asButton = false 
                 focus={focusRow}
                 fitTo={replayOn && replayCand ? {
                   // Inzoomat på banan, stoppen och landningen, etapperna inramade (replayFit)
-                  ...replayFit(replayCand, replay.t),
+                  ...replayFit(replayCand, replay.t), duration: REPLAY_CAM_MS,
                   padding: { top: insets.top + 8 + cardH + 64, bottom: insets.bottom + 6 + flightCardH + 44, left: 56, right: 56 },
                   endAt: !zoomed && replayCand.arrIcao !== selectedAirport && airports.some((a) => a.icao === replayCand.arrIcao) ? replayCand.arr : null,
                 } : null}

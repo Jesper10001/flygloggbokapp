@@ -10,6 +10,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### What's New
 
+- Improved: Play slows down gently into each landing and speeds up gently after take-off, with longer finals and a smoother camera.
 - New: Play flies the stops in your remarks too: low approach, touch and go, pickup, drop off and hot refuel each have their own animation.
 - Improved: Play always starts zoomed in on the departure runway and shows the runways at every airport on the route.
 - Improved: The day bar in Log flight has calmer colours: a pale sun for day instead of yellow, and a thinner bar.
@@ -49,6 +50,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- Play: mjukare övergångar mellan etapp och start/landning: etappens fart följer en Hermite-kurva med ändfart ≈ finalens (2,3 NM/s), längre finaler (1,8–2,2 s), utflygningar (1,4–1,6 s) och startrullning; etapperna 5,2 s totalt (minst 1,6 s); kameran börjar 0,9 s före nästa del och glider 1,3 s (GlobalAirportMap fitTo.duration → regionFitting + animateToRegion) [notes 230].
 - Play (Global map + Visited airports) omskriven efter designen 2026-11-24 (artifact Hn6EHQxheL9hnyjwvvziAH): components/FlightReplay.tsx bygger en tidslinje av delar (start på banan, etapper, stopp ur remarks "ICAO LA/TnG/PU/DO/HR [- APP RWY]", landning) med eget förfarande per stopptyp för flygplan och helikopter; kameran (replayFit) zoomar in på varje bana/stopp/landning och ramar in etapperna; banorna ritas vid alla flygplatser i rutten (aktiv bana cyan); skylten har en tag-rad (STOP 1 · ESSB · LOW APPROACH); flygkortets förloppslinje får guldmarkeringar per stopp (LatestFlightCard progressMarks). Rättat: Visited airports zoomade bara in när flygningen startade från vald flygplats, banan ritades bara vid avgången, och loggad "ILS 19" hittade inte 19L/19R (numret räcker nu, längsta banan väljs). Test: scripts/test-flight-replay.cjs [notes 229].
 - Dagsbaren (SunStrip) och Sun route: färgsetet "Pale sun" (dag #EEDDB0, skymning #E0A48A → #8E6FB8, natt #5470D8; soltext #F2E2B8 via nya SUN.dayText), baren 8 px i stället för 12 (utils/sunTimeline.ts, components/sun/SunStrip.tsx) [notes 229].
 - Väderkortet: UTC/zon-växeln flyttad till vänster bredvid Map så att METAR-tiden till höger aldrig kapas ("METAR 05:5…").
