@@ -86,7 +86,7 @@ export function WeatherPage({ wx, fallbackName, view = 'decoded', tz = 'utc' }: 
       </View>
       {name ? <Text style={st.name} numberOfLines={1}>{name}</Text> : null}
       {wx.metarIsAlternate || wx.tafIsAlternate
-        ? <Text style={st.meta}>NEAREST REPORT TO {wx.destIcao}</Text> : null}
+        ? <Text style={st.meta}>NEAREST REPORT TO {wx.destIcao}{(wx.metarIsAlternate ? wx.metarDistNm : wx.tafDistNm) != null ? ` · ${wx.metarIsAlternate ? wx.metarDistNm : wx.tafDistNm} NM AWAY` : ''}</Text> : null}
       {obsTime ? <Text style={st.meta}>OBSERVED {obsTime}{obsAge != null ? ` · ${obsAge < 60 ? `${obsAge} MIN` : `${Math.floor(obsAge / 60)} H ${obsAge % 60} MIN`} AGO` : ''}</Text> : null}
     </View>
   );

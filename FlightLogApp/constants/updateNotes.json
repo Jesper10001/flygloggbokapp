@@ -2,6 +2,13 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 233,
+      "date": "2026-11-25",
+      "notes": [
+        "Improved: When the weather comes from a nearby airport, the weather card says which one and how far away it is, for example \"EVGA - 15 NM away\"."
+      ]
+    },
+    {
       "id": 232,
       "date": "2026-11-24",
       "notes": [

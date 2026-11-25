@@ -10,6 +10,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### What's New
 
+- Improved: When the weather comes from a nearby airport, the weather card says which one and how far away it is, for example "EVGA · 15 NM away".
 - New: Night illumination on the weather page: Poor, Okay, Good or Great for the coming night, with the moon as it looks, cloud from the TAF, twilight and fog risk.
 - Improved: The forecast on the weather page is simpler: one row per TAF group, like the weather cards, with only what each group changes.
 - Improved: On the global map, after Play lands, the map glides smoothly into the arrival airport instead of jumping away and back.
@@ -53,6 +54,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- Väder från ett annat fält: DecodedWx.metarDistNm/tafDistNm (NM från flygplatsen till stationen, stationens läge ur API-objektet); visas under kategorin och i TAF-raden på kartornas väderkort (MapWxPanel) och i "NEAREST REPORT TO …" på vädersidan.
 - Vädersidan: TAF-kortet utan tidsband, en rad per TAF-grupp som TAF-raden på väderkorten (guldetikett NOW/BECOMING/TEMPO/PROB40 + kort tid, värdena i TAF-form, kategorin). Grundprognosen visar hela läget, BECOMING/FROM bara det som ändras, TEMPO/PROB det gruppen anger (services/wxPage.ts tafValues, WxCard.tag/span/values).
 - Night illumination (fas 1): services/nightLight.ts räknar månen och solen lokalt (SunCalc-port), molnen per kvart ur TAF:ens grundprognos (tafStateAt), METAR:ens moln utan TAF, dimrisk ur temp/daggpunkt; betyg = median över natten, hög dimrisk → högst Good. Kortet components/weather/NightCard.tsx under prognosen. Markljus (fas 2) ingår inte än. Test: scripts/test-night-light.cjs.
 - JS-vakten (Sentry BLADES-IOS-6): hjärtslag i det gamla formatet utan updateId rapporteras inte längre som "session ended while the app was in front". Alla 4 rapporter efter 2026-11-21 var sådana (startskärmen, 0–5 s, nästa start direkt efter). Proxyn: /ops/inbox/sentry ger nu taggfördelning (skärm, version, enhet) och de 20 senaste händelserna med extra-fält.

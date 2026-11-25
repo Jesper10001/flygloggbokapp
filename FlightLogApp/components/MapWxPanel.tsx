@@ -88,7 +88,9 @@ export function MapWxPanel({ icao, height, onMap, onClose, translucent = false, 
   const expired = t ? tafExpired(t) : false;
   const total = bar.reduce((s, x) => s + (x.to - x.from), 0) || 1;
   const nowPos = bar.length ? Math.min(1, Math.max(0, (Date.now() / 1000 - bar[0].from) / total)) : -1;
-  const station = (s?: string | null) => (s && s !== icao ? ` · ${s}` : '');
+  // Väder från ett annat fält: koden och hur långt bort ("EVGA · 15 NM away")
+  const away = (nm?: number | null) => (nm != null ? ` · ${nm} NM away` : '');
+  const station = (s?: string | null) => (s && s !== icao ? ` · ${s}${away(wx?.tafDistNm)}` : '');
 
   return (
     <View style={[{ borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: accent + '66' }, height ? { height } : null]}>
@@ -127,11 +129,11 @@ export function MapWxPanel({ icao, height, onMap, onClose, translucent = false, 
           <Text numberOfLines={1} style={{ fontFamily: FONT_MONO, fontSize: 10.5, color: ageColor, fontWeight: min != null && min > 60 ? '700' : '500' }}>
             {state === 'loading' ? '' : wx?.metarObsMs != null ? `METAR ${clock(wx.metarObsMs)}` : ''}
           </Text>
-          {/* Väder från en annan flygplats: dess ICAO-kod i liten text under kategorin */}
-          <View style={{ alignItems: 'center', gap: 2 }}>
+          {/* Väder från en annan flygplats: dess ICAO-kod och avståndet i liten text under kategorin */}
+          <View style={{ alignItems: 'flex-end', gap: 2 }}>
             {wx?.category ? <Pill cat={wx.category} /> : <Text style={{ fontFamily: FONT_MONO, fontSize: 11, fontWeight: '800', letterSpacing: 1.6, color: accent }}>WEATHER</Text>}
             {!!wx?.metarStation && wx.metarStation !== icao && (
-              <Text style={{ fontFamily: FONT_MONO, fontSize: 10, color: SUB }} accessibilityLabel={`Weather from ${wx.metarStation}`}>{wx.metarStation}</Text>
+              <Text style={{ fontFamily: FONT_MONO, fontSize: 10, color: SUB }} accessibilityLabel={`Weather from ${wx.metarStation}${wx.metarDistNm != null ? `, ${wx.metarDistNm} nautical miles away` : ''}`}>{wx.metarStation}{away(wx.metarDistNm)}</Text>
             )}
           </View>
         </View>

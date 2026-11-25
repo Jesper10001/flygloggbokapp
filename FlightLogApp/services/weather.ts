@@ -32,6 +32,9 @@ export type DecodedWx = {
   // Råa API-objekten (aviationweather.gov JSON) för vädersidan, som bygger tidslinjen själv (services/wxPage.ts).
   metarObj?: any;
   tafObj?: any;
+  // Avstånd (NM, avrundat) från flygplatsen till stationen när vädret kommer från ett annat fält ("EVGA · 15 NM away").
+  metarDistNm?: number | null;
+  tafDistNm?: number | null;
 };
 
 // Ett värde på väderkortet: stora siffran och enheten under.
@@ -405,7 +408,14 @@ async function batchFetch(url: string, ids: string[]): Promise<Map<string, any>>
 // ── Publikt: tolkad METAR + TAF för destinationen (med närmaste-fält-fallback) ─
 // Kärna: gör METAR/TAF-uppslag för en ordnad kandidatlista (närmast/viktigast först). `primary` är
 // referensfältet (destination för pilot, närmaste för drönare) → styr "alternate"-flaggan.
-async function decodeFromCandidates(candidates: string[], names: Map<string, string>, primary: string): Promise<DecodedWx | null> {
+// Storcirkelavstånd i nautiska mil.
+function distNm(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+  return 3440.065 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+async function decodeFromCandidates(candidates: string[], names: Map<string, string>, primary: string, origin?: { lat: number; lon: number } | null): Promise<DecodedWx | null> {
   // aviationweather.gov kräver giltiga 4-bokstavs-ICAO. Filtrera bort custom/GPS-koder (t.ex. "SE-0065")
   // — annars svarar API:t 400 på HELA batchen ("Must specify station IDs …") och inget väder visas.
   const ids = candidates.filter((c) => /^[A-Z]{4}$/.test(c)).slice(0, 20);
@@ -420,6 +430,11 @@ async function decodeFromCandidates(candidates: string[], names: Map<string, str
   const tafStation = ids.find((ic) => tafs.has(ic)) ?? null;
   console.log(`[weather] metar=${metarStation ?? '—'} taf=${tafStation ?? '—'} (m:${metars.size} t:${tafs.size})`);
   if (!metarStation && !tafStation) return null;
+  // Avstånd från flygplatsen till en annan station (stationens läge ur API-objektet). Okänt läge → null.
+  const distTo = (o: any): number | null => {
+    const lat = num(o?.lat), lon = num(o?.lon);
+    return origin && Number.isFinite(lat) && Number.isFinite(lon) ? Math.round(distNm(origin, { lat, lon })) : null;
+  };
 
   // METAR
   let metarText = '', metarTimeZ = '', metarStatus: WxStatus | null = null, category: FlightCat | null = null;
@@ -462,6 +477,8 @@ async function decodeFromCandidates(candidates: string[], names: Map<string, str
     metarObsMs, cells, tafNext,
     metarObj: metarStation ? metars.get(metarStation) : undefined,
     tafObj: tafStation ? tafs.get(tafStation) : undefined,
+    metarDistNm: metarStation && metarStation !== primary ? distTo(metars.get(metarStation)) : null,
+    tafDistNm: tafStation && tafStation !== primary ? distTo(tafs.get(tafStation)) : null,
   };
 }
 
@@ -471,8 +488,10 @@ export async function fetchDecodedWx(destIcao: string): Promise<DecodedWx | null
   if (!dest) return null;
   const candidates: string[] = [dest];
   const names = new Map<string, string>();
+  let origin: { lat: number; lon: number } | null = null;
   try {
     const ap = await getAirportByIcao(dest);
+    if (ap && (ap.lat || ap.lon)) origin = { lat: ap.lat, lon: ap.lon };
     if (ap?.name) names.set(dest, ap.name);
     if (ap && (ap.lat || ap.lon)) {
       const near = await getNearbyAirports(ap.lat, ap.lon, 20);
@@ -482,7 +501,7 @@ export async function fetchDecodedWx(destIcao: string): Promise<DecodedWx | null
       }
     }
   } catch { /* fortsätt med enbart destinationen */ }
-  return decodeFromCandidates(candidates, names, dest);
+  return decodeFromCandidates(candidates, names, dest, origin);
 }
 
 // Drönare: väder för NÄRMASTE tillgängliga station från en position (de flyger inte mellan flygplatser).
