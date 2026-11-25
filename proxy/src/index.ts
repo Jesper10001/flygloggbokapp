@@ -61,7 +61,7 @@ const isPaid = (tier: string): boolean => tier !== 'free';
 // (utan web search) för att strukturera + plocka ICAO. Resultatet cachas globalt i KV i 1 timme →
 // RSS hämtas + Haiku körs som mest 1 gång/timme för ALLA användare tillsammans → ~0 kr. Appen GET:ar
 // bara den cachade listan. Fortsatt Premium-only (produktval), men inte längre dyr per scan.
-const NEWS_CACHE_KEY = 'newscache:v2';
+const NEWS_CACHE_KEY = 'newscache:v3'; // v3 2026-11-25: iata/city/country/kind/evidence
 const NEWS_CACHE_TTL_SEC = 3600;           // 1 timme delad cache
 const NEWS_WINDOW_DAYS = 30;               // bara incidenter från senaste N dygnen ("Latest month")
 const NEWS_MODEL = 'claude-haiku-5-5'; // 10× billigare än Haiku 4.5; fasas den ut tar modelFallback nästa Haiku
@@ -749,7 +749,13 @@ ${devices.length > 0 ? `
 // ── Incident news: RSS-hämtning + parsning + liten Haiku-strukturering ───────
 
 interface RawFeedItem { source: string; title: string; link: string; date: string; snippet: string; }
-interface NewsIncident { airport: string; icao: string | null; date: string; summary: string; link: string | null; source: string | null; }
+// iata/city/country/kind/evidence (2026-11-25): underlag för appens kontroll att flygplatsen stämmer
+// (services/incidentNews.ts kräver två oberoende signaler, t.ex. kod + namn eller namn + land).
+interface NewsIncident {
+  airport: string; icao: string | null; iata?: string | null; city?: string | null; country?: string | null;
+  kind?: 'airline' | 'military' | 'general' | null; evidence?: string | null;
+  date: string; summary: string; link: string | null; source: string | null;
+}
 
 function decodeEntities(s: string): string {
   return s
@@ -808,8 +814,13 @@ async function structureIncidents(items: RawFeedItem[], env: Env): Promise<NewsI
   const today = new Date().toISOString().slice(0, 10);
   const system = `You turn aviation news headlines into a structured list of AIRPORT-LINKED flight incidents for a pilot app. Today is ${today}. Keep ONLY genuine flight incidents/accidents (civil or military) from the last ${NEWS_WINDOW_DAYS} days that happened at, or are clearly tied to, a specific named airport or airfield (takeoff, landing, runway excursion, ground/apron, go-around, emergency diversion, military airbase mishap). Drop opinion pieces, product news, route/airline-business stories, and en-route events with no airport link. Be factual and concise.`;
   const user = `Here are recent aviation news items (JSON). Return ONLY a JSON object, no prose:
-{"incidents":[{"airport":"<common airport name>","icao":"<4-letter ICAO or null>","date":"<YYYY-MM-DD>","summary":"<1-2 sentence factual summary>","link":"<the item's url>","source":"<the item's source>"}]}
-Rules: most recent first; up to 15 items; "icao" is the real 4-letter ICAO when identifiable (e.g. KLAX, EGLL), else null; copy "link" and "source" from the matching input item; if nothing qualifies return {"incidents":[]}.
+{"incidents":[{"airport":"<airport name as it is officially known>","icao":"<4-letter ICAO or null>","iata":"<3-letter IATA or null>","city":"<city the airport serves, or null>","country":"<ISO 3166-1 alpha-2 country code of the airport, or null>","kind":"<airline|military|general>","evidence":"<the exact words from the item that name the airport or place>","date":"<YYYY-MM-DD>","summary":"<1-2 sentence factual summary>","link":"<the item's url>","source":"<the item's source>"}]}
+Rules: most recent first; up to 15 items; copy "link" and "source" from the matching input item; if nothing qualifies return {"incidents":[]}.
+Location rules (the app puts a pin on the map, so a wrong airport is worse than none):
+- "evidence" must be copied word for word from the item's title or snippet. If the item does not name an airport, city or place, leave the item out.
+- "icao" and "iata" only when you are certain they belong to that airport (e.g. SFO/KSFO for San Francisco International); otherwise null. Never guess a code.
+- "country" is where the airport is, not the airline's country.
+- "kind": "airline" for scheduled or charter airline flights (airline names, flight numbers, airliner types), "military" for armed forces aircraft or air bases, otherwise "general".
 
 Items:
 ${JSON.stringify(items)}`;
@@ -834,7 +845,23 @@ ${JSON.stringify(items)}`;
   const jsonMatch = text.match(/\{[\s\S]*\}/);
   if (!jsonMatch) return [];
   const parsed = JSON.parse(jsonMatch[0]) as { incidents?: NewsIncident[] };
-  return Array.isArray(parsed.incidents) ? parsed.incidents.slice(0, 15) : [];
+  // Rensa koderna: bara rätt form går vidare (fel form = ingen kod hellre än en gissning).
+  const code = (v: any, n: number) => (typeof v === 'string' && new RegExp(`^[A-Z0-9]{${n}}$`).test(v.trim().toUpperCase()) ? v.trim().toUpperCase() : null);
+  const list = Array.isArray(parsed.incidents) ? parsed.incidents.slice(0, 15) : [];
+  return list.map((i) => ({
+    ...i,
+    icao: code(i.icao, 4), iata: code(i.iata, 3),
+    country: typeof i.country === 'string' && /^[A-Za-z]{2}$/.test(i.country.trim()) ? i.country.trim().toUpperCase() : null,
+    kind: i.kind === 'airline' || i.kind === 'military' || i.kind === 'general' ? i.kind : null,
+    city: typeof i.city === 'string' && i.city.trim() ? i.city.trim().slice(0, 80) : null,
+    // Beviset måste stå ordagrant i källradens rubrik/ingress, annars räknas det inte (appen kräver då mer).
+    evidence: (() => {
+      const ev = typeof i.evidence === 'string' ? i.evidence.trim() : '';
+      const src = items.find((it) => it.link && it.link === i.link);
+      const hay = src ? `${src.title} ${src.snippet}`.toLowerCase() : '';
+      return ev && hay.includes(ev.toLowerCase()) ? ev.slice(0, 200) : null;
+    })(),
+  }));
 }
 
 // Hämtar färsk lista (RSS + Haiku) och skriver till den globala cachen.

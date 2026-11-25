@@ -10,6 +10,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### What's New
 
+- Fixed: News on the Global map only shows an incident on the map when the airport is certain. Before, a name like San Francisco could point to a small airfield with the same name in another country.
 - Fixed: The country flag in the corner of the Global map no longer covers the news list.
 - Improved: When the weather comes from a nearby airport, the weather card says which one and how far away it is, for example "EVGA · 15 NM away".
 - New: Night illumination on the weather page: Poor, Okay, Good or Great for the coming night, with the moon as it looks, cloud from the TAF, twilight and fog risk.
@@ -55,6 +56,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- Incident-nyheter: flygplatsen godtas bara med två oberoende signaler (kod, namn, stad, land; minst en kod eller land), rimlig för händelsen (trafikflyg kräver IATA-fält), och källans ordagranna bevis måste nämna den (services/incidentMatch.ts, db/icao.ts getNewsAirportCandidates utan 20-gränsen). Annars "Location not verified". Proxyn: Haiku lämnar iata/city/country/kind/evidence, beviset kontrolleras mot källraden, cache newscache:v3 (deployad 5387e577). Test: scripts/test-incident-match.cjs mot riktiga flygplatsdatan.
 - Global map: landskortet (flagga, antal flygplatser) och väderlegenden nere till vänster döljs när News är uppe.
 - Väder från ett annat fält: DecodedWx.metarDistNm/tafDistNm (NM från flygplatsen till stationen, stationens läge ur API-objektet); visas på egen rad under METAR-tiden och kategorin (så att den får plats bredvid Map-knappen i Find airport) och i TAF-raden på kartornas väderkort (MapWxPanel) och i "NEAREST REPORT TO …" på vädersidan.
 - Vädersidan: TAF-kortet utan tidsband, en rad per TAF-grupp som TAF-raden på väderkorten (guldetikett NOW/BECOMING/TEMPO/PROB40 + kort tid, värdena i TAF-form, kategorin). Grundprognosen visar hela läget, BECOMING/FROM bara det som ändras, TEMPO/PROB det gruppen anger (services/wxPage.ts tafValues, WxCard.tag/span/values).

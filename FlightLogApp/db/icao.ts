@@ -223,6 +223,34 @@ export async function getAirportByIcaoOrIata(code: string): Promise<IcaoAirport 
   );
 }
 
+// Kandidater för en incident-nyhet (services/incidentMatch.ts väljer): exakta koder plus fält vars namn eller ort
+// innehåller nyhetens ord, i nyhetens land när det är känt. Ingen gräns på 20 i bokstavsordning (2026-11-25:
+// KSFO kom aldrig med bland alla "San Francisco …" i Latinamerika); kommersiella fält först, högst 400.
+export async function getNewsAirportCandidates(codes: string[], words: string[], country?: string | null): Promise<IcaoAirport[]> {
+  const db = await getDatabase();
+  const where: string[] = [];
+  const params: (string | number)[] = [];
+  for (const c of codes) { where.push('UPPER(icao) = ? OR (iata != \'\' AND UPPER(iata) = ?)'); params.push(c, c); }
+  const wordClause: string[] = [];
+  for (const w of words) {
+    wordClause.push('(UPPER(name) LIKE ? OR (name_norm != \'\' AND name_norm LIKE ?) OR UPPER(municipality) LIKE ?)');
+    const u = `%${w.toUpperCase()}%`;
+    params.push(u, `%${foldDiacritics(w)}%`, u);
+  }
+  if (wordClause.length) {
+    const cc = country && /^[A-Z]{2}$/i.test(country) ? country.toUpperCase() : null;
+    where.push(`((${wordClause.join(' OR ')})${cc ? ' AND UPPER(country) = ?' : ''})`);
+    if (cc) params.push(cc);
+  }
+  if (!where.length) return [];
+  return await db.getAllAsync<IcaoAirport>(
+    `SELECT * FROM icao_airports WHERE COALESCE(temporary,0) = 0 AND (${where.join(' OR ')})
+     ORDER BY (CASE WHEN iata != '' THEN 0 ELSE 1 END), (CASE type WHEN 'large' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END), length(name)
+     LIMIT 400`,
+    params
+  ).catch(() => [] as IcaoAirport[]);
+}
+
 // Bästa riktiga flygplats i en STAD (municipality) — fångar nyheter där flygplatsnamnet skiljer sig
 // från staden (t.ex. "Riyadh International" → King Khalid/OERK, municipality=Riyadh). Prioritet:
 // har IATA → större typ (large>medium>small) → kortast namn (mest kanoniskt).

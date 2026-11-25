@@ -116,7 +116,7 @@ export function IncidentNewsOverlay({ visible, onClose, onViewOnMap, canLocate, 
         <View style={[s.itemBody, last && { paddingBottom: 6 }]}>
           <View style={s.titleRow}>
             <Text style={s.airport} numberOfLines={2}>{it.airport}</Text>
-            {loc ? <Text style={s.icao}>{loc}</Text> : <Text style={s.notOnMap}>Not on the map</Text>}
+            {loc ? <Text style={s.icao}>{loc}</Text> : <Text style={s.notOnMap}>Location not verified</Text>}
           </View>
           {!d && it.date ? <Text style={s.rawDate}>{it.date}</Text> : null}
           <Text style={s.summary}>{it.summary}</Text>
