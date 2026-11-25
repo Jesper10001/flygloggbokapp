@@ -99,7 +99,7 @@ export function MapWxPanel({ icao, height, onMap, onClose, translucent = false, 
 
       {/* Rubrik: Map/✕ och UTC/zon-växeln till vänster, METAR-tid och kategori till höger. METAR-tiden får alltid
           hela sin plats (2026-11-24: "METAR 05:5…" kapades när växeln stod i mitten). */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, paddingLeft: 8, paddingRight: 12, borderBottomWidth: 1, borderBottomColor: line }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingVertical: 6, paddingLeft: 8, paddingRight: 12, borderBottomWidth: 1, borderBottomColor: line }}>
         <View>
           {onMap ? (
             <TouchableOpacity onPress={onMap} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Show map"
@@ -125,17 +125,19 @@ export function MapWxPanel({ icao, height, onMap, onClose, translucent = false, 
           </View>
         )}
         <View style={{ flex: 1 }} />
-        <View style={{ flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text numberOfLines={1} style={{ fontFamily: FONT_MONO, fontSize: 10.5, color: ageColor, fontWeight: min != null && min > 60 ? '700' : '500' }}>
-            {state === 'loading' ? '' : wx?.metarObsMs != null ? `METAR ${clock(wx.metarObsMs)}` : ''}
-          </Text>
-          {/* Väder från en annan flygplats: dess ICAO-kod och avståndet i liten text under kategorin */}
-          <View style={{ alignItems: 'flex-end', gap: 2 }}>
+        {/* METAR-tid och kategori på en rad; väder från ett annat fält: koden och avståndet på raden under,
+            högerställd under båda (2026-11-25: bredvid kategorin trängdes den ut i Find airport, där Map-knappen tar plats). */}
+        <View style={{ flexShrink: 1, alignItems: 'flex-end', gap: 3 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text numberOfLines={1} style={{ flexShrink: 0, fontFamily: FONT_MONO, fontSize: 10.5, color: ageColor, fontWeight: min != null && min > 60 ? '700' : '500' }}>
+              {state === 'loading' ? '' : wx?.metarObsMs != null ? `METAR ${clock(wx.metarObsMs)}` : ''}
+            </Text>
             {wx?.category ? <Pill cat={wx.category} /> : <Text style={{ fontFamily: FONT_MONO, fontSize: 11, fontWeight: '800', letterSpacing: 1.6, color: accent }}>WEATHER</Text>}
-            {!!wx?.metarStation && wx.metarStation !== icao && (
-              <Text style={{ fontFamily: FONT_MONO, fontSize: 10, color: SUB }} accessibilityLabel={`Weather from ${wx.metarStation}${wx.metarDistNm != null ? `, ${wx.metarDistNm} nautical miles away` : ''}`}>{wx.metarStation}{away(wx.metarDistNm)}</Text>
-            )}
           </View>
+          {!!wx?.metarStation && wx.metarStation !== icao && (
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontFamily: FONT_MONO, fontSize: 10, color: SUB }}
+              accessibilityLabel={`Weather from ${wx.metarStation}${wx.metarDistNm != null ? `, ${wx.metarDistNm} nautical miles away` : ''}`}>{wx.metarStation}{away(wx.metarDistNm)}</Text>
+          )}
         </View>
       </View>
 

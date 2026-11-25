@@ -1026,8 +1026,9 @@ export function GlobalMapModal({ visible, onClose }: { visible: boolean; onClose
           </View>
         )}
 
-        {/* Utan fokus: nere till vänster. I väderläget döljs landskortet (onödigt) och bara legenden visas. */}
-        {!focusAirport && ((countryCardEl && !wxCat) || wxLegendShown) && (
+        {/* Utan fokus: nere till vänster. I väderläget döljs landskortet (onödigt) och bara legenden visas.
+            Med News uppe syns ingetdera (2026-11-25: flaggan låg över nyheterna). */}
+        {!focusAirport && !newsOpen && ((countryCardEl && !wxCat) || wxLegendShown) && (
           <View pointerEvents="none" style={{ position: 'absolute', zIndex: 24, bottom: 24 + (showBack ? 42 : 0), left: 12, alignItems: 'flex-start', gap: 8 }}>
             {!wxCat && countryCardEl}
             {wxLegendShown && (
