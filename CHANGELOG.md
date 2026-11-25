@@ -10,7 +10,6 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### What's New
 
-- New: Flight load understands duty rotations. If you fly in duties with rest in between (HEMS, offshore), it compares each duty with your usual duty, and shows your rest as rest instead of a low or high number.
 - Fixed: News on the Global map only shows an incident on the map when the airport is certain. Before, a name like San Francisco could point to a small airfield with the same name in another country.
 - Fixed: The country flag in the corner of the Global map no longer covers the news list.
 - Improved: When the weather comes from a nearby airport, the weather card says which one and how far away it is, for example "EVGA · 15 NM away".
@@ -57,8 +56,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
-- Flight load i passläget (utils/workload dutyState/dutyHistory): appen hittar pass i loggboken (flygdagar med högst två dagars glapp), slår på läget vid minst 4 pass senaste året, vila i mitten ≥ 5 d och pass ≤ 21 d. På pass: timmar hittills mot vanligt efter lika många dagar (median av senaste 8). Ledig: ringen visar OFF och vilodagar mot vanlig vila, raden LAST / USUAL. Chippet ON DUTY · DAY 5/7 / OFF DUTY · REST DAY 4 bredvid WORKLOAD; kort vila (< ⅔ av vanlig) markeras. Stressfactor: staplar per pass, listan Duties, egen Right now och förklaring. Infofönstret förklarar passläget. Pilot och drönare. Test: scripts/test-duty-load.cjs.
-- TILLFÄLLIGT: utvecklarknappar längst ner i Settings (pilot + drönare), components/DevLoadProfiles + services/devLoadProfiles: testpiloter (HEMS på pass/tungt pass/ledig, offshore, linjepilot, ny) ersätter bara underlaget till Flight load (db/stress.ts). Ta bort före release.
+- Flight load: passläget (b62c58b, notes 236) och de tillfälliga testpiloterna i Settings borttagna efter användarens beslut; dashboarden, Stressfactor och infofönstret som före (notes 237).
 - Incident-nyheter: flygplatsen godtas bara med två oberoende signaler (kod, namn, stad, land; minst en kod eller land), rimlig för händelsen (trafikflyg kräver IATA-fält), och källans ordagranna bevis måste nämna den (services/incidentMatch.ts, db/icao.ts getNewsAirportCandidates utan 20-gränsen). Annars "Location not verified". Proxyn: Haiku lämnar iata/city/country/kind/evidence, beviset kontrolleras mot källraden, cache newscache:v3 (deployad 5387e577). Test: scripts/test-incident-match.cjs mot riktiga flygplatsdatan.
 - Global map: landskortet (flagga, antal flygplatser) och väderlegenden nere till vänster döljs när News är uppe.
 - Väder från ett annat fält: DecodedWx.metarDistNm/tafDistNm (NM från flygplatsen till stationen, stationens läge ur API-objektet); visas på egen rad under METAR-tiden och kategorin (så att den får plats bredvid Map-knappen i Find airport) och i TAF-raden på kartornas väderkort (MapWxPanel) och i "NEAREST REPORT TO …" på vädersidan.

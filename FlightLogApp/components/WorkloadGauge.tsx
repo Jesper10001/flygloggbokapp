@@ -25,7 +25,6 @@ export function loadZoneColor(zone: LoadZone): string {
   return Colors.danger; // high / critical
 }
 
-const REST = '#7FA8C8'; // vilan (passläget): dämpad, ingen zonfärg
 const ACCENT = Colors.primary; // stapel + ring i appens cyan (samma som resten av dashboarden)
 const FILL = [ACCENT + '2E', ACCENT + 'E6'] as const; // dämpad → klar fram till pricken
 
@@ -33,16 +32,6 @@ export function ZoneChip({ zone, color }: { zone: LoadZone; color: string }) {
   return (
     <View style={[s.chip, { backgroundColor: color + '1F', borderColor: color + '59' }]}>
       <Text style={[s.chipText, { color }]} maxFontSizeMultiplier={1.2}>{zone.toUpperCase()}</Text>
-    </View>
-  );
-}
-
-/** Passläget bredvid WORKLOAD-etiketten: "ON DUTY · DAY 5/7" eller "OFF DUTY · REST DAY 4" (utils/workload dutyState). */
-export function DutyChip({ text, off }: { text: string; off?: boolean }) {
-  const c = off ? REST : ACCENT;
-  return (
-    <View style={[s.chip, { backgroundColor: c + (off ? '14' : '1A'), borderColor: c + '59' }]}>
-      <Text style={[s.chipText, { color: c }]} maxFontSizeMultiplier={1.2} numberOfLines={1}>{text}</Text>
     </View>
   );
 }
@@ -178,16 +167,14 @@ function arcPath(cx: number, cy: number, r: number, a0: number, a1: number): str
   return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
 }
 
-/** Ringen (ren visning). pct = 0–1 av skalan, value = talet som visas. children ritas ovanpå (t.ex. info-knappen).
- *  rest (passläget, ledig): ringen fylls av vilodagarna mot din vanliga vila och visar OFF i stället för en procent. */
-export function LoadRing({ value, pct, color, zone, size = 110, rest, children }: {
-  value: number; pct: number; color: string; zone: LoadZone; size?: number; rest?: { day: number; usual: number } | null; children?: ReactNode;
+/** Ringen (ren visning). pct = 0–1 av skalan, value = talet som visas. children ritas ovanpå (t.ex. info-knappen). */
+export function LoadRing({ value, pct, color, zone, size = 110, children }: {
+  value: number; pct: number; color: string; zone: LoadZone; size?: number; children?: ReactNode;
 }) {
   const cx = size / 2;
   const cy = size / 2;
   const r = size / 2 - 11;
-  const p = rest ? Math.max(0, Math.min(1, rest.day / Math.max(1, rest.usual))) : Math.max(0, Math.min(1, pct));
-  const accent = rest ? REST : ACCENT;
+  const p = Math.max(0, Math.min(1, pct));
   const aValue = A0 + SWEEP * p;
   const knobX = cx + r * Math.cos((aValue * Math.PI) / 180);
   const knobY = cy + r * Math.sin((aValue * Math.PI) / 180);
@@ -199,8 +186,8 @@ export function LoadRing({ value, pct, color, zone, size = 110, rest, children }
         <Defs>
           {/* Cyan som klarnar över ringen (dämpad nere till vänster → klar mot slutet), som stapeln. */}
           <SvgLinearGradient id="loadFill" gradientUnits="userSpaceOnUse" x1={cx - r} y1={0} x2={cx + r} y2={0}>
-            <Stop offset={0} stopColor={accent} stopOpacity={0.35} />
-            <Stop offset={1} stopColor={accent} stopOpacity={1} />
+            <Stop offset={0} stopColor={ACCENT} stopOpacity={0.35} />
+            <Stop offset={1} stopColor={ACCENT} stopOpacity={1} />
           </SvgLinearGradient>
           <RadialGradient id="loadDisc" cx="50%" cy="40%" r="60%">
             <Stop offset={0} stopColor="#FFFFFF" stopOpacity={0.045} />
@@ -212,31 +199,24 @@ export function LoadRing({ value, pct, color, zone, size = 110, rest, children }
           strokeLinecap="round" fill="none" />
         {showArc && (
           <>
-            <Path d={arcPath(cx, cy, r, A0, aValue)} stroke={accent} strokeOpacity={0.08} strokeWidth={RING_W + 5}
+            <Path d={arcPath(cx, cy, r, A0, aValue)} stroke={ACCENT} strokeOpacity={0.08} strokeWidth={RING_W + 5}
               strokeLinecap="round" fill="none" />
             <Path d={arcPath(cx, cy, r, A0, aValue)} stroke="url(#loadFill)" strokeWidth={RING_W}
               strokeLinecap="round" fill="none" />
           </>
         )}
         {/* 100 % (ditt snitt) rakt upp */}
-        {!rest && <Line x1={cx} y1={cy - r - RING_W / 2 - 4} x2={cx} y2={cy - r - RING_W / 2 - 1} stroke="#FFFFFF" strokeOpacity={0.45}
-          strokeWidth={1.5} strokeLinecap="round" />}
-        <Circle cx={knobX} cy={knobY} r={5.5} fill={accent} opacity={0.18} />
-        <Circle cx={knobX} cy={knobY} r={3.6} fill="#FFFFFF" stroke={accent} strokeWidth={1.6} />
+        <Line x1={cx} y1={cy - r - RING_W / 2 - 4} x2={cx} y2={cy - r - RING_W / 2 - 1} stroke="#FFFFFF" strokeOpacity={0.45}
+          strokeWidth={1.5} strokeLinecap="round" />
+        <Circle cx={knobX} cy={knobY} r={5.5} fill={ACCENT} opacity={0.18} />
+        <Circle cx={knobX} cy={knobY} r={3.6} fill="#FFFFFF" stroke={ACCENT} strokeWidth={1.6} />
       </Svg>
-      {rest ? (
-        <View style={{ alignItems: 'center', marginTop: -6 }}>
-          <Text style={[s.value, { fontSize: size > 100 ? 20 : 15, marginTop: 0 }]} maxFontSizeMultiplier={1.2}>OFF</Text>
-          <Text style={s.restDays} maxFontSizeMultiplier={1.2}>{rest.day} / {rest.usual} d</Text>
-        </View>
-      ) : (
-        <Text style={[s.value, { fontSize: size > 100 ? 23 : 17 }]} maxFontSizeMultiplier={1.2}>
-          {value}<Text style={[s.valuePct, { fontSize: size > 100 ? 13 : 10 }]}>%</Text>
-        </Text>
-      )}
+      <Text style={[s.value, { fontSize: size > 100 ? 23 : 17 }]} maxFontSizeMultiplier={1.2}>
+        {value}<Text style={[s.valuePct, { fontSize: size > 100 ? 13 : 10 }]}>%</Text>
+      </Text>
       {/* Zonen som liten text (rubrikraden har redan etiketten) → inte två färgade rutor. */}
       <View style={s.ringChip} pointerEvents="none">
-        <Text style={[s.ringZone, { color: rest ? REST : color }]} maxFontSizeMultiplier={1.2}>{rest ? 'REST' : zone.toUpperCase()}</Text>
+        <Text style={[s.ringZone, { color }]} maxFontSizeMultiplier={1.2}>{zone.toUpperCase()}</Text>
       </View>
       {children}
     </View>
@@ -261,7 +241,6 @@ const s = StyleSheet.create({
   },
   value: { fontWeight: '700', color: '#E6EEF7', fontFamily: 'Menlo', fontVariant: ['tabular-nums'], marginTop: -6 },
   valuePct: { color: Colors.textSecondary, fontFamily: 'Menlo', fontWeight: '700' },
-  restDays: { color: Colors.textSecondary, fontFamily: 'Menlo', fontWeight: '700', fontSize: 10, marginTop: 1 },
   ringChip: { position: 'absolute', left: 0, right: 0, bottom: 3, alignItems: 'center' },
   ringZone: { fontSize: 8.5, fontWeight: '800', letterSpacing: 1, opacity: 0.85 },
 });

@@ -76,26 +76,18 @@ const SHOW_GREETING = false;
 import { useTranslation } from '../../hooks/useTranslation';
 import { useThemeStore } from '../../store/themeStore';
 import type { Flight } from '../../types/flight';
-import { LoadRing, StressFactorChip, DutyChip, loadZoneColor, LOAD_MAX } from '../../components/WorkloadGauge';
+import { LoadRing, StressFactorChip, loadZoneColor, LOAD_MAX } from '../../components/WorkloadGauge';
 import { StressInfoButton } from '../../components/StressInfo';
 import { DraftBanner } from '../../components/DraftBanner';
 import * as Haptics from 'expo-haptics';
 import { useTabBarSpace } from '../../components/GlassTabBar';
-import { workloadIndex, stressSeries, stressFactorSummary, hasFlightsIn, dutyState, dutyHistory, stressZone, type DutyState, type StressZone as FactorZone } from '../../utils/workload';
+import { workloadIndex, stressSeries, stressFactorSummary, hasFlightsIn, type StressZone as FactorZone } from '../../utils/workload';
 import { AutoHeightPager } from '../../components/AutoHeightPager';
 
 // ── Stress helpers ──────────────────────────────────────────────────────────
 
 type StressZone = 'low' | 'light' | 'normal' | 'elevated' | 'high' | 'critical';
-type StressData = { index: number; zone: StressZone; hours14: number; baseline14: number; advice: string; duty?: boolean };
-
-// Passläget (utils/workload dutyState): på pass visar ringen passet mot ditt vanliga pass och raden DUTY / USUAL
-// i stället för 14 dagar mot ditt 14-dagarssnitt. Ledig: ringen visar vilan (StressRing rest).
-function withDuty(st: StressData, duty: DutyState | null): StressData {
-  if (!duty?.on) return st;
-  const zone = stressZone(duty.index) as StressZone;
-  return { ...st, index: duty.index, zone, hours14: duty.hours, baseline14: duty.usualByDay, duty: true };
-}
+type StressData = { index: number; zone: StressZone; hours14: number; baseline14: number; advice: string };
 
 // Index via utils/workload: utan eget snitt (första veckorna) 100 % i stället för max, sedan gradvis verkligt.
 function computeStress(recent14: number, yearAvg14: number, historyDays = 0): StressData {
@@ -120,7 +112,7 @@ function zoneColor(zone: StressZone): string {
 }
 // ── StressRing ──────────────────────────────────────────────────────────────
 
-function StressRing({ stress, size = 120, ready = false, rest }: { stress: StressData; size?: number; ready?: boolean; rest?: { day: number; usual: number } | null }) {
+function StressRing({ stress, size = 120, ready = false }: { stress: StressData; size?: number; ready?: boolean }) {
   const targetPct = Math.min(stress.index, LOAD_MAX) / LOAD_MAX;
   const color = zoneColor(stress.zone);
 
@@ -154,9 +146,9 @@ function StressRing({ stress, size = 120, ready = false, rest }: { stress: Stres
   }, [stress.index, ready]);
 
   return (
-    <LoadRing value={displayIndex} pct={displayPct} color={color} zone={stress.zone} size={size} rest={rest}>
+    <LoadRing value={displayIndex} pct={displayPct} color={color} zone={stress.zone} size={size}>
       {/* Info nere till vänster om cirkeln → förklarar hur Flight load räknas. */}
-      <StressInfoButton duty={!!rest || stress.duty} style={{ position: 'absolute', left: 0, bottom: 0 }} />
+      <StressInfoButton style={{ position: 'absolute', left: 0, bottom: 0 }} />
     </LoadRing>
   );
 }
@@ -621,9 +613,7 @@ export default function DashboardScreen() {
   const { t, language } = useTranslation();
   const [milestonePremium, setMilestonePremium] = useState<string | null>(null);
   const { formatTime } = useTimeFormat();
-  const [stressRaw, setStress] = useState<StressData>({ index: 0, zone: 'low', hours14: 0, baseline14: 0, advice: '' });
-  const [duty, setDuty] = useState<DutyState | null>(null);   // passläget (null = inget passmönster)
-  const stress = useMemo(() => withDuty(stressRaw, duty), [stressRaw, duty]);
+  const [stress, setStress] = useState<StressData>({ index: 0, zone: 'low', hours14: 0, baseline14: 0, advice: '' });
   const [stressReady, setStressReady] = useState(false);  // sant efter första stress-beräkningen
   // Stressfactor-knappen: snittet av Flight load de senaste 60 dagarna (färgen) + kurvan i knappen.
   const [factor, setFactor] = useState<{ zone: FactorZone; values: number[]; active: boolean }>({ zone: 'normal', values: [], active: false });
@@ -632,16 +622,6 @@ export default function DashboardScreen() {
       const today = new Date().toISOString().slice(0, 10);
       const from = new Date(Date.now() - 59 * 86400000).toISOString().slice(0, 10);
       const series = stressSeries(daily, from, today);
-      const d = dutyState(daily, today);
-      setDuty(d);
-      if (d) {
-        // Passläget: knappens kurva = de senaste passens resultat, färgen = deras snitt.
-        const rows = dutyHistory(daily, new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10), today, today).slice(-6);
-        const vals = rows.map((r) => r.index);
-        const avg = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 100;
-        setFactor({ zone: stressZone(avg), values: vals, active: vals.length > 0 });
-        return;
-      }
       setFactor({ zone: stressFactorSummary(series).zone, values: series.map((p) => p.index), active: hasFlightsIn(daily, from, today) });
     }).catch(() => {});
   }, []);
@@ -943,7 +923,6 @@ export default function DashboardScreen() {
             <Text style={s.telGaugeLabel}>WORKLOAD</Text>
             {/* Stressfactor: färgad efter de senaste två månaderna → sidan med Flight load över tid. Bara med flygningar under perioden. */}
             {factor.active && <StressFactorChip zone={factor.zone} values={factor.values} onPress={() => router.push('/stressfactor')} />}
-            {duty && <DutyChip off={!duty.on} text={duty.on ? `ON DUTY · DAY ${duty.day}/${duty.usualDays}` : `OFF DUTY · REST DAY ${duty.restDay}`} />}
           </View>
           {/* Höger: "Fetch WX ↓" längst till höger (bara tills man dragit ner; sedan tar raden/kortet ovanför över) */}
           {mode === 'manned' && !wx && !wxLoading && !wxMissed && (
@@ -955,16 +934,14 @@ export default function DashboardScreen() {
 
         {/* Percentage display */}
         <View style={s.telPctRow}>
-          <StressRing stress={stress} size={110} ready={stressReady} rest={duty && !duty.on ? { day: duty.restDay, usual: duty.usualRest } : null} />
+          <StressRing stress={stress} size={110} ready={stressReady} />
           <View style={{ flex: 1, gap: 6 }}>
             {/* Readout rows */}
             {[
               // Alla värden animerar ökningen (prev → nytt) efter en loggad flight.
               { l: 'TOTAL', parts: [animTime(st?.total_time ?? 0, pr.total)], c: Colors.primary },
               { l: 'YTD', parts: [animTime(st?.year_to_date ?? 0, pr.ytd)], c: Colors.primary },
-              duty && !duty.on
-                ? { l: 'LAST / USUAL', parts: [decimalToHHMM(duty.last.hours), decimalToHHMM(duty.usualHours)], c: zoneColor(stressZone(duty.last.index) as StressZone) }
-                : { l: duty?.on ? 'DUTY / USUAL' : '14D / AVG', parts: [animTime(stress.hours14, pr.hours14), animTime(stress.baseline14, pr.baseline14)], c: zc },
+              { l: '14D / AVG', parts: [animTime(stress.hours14, pr.hours14), animTime(stress.baseline14, pr.baseline14)], c: zc },
             ].map(m => (
               <View key={m.l} style={s.telReadout}>
                 <Text style={s.telReadoutLabel}>{m.l}</Text>
