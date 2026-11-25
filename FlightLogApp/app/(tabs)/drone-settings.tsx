@@ -48,6 +48,7 @@ import { isPhotoSyncAvailable, hasPendingSync, hasUnfinishedReview } from '../..
 import { exportLogbookPages, getLogbookSpreadCount } from '../../services/logbook/exportPages';
 import { listDigitalBooks } from '../../db/digitalBooks';
 import { useTabBarSpace } from '../../components/GlassTabBar';
+import { DevLoadProfiles } from '../../components/DevLoadProfiles';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -504,6 +505,9 @@ export default function DroneSettingsScreen() {
       {/* Blades introduction — centrerad pillerknapp (design C2). */}
       <IntroductionButton onPress={() => beginTour('drone')} />
       <View style={{ height: 34 }} />
+
+      {/* TILLFÄLLIGT: testpiloter för Flight load (ta bort före release) */}
+      <DevLoadProfiles />
 
       {/* Blade-coins — förklarande popup */}
       <CoinInfoDialog visible={showCoinInfo} onClose={() => setShowCoinInfo(false)} shopHint={(isPremium || isMax) && coinShopAvailable()} />

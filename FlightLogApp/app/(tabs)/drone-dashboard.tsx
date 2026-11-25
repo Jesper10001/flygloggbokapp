@@ -4,7 +4,7 @@
 // → glob (heatmap + ripples). Navy via DR (= NavyColors) + användarens accent.
 // Fonter = manned dashboard: Georgia (serif) · Menlo (mono) · DSEG7 (LED).
 
-import { useCallback, useRef, useState, useEffect } from 'react';
+import { useCallback, useRef, useState, useEffect, useMemo } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, Image,
   Dimensions, Alert, Animated, RefreshControl, Modal, Pressable,
@@ -15,7 +15,7 @@ import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as VideoThumbnails from 'expo-video-thumbnails';
-import { LoadRing, StressFactorChip, loadZoneColor, LOAD_MAX } from '../../components/WorkloadGauge';
+import { LoadRing, StressFactorChip, DutyChip, loadZoneColor, LOAD_MAX } from '../../components/WorkloadGauge';
 import { DraftBanner } from '../../components/DraftBanner';
 import { StressInfoButton } from '../../components/StressInfo';
 import * as Location from 'expo-location';
@@ -48,7 +48,7 @@ import { AirportPickerModal } from '../../components/AirportPickerModal';
 import { fetchDecodedWxNear, type DecodedWx } from '../../services/weather';
 import { WxCard, WxFetchingRow, WxNotFoundRow } from '../../components/WxCard';
 import { useTabBarSpace } from '../../components/GlassTabBar';
-import { workloadIndex, stressSeries, stressFactorSummary, hasFlightsIn, type StressZone as FactorZone } from '../../utils/workload';
+import { workloadIndex, stressSeries, stressFactorSummary, hasFlightsIn, dutyState, dutyHistory, stressZone, type DutyState, type StressZone as FactorZone } from '../../utils/workload';
 import { AutoHeightPager } from '../../components/AutoHeightPager';
 
 const SERIF = 'Georgia';
@@ -56,7 +56,13 @@ const MONO = 'Menlo';
 
 // ── Stress-helpers (klon av manned) ─────────────────────────────────────────
 type StressZone = 'low' | 'light' | 'normal' | 'elevated' | 'high' | 'critical';
-type StressData = { index: number; zone: StressZone; hours14: number; baseline14: number; advice: string };
+type StressData = { index: number; zone: StressZone; hours14: number; baseline14: number; advice: string; duty?: boolean };
+
+// Passläget (= pilot, utils/workload dutyState).
+function withDuty(st: StressData, duty: DutyState | null): StressData {
+  if (!duty?.on) return st;
+  return { ...st, index: duty.index, zone: stressZone(duty.index) as StressZone, hours14: duty.hours, baseline14: duty.usualByDay, duty: true };
+}
 
 // Index via utils/workload (= pilot): utan eget snitt 100 % i stället för max, sedan gradvis verkligt.
 function computeStress(recent14: number, yearAvg14: number, historyDays = 0): StressData {
@@ -79,11 +85,11 @@ function zoneColor(zone: StressZone): string {
   return loadZoneColor(zone);
 }
 
-function StressRing({ stress, size = 110 }: { stress: StressData; size?: number }) {
+function StressRing({ stress, size = 110, rest }: { stress: StressData; size?: number; rest?: { day: number; usual: number } | null }) {
   return (
-    <LoadRing value={stress.index} pct={Math.min(stress.index, LOAD_MAX) / LOAD_MAX} color={zoneColor(stress.zone)} zone={stress.zone} size={size}>
+    <LoadRing value={stress.index} pct={Math.min(stress.index, LOAD_MAX) / LOAD_MAX} color={zoneColor(stress.zone)} zone={stress.zone} size={size} rest={rest}>
       {/* Info nere till vänster om cirkeln → förklarar hur Flight load räknas. */}
-      <StressInfoButton style={{ position: 'absolute', left: 0, bottom: 0 }} />
+      <StressInfoButton duty={!!rest || !!stress.duty} style={{ position: 'absolute', left: 0, bottom: 0 }} />
     </LoadRing>
   );
 }
@@ -113,7 +119,9 @@ export default function DroneDashboardScreen() {
   const tourDemo = useTourStore((st2) => st2.demo);
   const flights = tourDemo ? DEMO_DRONE_FLIGHTS : realDroneFlights;
   const stats = tourDemo ? DEMO_DRONE_STATS : realDroneStats;
-  const [stress, setStress] = useState<StressData>(computeStress(0, 0));
+  const [stressRaw, setStress] = useState<StressData>(computeStress(0, 0));
+  const [duty, setDuty] = useState<DutyState | null>(null);   // passläget (null = inget passmönster)
+  const stress = useMemo(() => withDuty(stressRaw, duty), [stressRaw, duty]);
   // Stressfactor-knappen (som pilot): snittet av Flight load de senaste 60 dagarna + kurvan i knappen.
   const [factor, setFactor] = useState<{ zone: FactorZone; values: number[]; active: boolean }>({ zone: 'normal', values: [], active: false });
   const [latestPage, setLatestPage] = useState(0); // aktiv sida i latest-flight-karusellen (= manned prickar)
@@ -156,6 +164,14 @@ export default function DroneDashboardScreen() {
       const from = new Date(Date.now() - 59 * 86400000).toISOString().slice(0, 10);
       const today = new Date().toISOString().slice(0, 10);
       const series = stressSeries(daily, from, today);
+      const d = dutyState(daily, today);
+      setDuty(d);
+      if (d) {
+        const vals = dutyHistory(daily, new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10), today, today).slice(-6).map((r) => r.index);
+        const avg = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 100;
+        setFactor({ zone: stressZone(avg), values: vals, active: vals.length > 0 });
+        return;
+      }
       setFactor({ zone: stressFactorSummary(series).zone, values: series.map((p) => p.index), active: hasFlightsIn(daily, from, today) });
     }).catch(() => {});
     return () => { setWx(null); setWxMissed(false); }; // göm vädret när man lämnar dashboarden (= manned)
@@ -202,6 +218,7 @@ export default function DroneDashboardScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Text style={s.telGaugeLabel}>WORKLOAD</Text>
             {factor.active && <StressFactorChip zone={factor.zone} values={factor.values} onPress={() => router.push({ pathname: '/stressfactor', params: { mode: 'drone' } })} />}
+            {duty && <DutyChip off={!duty.on} text={duty.on ? `ON DUTY · DAY ${duty.day}/${duty.usualDays}` : `OFF DUTY · REST DAY ${duty.restDay}`} />}
           </View>
           {/* Höger: "Fetch WX ↓" längst till höger (bara tills man dragit ner; sedan tar raden/kortet ovanför över) = pilot */}
           {!wx && !wxLoading && !wxMissed && (
@@ -212,12 +229,14 @@ export default function DroneDashboardScreen() {
         </View>
         {/* Ring + readouts */}
         <View style={s.telPctRow}>
-          <StressRing stress={stress} size={110} />
+          <StressRing stress={stress} size={110} rest={duty && !duty.on ? { day: duty.restDay, usual: duty.usualRest } : null} />
           <View style={{ flex: 1, gap: 6 }}>
             {[
               { l: 'TOTAL', v: decimalToHHMM(stats?.total_time ?? 0), c: Colors.primary },
               { l: 'YTD', v: decimalToHHMM(stats?.year_to_date ?? 0), c: Colors.primary },
-              { l: '14D / AVG', v: `${decimalToHHMM(stress.hours14)} / ${decimalToHHMM(stress.baseline14)}`, c: zc },
+              duty && !duty.on
+                ? { l: 'LAST / USUAL', v: `${decimalToHHMM(duty.last.hours)} / ${decimalToHHMM(duty.usualHours)}`, c: zoneColor(stressZone(duty.last.index) as StressZone) }
+                : { l: duty?.on ? 'DUTY / USUAL' : '14D / AVG', v: `${decimalToHHMM(stress.hours14)} / ${decimalToHHMM(stress.baseline14)}`, c: zc },
             ].map((m) => (
               <View key={m.l} style={s.telReadout}>
                 <Text style={s.telReadoutLabel}>{m.l}</Text>

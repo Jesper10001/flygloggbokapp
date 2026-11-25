@@ -1,7 +1,8 @@
 // Underlag för dashboardens Flight load (pilot + drönare): timmar de senaste 14 dagarna + ditt normala
 // 14-dagarssnitt + hur lång historik snittet bygger på. Själva procenten räknas i utils/workload.
 import { getDatabase } from './database';
-import { normalFromMonths } from '../utils/workload';
+import { normalFromMonths, stressHoursFromDaily } from '../utils/workload';
+import { devLoadProfile, devLoadDaily } from '../services/devLoadProfiles';  // TILLFÄLLIGT: testpiloter i Settings
 
 export type StressHours = { recent14: number; yearAvg14: number; historyDays: number };
 
@@ -20,6 +21,8 @@ const toUtc = (iso: string) => {
 export async function computeStressHours(
   table: 'flights' | 'drone_flights', realWhere: string, params: (string | number)[] = [],
 ): Promise<StressHours> {
+  const dev = devLoadProfile();
+  if (dev) return stressHoursFromDaily(devLoadDaily(dev), new Date().toISOString().slice(0, 10));
   const db = await getDatabase();
   const bounds = await db.getFirstAsync<{ end14: string; start379: string }>(
     `SELECT date('now', '-14 days') AS end14, date('now', '-379 days') AS start379`,
@@ -68,6 +71,8 @@ export async function computeStressHours(
 export async function loadDailyHours(
   table: 'flights' | 'drone_flights', realWhere: string, params: (string | number)[] = [],
 ): Promise<Record<string, number>> {
+  const dev = devLoadProfile();
+  if (dev) return devLoadDaily(dev);
   const db = await getDatabase();
   const rows = await db.getAllAsync<{ d: string; h: number | null }>(
     `SELECT date AS d, SUM(total_time) AS h FROM ${table} WHERE date != '' AND ${realWhere} GROUP BY date`,

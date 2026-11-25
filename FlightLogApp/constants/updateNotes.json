@@ -2,6 +2,13 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 236,
+      "date": "2026-11-25",
+      "notes": [
+        "New: Flight load understands duty rotations. If you fly in duties with rest in between (HEMS, offshore), it compares each duty with your usual duty, and shows your rest as rest."
+      ]
+    },
+    {
       "id": 235,
       "date": "2026-11-25",
       "notes": [

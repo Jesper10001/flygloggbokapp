@@ -7,7 +7,8 @@ import { Colors } from '../constants/colors';
 import { GlassDialog, DialogIcon } from './GlassDialog';
 import { loadZoneColor } from './WorkloadGauge';
 
-export function StressInfoButton({ accent = Colors.primary, style }: { accent?: string; style?: ViewStyle }) {
+// duty = passläget är på (utils/workload dutyState): texten förklarar passen i stället för 14-dagarsräkningen.
+export function StressInfoButton({ accent = Colors.primary, style, duty = false }: { accent?: string; style?: ViewStyle; duty?: boolean }) {
   const [open, setOpen] = useState(false);
   const Row = ({ z, c, label }: { z: string; c: string; label: string }) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
@@ -30,6 +31,23 @@ export function StressInfoButton({ accent = Colors.primary, style }: { accent?: 
         primary={{ label: 'Got it', onPress: () => setOpen(false) }}
       >
         <ScrollView style={{ alignSelf: 'stretch', maxHeight: 380, marginTop: 12 }} showsVerticalScrollIndicator keyboardShouldPersistTaps="handled">
+              {duty ? (
+                <>
+                  <Text style={{ color: Colors.textSecondary, fontSize: 13.5, lineHeight: 20 }}>
+                    <Text style={{ color: Colors.textPrimary, fontWeight: '700' }}>Based on your duty periods. </Text>
+                    You fly in duties with rest in between, so Flight load compares this duty with your usual duty instead of with a 14-day average.
+                  </Text>
+                  <Text style={{ color: Colors.textSecondary, fontSize: 13.5, lineHeight: 20, marginTop: 12 }}>
+                    <Text style={{ color: Colors.textPrimary, fontWeight: '700' }}>On duty: </Text>
+                    your hours so far against what you usually have after the same number of days. <Text style={{ color: Colors.textPrimary, fontWeight: '700' }}>100%</Text> = a usual duty. More days than usual keep adding to it.
+                  </Text>
+                  <Text style={{ color: Colors.textSecondary, fontSize: 13.5, lineHeight: 20, marginTop: 12 }}>
+                    <Text style={{ color: Colors.textPrimary, fontWeight: '700' }}>Off duty: </Text>
+                    the ring shows your rest days against your usual rest, and the row below shows your last duty against your usual duty.
+                  </Text>
+                </>
+              ) : (
+                <>
               <Text style={{ color: Colors.textSecondary, fontSize: 13.5, lineHeight: 20 }}>
                 Flight load compares how much you've flown recently against your own normal pace, so you can spot when you're ramping up faster than usual.
               </Text>
@@ -40,6 +58,8 @@ export function StressInfoButton({ accent = Colors.primary, style }: { accent?: 
               <Text style={{ color: Colors.textSecondary, fontSize: 13.5, lineHeight: 20, marginTop: 12 }}>
                 <Text style={{ color: Colors.textPrimary, fontWeight: '700' }}>100%</Text> = flying at your usual pace. Above 100% means more than normal (higher load); below means less.
               </Text>
+                </>
+              )}
               <View style={{ marginTop: 14 }}>
                 <Row z="LOW" c={loadZoneColor('low')} label="Well below your normal — plenty of margin" />
                 <Row z="LIGHT" c={loadZoneColor('light')} label="Below your usual pace — a good time to refresh skills" />
@@ -49,7 +69,7 @@ export function StressInfoButton({ accent = Colors.primary, style }: { accent?: 
                 <Row z="CRITICAL" c={Colors.danger} label="Far above your baseline over a short period" />
               </View>
               <Text style={{ color: Colors.textMuted, fontSize: 12, lineHeight: 18, marginTop: 14 }}>
-                New to Blades? While it learns your normal pace, Flight load rests at 100% (your first couple of weeks) and then gradually starts to follow your real numbers. Imported flights count right away. Totals you add as a lump sum (manual import, previous experience) don't count as recent flying. This is an awareness cue about workload and fatigue risk — not a medical or official fitness-to-fly measure.
+                New to Blades? While it learns your normal pace, Flight load rests at 100% (your first couple of weeks) and then gradually starts to follow your real numbers. Imported flights count right away. Totals you add as a lump sum (manual import, previous experience) don't count as recent flying.{duty ? ' Duties are found from your logged flights: flying days with at most two days between them. Your usual duty is the middle of your last 8.' : ''} This is an awareness cue about workload and fatigue risk — not a medical or official fitness-to-fly measure.
               </Text>
             </ScrollView>
       </GlassDialog>

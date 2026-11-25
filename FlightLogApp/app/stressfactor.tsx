@@ -5,7 +5,7 @@
 // perioden och periodens busy periods. Varje dag räknas som dashboardens siffra gjorde den dagen (utils/workload:
 // stressSeries), med samma zoner och färger. Dra fingret i grafen för att se en dag.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, PanResponder, ActivityIndicator, Platform } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,7 +14,7 @@ import Svg, { Path, Rect, Line, Text as SvgText, Circle } from 'react-native-svg
 import * as Haptics from 'expo-haptics';
 import { Colors } from '../constants/colors';
 import { loadZoneColor } from '../components/WorkloadGauge';
-import { stressSeries, stressZone, stressFactorSummary, busyPeriods, type StressPoint, type StressZone } from '../utils/workload';
+import { stressSeries, stressZone, stressFactorSummary, busyPeriods, dutyState, dutyHistory, type StressPoint, type StressZone, type DutyState, type DutyRow } from '../utils/workload';
 import { getStressDaily } from '../db/flights';
 import { getDroneStressDaily } from '../db/drones';
 import { formatTimeValue } from '../hooks/useTimeFormat';
@@ -72,6 +72,9 @@ export default function StressfactorScreen() {
   const [sel, setSel] = useState<string | null>(null);              // vald dag
   const [selPeriod, setSelPeriod] = useState<string | null>(null);  // vald busy period (första datumet)
   const [how, setHow] = useState(false);
+  // Passläget (utils/workload dutyState): staplar per pass och en lista över passen i stället för kurvan och busy periods.
+  const [duty, setDuty] = useState<DutyState | null>(null);
+  const [selDuty, setSelDuty] = useState<string | null>(null);     // valt pass (startdatum)
   const today = new Date().toISOString().slice(0, 10);
 
   // Hela historiken räknas en gång (snabbt: ~10 ms för tre år); perioderna är utsnitt.
@@ -80,11 +83,12 @@ export default function StressfactorScreen() {
       const first = Object.keys(d).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort()[0];
       const from = first && first < today ? first : isoOf(Date.now() - 59 * DAY);
       setDaily(d);
+      setDuty(dutyState(d, today));
       setAll(stressSeries(d, from, today));
     }).catch(() => setAll([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
-  useEffect(() => { setSel(null); setSelPeriod(null); }, [span, off]);
+  useEffect(() => { setSel(null); setSelPeriod(null); setSelDuty(null); }, [span, off]);
 
   const period = periodOf(span, off, today);
   const vis = useMemo(() => (all ?? []).filter((p) => p.date >= period.from && p.date <= period.to), [all, period.from, period.to]);
@@ -93,6 +97,8 @@ export default function StressfactorScreen() {
     return { ...p, peakPoint: inside.reduce((a, b) => (b.index > a.index ? b : a)) };
   }), [vis]);
 
+  const duties: DutyRow[] = useMemo(() => (duty ? dutyHistory(daily, period.from, period.to, today) : []), [duty, daily, period.from, period.to, today]);
+  const chosenDuty = selDuty ? duties.find((d) => d.start === selDuty) ?? null : null;
   const fmtH = (h: number) => formatTimeValue(h, timeFormat);
   const hasData = !!all && all.some((p) => p.hours14 > 0 || p.baseline14 > 0);
   const noBack = !all?.length || period.from <= all[0].date;
@@ -102,10 +108,11 @@ export default function StressfactorScreen() {
 
   // Läget just nu, och var på zonskalan det ligger.
   const cur = all && all.length ? all[all.length - 1] : null;
-  const curZone = cur ? stressZone(cur.index) : 'low';
+  const nowIndex = duty?.on ? duty.index : cur?.index ?? 0;
+  const curZone = duty && !duty.on ? stressZone(duty.last.index) : cur || duty ? stressZone(nowIndex) : 'low';
   const marker = (() => {
     if (!cur) return 0;
-    const v = Math.min(cur.index, MAX_PCT);
+    const v = Math.min(duty && !duty.on ? duty.last.index : nowIndex, MAX_PCT);
     const k = Math.max(0, ZONES.findIndex((z) => z.zone === curZone));
     const z = ZONES[k];
     return ((k + Math.max(0, Math.min(1, (v - z.from) / (z.to - z.from)))) / ZONES.length) * 100;
@@ -113,6 +120,13 @@ export default function StressfactorScreen() {
 
   // Perioden i en mening.
   const summary = (() => {
+    if (duty) {
+      if (!duties.length) return { title: 'No duties in this period.', sub: '' };
+      const heavy = duties.filter((d) => d.index > 130).length, light = duties.filter((d) => d.index < 70).length;
+      const avg = Math.round(duties.reduce((a, d) => a + d.index, 0) / duties.length);
+      const extra = [heavy ? `${heavy} heavy` : '', light ? `${light} light` : ''].filter(Boolean).join(', ');
+      return { title: `Mostly ${zoneName(stressZone(avg)).toLowerCase()} duties${extra ? `, ${extra}` : ''}.`, sub: `Average ${avg}% of your usual duty · Tap a bar to see a duty.` };
+    }
     if (!vis.length) return { title: 'No flight load in this period.', sub: '' };
     const count: Partial<Record<StressZone, number>> = {};
     vis.forEach((p) => { const z = stressZone(p.index); count[z] = (count[z] ?? 0) + 1; });
@@ -157,14 +171,27 @@ export default function StressfactorScreen() {
         <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: insets.bottom + 40, gap: 22 }} showsVerticalScrollIndicator={false}>
           {/* Just nu: zonen i ord, timmarna mot ditt normala och markören på zonskalan. */}
           <View style={{ gap: 6 }}>
-            <Text style={s.eyebrow}>Right now</Text>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10 }}>
-              <Text style={[s.heroZone, { color: loadZoneColor(curZone) }]}>{zoneName(curZone)}</Text>
-              <Text style={[s.heroPct, { color: loadZoneColor(curZone) }]}>{cur.index}%</Text>
-            </View>
-            <Text style={s.heroSub}>
-              {fmtH(cur.hours14)} h in the last 14 days{cur.baseline14 > 0 ? `. Your normal is ${fmtH(cur.baseline14)} h.` : '.'}
-            </Text>
+            <Text style={s.eyebrow}>{duty ? (duty.on ? `Right now · on duty, day ${duty.day} of ${duty.usualDays}` : `Right now · off duty, rest day ${duty.restDay}`) : 'Right now'}</Text>
+            {duty && !duty.on ? (
+              <>
+                <Text style={[s.heroZone, { color: Colors.textSecondary }]}>Resting</Text>
+                <Text style={s.heroSub}>
+                  Day {duty.restDay} of your rest (usually {duty.usualRest} days). Your last duty was {fmtH(duty.last.hours)} h in {duty.last.days} days, {duty.last.index}% of your usual.
+                </Text>
+              </>
+            ) : (
+              <>
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10 }}>
+                  <Text style={[s.heroZone, { color: loadZoneColor(curZone) }]}>{zoneName(curZone)}</Text>
+                  <Text style={[s.heroPct, { color: loadZoneColor(curZone) }]}>{nowIndex}%</Text>
+                </View>
+                <Text style={s.heroSub}>
+                  {duty?.on
+                    ? `${fmtH(duty.hours)} h in ${duty.day} ${duty.day === 1 ? 'day' : 'days'}. You usually have ${fmtH(duty.usualByDay)} h by day ${Math.min(duty.day, duty.usualDays)}.${duty.shortRest ? ` Short rest before this duty: ${duty.restBefore} days (usually ${duty.usualRest}).` : ''}`
+                    : `${fmtH(cur.hours14)} h in the last 14 days${cur.baseline14 > 0 ? `. Your normal is ${fmtH(cur.baseline14)} h.` : '.'}`}
+                </Text>
+              </>
+            )}
             <View style={{ marginTop: 10, gap: 6 }}>
               <View style={s.gauge}>
                 {ZONES.map((z) => (
@@ -208,11 +235,30 @@ export default function StressfactorScreen() {
               </TouchableOpacity>
             </View>
 
-            <LoadChart points={vis} from={period.from} to={period.to} today={today} span={span} width={width - 32} height={244}
-              selected={sel} highlight={periods.find((p) => p.from === selPeriod) ?? null}
-              onSelect={(d) => { setSel(d); setSelPeriod(null); }} />
+            {duty ? (
+              <DutyChart rows={duties} from={period.from} to={period.to} span={span} width={width - 32} height={244}
+                selected={selDuty} onSelect={(d) => { Haptics.selectionAsync().catch(() => {}); setSelDuty(selDuty === d ? null : d); }} />
+            ) : (
+              <LoadChart points={vis} from={period.from} to={period.to} today={today} span={span} width={width - 32} height={244}
+                selected={sel} highlight={periods.find((p) => p.from === selPeriod) ?? null}
+                onSelect={(d) => { setSel(d); setSelPeriod(null); }} />
+            )}
 
-            {selected ? (
+            {chosenDuty ? (
+              <View style={s.card}>
+                <View style={{ flex: 1, gap: 3 }}>
+                  <Text style={s.cardTitle}>{periodLabel(chosenDuty.start, chosenDuty.end)}</Text>
+                  <Text style={s.cardSub}>{fmtH(chosenDuty.hours)} h · {chosenDuty.days} days{chosenDuty.ongoing ? ' so far' : ''}{chosenDuty.restBefore != null ? ` · rest before ${chosenDuty.restBefore} d${chosenDuty.shortRest ? ' (short)' : ''}` : ''}</Text>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={[s.cardPct, { color: loadZoneColor(stressZone(chosenDuty.index)) }]}>{chosenDuty.index}%</Text>
+                  <Text style={[s.cardZone, { color: loadZoneColor(stressZone(chosenDuty.index)) }]}>{zoneName(stressZone(chosenDuty.index))}</Text>
+                </View>
+                <TouchableOpacity style={s.clear} onPress={() => setSelDuty(null)} hitSlop={8} accessibilityLabel="Clear the selected duty">
+                  <Ionicons name="close" size={15} color={Colors.textSecondary} />
+                </TouchableOpacity>
+              </View>
+            ) : selected ? (
               <View style={s.card}>
                 <View style={{ flex: 1, gap: 3 }}>
                   <Text style={s.cardTitle}>{longDate(selected.date)}</Text>
@@ -234,7 +280,33 @@ export default function StressfactorScreen() {
             )}
           </View>
 
-          {/* Busy periods: över normalt (130 %) i minst 3 dagar, nyast först. Ett tryck lyser upp perioden i grafen. */}
+          {/* Passläget: passen i perioden, nyast först. Ett tryck väljer passet i grafen. */}
+          {duty ? (
+          <View style={{ gap: 8 }}>
+            <View style={s.sectionHead}>
+              <Text style={s.sectionTitle}>Duties</Text>
+              <Text style={s.sectionMeta}>{duties.length > 6 ? `latest 6 of ${duties.length}` : ''}</Text>
+            </View>
+            {duties.length === 0 ? (
+              <Text style={s.none}>No duties in this period.</Text>
+            ) : [...duties].reverse().slice(0, 6).map((d) => {
+              const c = loadZoneColor(stressZone(d.index));
+              const on = selDuty === d.start;
+              return (
+                <TouchableOpacity key={d.start} style={[s.period, on && { borderColor: c, backgroundColor: Colors.elevated }]} activeOpacity={0.75}
+                  onPress={() => { Haptics.selectionAsync().catch(() => {}); setSelDuty(on ? null : d.start); }} accessibilityRole="button" accessibilityState={{ selected: on }}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={s.periodTitle}>{d.ongoing ? `${shortDate(d.start)} – now` : periodLabel(d.start, d.end)}</Text>
+                    <Text style={[s.periodSub, d.shortRest && { color: Colors.warning }]}>{fmtH(d.hours)} h · {d.days} days{d.ongoing ? ' so far' : ''}{d.restBefore != null ? ` · rest before ${d.restBefore} d${d.shortRest ? ' (short)' : ''}` : ''}</Text>
+                  </View>
+                  <View style={[s.peakChip, { backgroundColor: c + '24' }]}>
+                    <Text style={[s.peakText, { color: c }]}>{d.index}%</Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          ) : (
           <View style={{ gap: 8 }}>
             <View style={s.sectionHead}>
               <Text style={s.sectionTitle}>Busy periods</Text>
@@ -259,6 +331,7 @@ export default function StressfactorScreen() {
               );
             })}
           </View>
+          )}
 
           {/* Förklaringen, hopfälld. */}
           <View style={s.howCard}>
@@ -269,8 +342,17 @@ export default function StressfactorScreen() {
             </TouchableOpacity>
             {how && (
               <View style={s.howBody}>
-                <Text style={s.howText}>It compares the hours you flew in the last 14 days with your normal 14 days, worked out from the past 12 months with recent months counting more.</Text>
-                <Text style={s.howText}>The shaded band is normal (70–130%). Above it you flew more than you normally do, below it less.</Text>
+                {duty ? (
+                  <>
+                    <Text style={s.howText}>Based on your duty periods. Each bar is one duty against your usual duty (the middle of your last 8), so a usual duty is 100%.</Text>
+                    <Text style={s.howText}>A duty is flying days with at most two days between them. Rest shorter than two thirds of your usual rest is marked in orange.</Text>
+                  </>
+                ) : (
+                  <>
+                    <Text style={s.howText}>It compares the hours you flew in the last 14 days with your normal 14 days, worked out from the past 12 months with recent months counting more.</Text>
+                    <Text style={s.howText}>The shaded band is normal (70–130%). Above it you flew more than you normally do, below it less.</Text>
+                  </>
+                )}
                 <Text style={[s.howText, { color: Colors.textSecondary }]}>An awareness cue, not a medical or fitness-to-fly measure.</Text>
               </View>
             )}
@@ -278,6 +360,73 @@ export default function StressfactorScreen() {
         </ScrollView>
       )}
     </View>
+  );
+}
+
+// ── Passläget: en stapel per pass ─────────────────────────────────────────────
+// X = periodens dagar, varje pass en stapel från första till sista dagen, höjd = procent av ditt vanliga pass. Vilan
+// före passet som en linje längst ner (orange när den var kort). Ett tryck på en stapel väljer passet.
+function DutyChart({ rows, from, to, span, width, height, selected, onSelect }: {
+  rows: DutyRow[]; from: string; to: string; span: Span; width: number; height: number; selected: string | null; onSelect: (start: string) => void;
+}) {
+  const L = 58, R = 4, T = 18, B = 34;
+  const pw = width - L - R, ph = height - T - B;
+  const d0 = dayNum(from), days = Math.max(1, dayNum(to) - d0 + 1);
+  const x = (n: number) => L + ((n - d0) / days) * pw;
+  const y = (v: number) => T + (1 - Math.min(Math.max(v, 0), MAX_PCT) / MAX_PCT) * ph;
+  const ticks: { at: string; label: string }[] = [];
+  const a = parse(from);
+  if (span === 'month') [1, 8, 15, 22, 29].forEach((dd) => {
+    const at = isoOf(Date.UTC(a.getUTCFullYear(), a.getUTCMonth(), dd));
+    if (at <= to) ticks.push({ at, label: dd === 1 ? `1 ${MONTHS[a.getUTCMonth()]}` : String(dd) });
+  });
+  else for (let k = 0; k < (span === 'year' ? 12 : 3); k++) {
+    const m = new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + k, 1));
+    ticks.push({ at: isoOf(m.getTime()), label: MONTHS[m.getUTCMonth()] });
+  }
+  const bars = rows.map((r) => {
+    const s0 = Math.max(dayNum(r.start), d0), e0 = Math.min(dayNum(r.end), d0 + days - 1);
+    const bx = x(s0), bw = Math.max(3, x(e0 + 1) - bx - 2);
+    return { r, bx, bw };
+  });
+  const pick = (px: number) => {
+    const hit = bars.find((b) => px >= b.bx - 6 && px <= b.bx + b.bw + 6);
+    if (hit) onSelect(hit.r.start);
+  };
+  return (
+    <TouchableOpacity activeOpacity={1} onPress={(e) => pick(e.nativeEvent.locationX)} accessibilityLabel="Duties chart. Tap a bar to see a duty.">
+      <Svg width={width} height={height}>
+        <Rect x={L} y={y(130)} width={pw} height={y(70) - y(130)} rx={6} fill={loadZoneColor('normal')} opacity={0.1} />
+        <Line x1={L} x2={L + pw} y1={y(100)} y2={y(100)} stroke="#FFFFFF" strokeOpacity={0.3} strokeWidth={1} strokeDasharray="3 3" />
+        {[30, 170, 200].map((v) => (
+          <Line key={v} x1={L} x2={L + pw} y1={y(v)} y2={y(v)} stroke="#FFFFFF" strokeOpacity={0.06} strokeWidth={1} />
+        ))}
+        <Line x1={L} x2={L + pw} y1={T + ph} y2={T + ph} stroke="#FFFFFF" strokeOpacity={0.14} strokeWidth={1} />
+        {ZONES.map((z) => (
+          <SvgText key={z.zone} x={L - 8} y={y(ZONE_LABEL_AT[z.zone]) + 3.5} fontSize={9} fontWeight="700" letterSpacing={0.6}
+            fill={loadZoneColor(z.zone)} fillOpacity={z.zone === 'normal' ? 0.95 : 0.7} textAnchor="end">{z.zone.toUpperCase()}</SvgText>
+        ))}
+        {bars.map(({ r, bx, bw }) => {
+          const c = loadZoneColor(stressZone(r.index));
+          const on = selected === r.start;
+          const rs = r.restBefore != null ? dayNum(r.start) - r.restBefore : null;
+          return (
+            <Fragment key={r.start}>
+              <Rect x={bx} y={y(r.index)} width={bw} height={y(0) - y(r.index)} rx={3} fill={c} opacity={on ? 1 : r.ongoing ? 0.55 : selected ? 0.45 : 0.85} />
+              {bw >= 14 && span !== 'year' && (
+                <SvgText x={bx + bw / 2} y={y(r.index) - 5} fontSize={9.5} fontWeight="800" fill="#FFFFFF" textAnchor="middle">{r.index}%</SvgText>
+              )}
+              {rs != null && rs >= d0 && (
+                <Line x1={x(rs) + 1} x2={bx - 2} y1={T + ph + 6} y2={T + ph + 6} stroke={r.shortRest ? Colors.warning : '#FFFFFF'} strokeOpacity={r.shortRest ? 0.9 : 0.18} strokeWidth={2} strokeLinecap="round" />
+              )}
+            </Fragment>
+          );
+        })}
+        {ticks.map((t) => (
+          <SvgText key={t.at} x={x(dayNum(t.at)) + 1} y={height - 5} fontSize={10} fontWeight="600" fill={Colors.textSecondary} textAnchor="start">{t.label}</SvgText>
+        ))}
+      </Svg>
+    </TouchableOpacity>
   );
 }
 

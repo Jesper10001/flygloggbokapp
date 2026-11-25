@@ -47,6 +47,7 @@ import { useAppLockStore } from '../../store/appLockStore';
 import { useAiConsentStore } from '../../store/aiConsentStore';
 import { requestAiConsent } from '../../services/aiConsent';
 import { useTabBarSpace } from '../../components/GlassTabBar';
+import { DevLoadProfiles } from '../../components/DevLoadProfiles';
 // ── Design components (från Claude Design handoff) ─────────────────────────
 
 function SectionHeader({ children }: { children: string }) {
@@ -880,6 +881,9 @@ export default function SettingsScreen() {
       <IntroductionButton onPress={() => beginTour(isDrone ? 'drone' : 'pilot')} />
       <View style={{ marginTop: 6, marginBottom: 28, alignItems: 'center' }}>
       </View>
+
+      {/* TILLFÄLLIGT: testpiloter för Flight load (ta bort före release) */}
+      <DevLoadProfiles />
 
 
       {/* Blade-coins — förklarande popup */}
