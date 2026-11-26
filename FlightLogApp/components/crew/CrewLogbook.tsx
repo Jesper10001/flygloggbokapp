@@ -14,6 +14,7 @@ import { FONT_SERIF, FONT_MONO } from '../logbook-page/tokens';
 import { SegmentedToggle, type ToggleOption } from '../logbook-page/SegmentedToggle';
 import { ActivityCalendarView } from '../insights/ActivitySection';
 import { crewHighlight, crewPlace } from '../../utils/crewHighlight';
+import { dayPartLabel } from '../../constants/crew';
 import { YearMonthAccordion } from '../logbook-page/YearMonthAccordion';
 import { LogbookEmptyCTA } from '../logbook-page/LogbookEmptyCTA';
 import { Stat } from '../logbook-page/FleetCard';
@@ -148,7 +149,10 @@ function CrewFlightRow({ flight: f, accent, onPress }: { flight: CrewFlight; acc
           {rest.slice(0, 2).map((r) => ` · ${r}`).join('')}
         </Text>
       </View>
-      <Text style={{ fontFamily: FONT_MONO, fontSize: 14, fontWeight: '700', color: Colors.textPrimary }}>{formatTime(f.total_time)}</Text>
+      <View style={{ alignItems: 'flex-end' }}>
+        <Text style={{ fontFamily: FONT_MONO, fontSize: 14, fontWeight: '700', color: Colors.textPrimary }}>{formatTime(f.total_time)}</Text>
+        {f.day_part ? <Text style={{ fontFamily: FONT_MONO, fontSize: 8.5, fontWeight: '700', letterSpacing: 0.5, color: Colors.textMuted, marginTop: 2, textTransform: 'uppercase' }}>{dayPartLabel(f.day_part)}</Text> : null}
+      </View>
       <Ionicons name="chevron-forward" size={15} color={Colors.textMuted} />
     </TouchableOpacity>
   );

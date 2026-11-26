@@ -18,7 +18,7 @@ import { Colors } from '../../constants/colors';
 import { SlideToggle } from '../../components/logflight/SlideToggle';
 import { CondBar } from '../../components/logflight/CondBar';
 import { FONT_LED7, FONT_LED14 } from '../../components/logflight/tokens';
-import { CREW_COLORS, formationPos } from '../../constants/crew';
+import { CREW_COLORS, DAY_PARTS, formationPos } from '../../constants/crew';
 import { CREW_AIRCRAFT, crewPreset } from '../../constants/crewAircraft';
 import { SeatMap } from '../../components/crew/SeatMap';
 import { FormationPicker } from '../../components/crew/FormationPicker';
@@ -45,19 +45,19 @@ const CARD_H = 104;
 type Key = 'marksman' | 'live' | 'rappels' | 'fastRopes' | 'hoistOp' | 'hoistSwim' | 'casevac' | 'medevac' | 'sling' | 'bambi';
 type Group = 'shoot' | 'rope' | 'winch' | 'dustoff' | 'cargo';
 type Form = {
-  date: string; type: string; reg: string; dep: string; arr: string; media: string; mediaType: 'image' | 'video'; min: number; nightMin: number; nvgMin: number; training: boolean;
+  date: string; type: string; reg: string; dep: string; arr: string; part: string; media: string; mediaType: 'image' | 'video'; min: number; nightMin: number; nvgMin: number; training: boolean;
   formation: boolean; pos: 'LEAD' | 'TRAIL' | ''; fNo: number; fSize: number; role: string; seat: string; crew: CrewMember[];
   marksman: number; live: number; rappels: number; fastRopes: number; hoistOp: number; hoistSwim: number; casevac: number; medevac: number; sling: number; bambi: number; on: Record<Group, boolean>; remarks: string;
 };
 const EMPTY = (): Form => ({
-  date: localIso(new Date()), type: '', reg: '', dep: '', arr: '', media: '', mediaType: 'image', min: 0, nightMin: 0, nvgMin: 0, training: false, formation: false, pos: '', fNo: 0, fSize: 0,
+  date: localIso(new Date()), type: '', reg: '', dep: '', arr: '', part: '', media: '', mediaType: 'image', min: 0, nightMin: 0, nvgMin: 0, training: false, formation: false, pos: '', fNo: 0, fSize: 0,
   role: 'CC', seat: '', crew: [{ name: '', seat: 'WINGMAN' }], marksman: 0, live: 0, rappels: 0, fastRopes: 0, hoistOp: 0, hoistSwim: 0, casevac: 0, medevac: 0, sling: 0, bambi: 0,
   on: { shoot: false, rope: false, winch: false, dustoff: false, cargo: false }, remarks: '',
 });
 const fromFlight = (f: CrewFlight): Form => {
   const crew = parseCrew(f.crew);
   return {
-    date: f.date, type: f.aircraft_type, reg: f.registration, dep: f.dep_place || '', arr: f.arr_place || '', media: f.photo_uri || '', mediaType: f.media_type === 'video' ? 'video' : 'image', min: toMin(f.total_time), nightMin: toMin(f.night), nvgMin: toMin(f.nvg),
+    date: f.date, type: f.aircraft_type, reg: f.registration, dep: f.dep_place || '', arr: f.arr_place || '', part: f.day_part || '', media: f.photo_uri || '', mediaType: f.media_type === 'video' ? 'video' : 'image', min: toMin(f.total_time), nightMin: toMin(f.night), nvgMin: toMin(f.nvg),
     training: !!f.training, formation: !!f.formation, pos: (formationPos(f.formation_pos) as Form['pos']) || '',
     fNo: f.formation_no || (formationPos(f.formation_pos) === 'LEAD' ? 1 : 0), fSize: f.formation_size || 0, role: f.role || 'CC', seat: f.seat || '',
     crew: crew.length ? crew : [{ name: '', seat: 'WINGMAN' }], marksman: f.marksman_rounds, live: f.live_rounds, rappels: f.rappels, fastRopes: f.fast_ropes,
@@ -200,7 +200,7 @@ export default function CrewLogFlightScreen() {
       hoist_operator: form.on.winch ? form.hoistOp : 0, hoist_swimmer: form.on.winch ? form.hoistSwim : 0,
       casevac: form.on.dustoff ? form.casevac : 0, medevac: form.on.dustoff ? form.medevac : 0,
       sling_loads: form.on.cargo ? form.sling : 0, bambi_drops: form.on.cargo ? form.bambi : 0,
-      photo_uri: media, media_type: media ? form.mediaType : 'image',
+      day_part: form.part, photo_uri: media, media_type: media ? form.mediaType : 'image',
       remarks: form.remarks.trim(), source: 'manual',
     };
     try {
@@ -291,6 +291,20 @@ export default function CrewLogFlightScreen() {
                 </View>
               ))}
             </View>
+          </View>
+          {/* När på dygnet: fyra knappar, tryck igen för att avmarkera. Ordnar passen samma dag och syns på korten. */}
+          <View style={{ flexDirection: 'row', gap: 6, marginTop: 12 }}>
+            {DAY_PARTS.map((d) => {
+              const on = form.part === d.key;
+              return (
+                <TouchableOpacity key={d.key} onPress={() => { Haptics.selectionAsync().catch(() => {}); set('part', on ? '' : d.key); }} activeOpacity={0.8}
+                  accessibilityRole="radio" accessibilityState={{ selected: on }}
+                  style={[st.partBtn, on && { backgroundColor: Colors.primary, borderColor: Colors.primary }]}>
+                  <Ionicons name={d.icon as any} size={13} color={on ? Colors.textInverse : Colors.textSecondary} />
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[st.partTxt, on && { color: Colors.textInverse }]}>{d.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
           <TouchableOpacity onPress={() => {
               Haptics.selectionAsync().catch(() => {});
@@ -498,6 +512,8 @@ const styles = StyleSheet.create({
   totalBox: { alignItems: 'center', paddingHorizontal: 18, paddingVertical: 8, borderRadius: 14, borderWidth: 1, borderColor: Colors.primary + '88', backgroundColor: Colors.gold + '0D' },
   totalVal: { fontFamily: FONT_LED7, fontSize: 28, fontWeight: '800', color: '#FFFFFF', textAlign: 'center', minWidth: 130, padding: 0 },
   totalLbl: { marginTop: 5, fontFamily: MONO, fontSize: 9, fontWeight: '800', letterSpacing: 1.4, color: '#FFFFFF', textTransform: 'uppercase' },
+  partBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, height: 46, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.elevated, paddingHorizontal: 2 },
+  partTxt: { fontFamily: MONO, fontSize: 9.5, fontWeight: '800', letterSpacing: 0.3, color: Colors.textSecondary },
   nightBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 12, height: 36, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.elevated },
   nightBtnT: { fontFamily: MONO, fontSize: 10.5, fontWeight: '800', letterSpacing: 1.2, textTransform: 'uppercase', color: Colors.textSecondary },
   nightBtnSub: { fontFamily: MONO, fontSize: 10, fontWeight: '700', color: Colors.info, marginRight: 4 },

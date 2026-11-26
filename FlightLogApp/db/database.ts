@@ -748,6 +748,8 @@ async function runMigrations(db: SqliteDb): Promise<void> {
   // Bild/video per crew-flygning (2026-11-26, som pilotens photo_uri/media_type): fil i appens dokumentmapp.
   await addColumnIfMissingOnTable(db, 'crew_flights', 'photo_uri', `TEXT NOT NULL DEFAULT ''`);
   await addColumnIfMissingOnTable(db, 'crew_flights', 'media_type', `TEXT NOT NULL DEFAULT 'image'`);
+  // När på dygnet (2026-11-26): MORNING | FORENOON | AFTERNOON | NIGHT, '' = ej angivet. Ordnar pass samma dag.
+  await addColumnIfMissingOnTable(db, 'crew_flights', 'day_part', `TEXT NOT NULL DEFAULT ''`);
 
   // AI-inlärning: sparar bekräftade mappningar så nästa skanning blir bättre
   await db.execAsync(`

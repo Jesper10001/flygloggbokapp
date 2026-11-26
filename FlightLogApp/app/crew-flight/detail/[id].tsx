@@ -12,7 +12,7 @@ import { Colors } from '../../../constants/colors';
 import { FONT_SERIF, FONT_MONO, NIGHT_BADGE, NVG_BADGE } from '../../../components/logbook-page/tokens';
 import { getCrewFlight, deleteCrewFlight, parseCrew, type CrewFlight } from '../../../db/crew';
 import { useCrewFlightStore } from '../../../store/crewFlightStore';
-import { CREW_COLORS, formationPos, roleLong, seatLabel } from '../../../constants/crew';
+import { CREW_COLORS, formationPos, roleLong, seatLabel, dayPartLabel } from '../../../constants/crew';
 import { crewPreset } from '../../../constants/crewAircraft';
 import { fmtHM } from '../../../utils/crewStats';
 
@@ -68,7 +68,7 @@ export default function CrewFlightDetailScreen() {
       ['Arrival', f.arr_place || DASH],
     ] as [string, string][] }] : []),
     { title: 'You', rows: [['Role', f.role ? roleLong(f.role) : DASH], ['Seat', f.seat ? seatLabel(f.seat) : DASH], ['Flight', num(f.training) ? 'Training' : DASH]] },
-    { title: 'Time', rows: [['Total', t(f.total_time)], ['Night', t(f.night)], ['NVG', t(f.nvg)]] },
+    { title: 'Time', rows: [['Time of day', dayPartLabel(f.day_part) || DASH], ['Total', t(f.total_time)], ['Night', t(f.night)], ['NVG', t(f.nvg)]] },
     { title: 'Formation', color: CREW_COLORS.formation, rows: [['Position', num(f.formation) ? formation : DASH]] },
     { title: 'Fire', color: CREW_COLORS.marksman, rows: [['Marksman', cnt(f.marksman_rounds)], ['Door gunnery', cnt(f.live_rounds)]] },
     { title: 'Rope', color: CREW_COLORS.rappel, rows: [['Rappel', cnt(f.rappels)], ['Fast rope', cnt(f.fast_ropes)]] },
@@ -104,7 +104,7 @@ export default function CrewFlightDetailScreen() {
               {f.nvg > 0 ? <Badge color={NVG_BADGE} label="NVG" /> : null}
               {num(f.formation) ? <Badge color={CREW_COLORS.formation} label={pos || 'FORM'} /> : null}
             </View>
-            <Text style={{ fontFamily: FONT_MONO, fontSize: 9.5, color: Colors.textMuted, letterSpacing: 0.4, marginTop: 1 }}>{route ? `${type} · ` : ''}{dateLong}</Text>
+            <Text style={{ fontFamily: FONT_MONO, fontSize: 9.5, color: Colors.textMuted, letterSpacing: 0.4, marginTop: 1 }}>{route ? `${type} · ` : ''}{dateLong}{f.day_part ? ` · ${dayPartLabel(f.day_part)}` : ''}</Text>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={{ fontFamily: FONT_MONO, fontSize: 18, fontWeight: '700', color: accent }}>{fmtHM(f.total_time)}</Text>

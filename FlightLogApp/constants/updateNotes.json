@@ -2,6 +2,13 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 250,
+      "date": "2026-11-26",
+      "notes": [
+        "New: Mark when a crew flight was flown: morning, forenoon, afternoon or night. Flights on the same day are listed in that order and the card shows it."
+      ]
+    },
+    {
       "id": 249,
       "date": "2026-11-26",
       "notes": [

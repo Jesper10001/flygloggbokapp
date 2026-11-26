@@ -28,6 +28,15 @@ export const seatShort = (k: string) => CREW_SEATS.find((s) => s.key === k)?.sho
 export const formationPos = (p: string) => (p === 'WING' ? 'TRAIL' : p);
 export const roleLong = (k: string) => CREW_ROLES.find((r) => r.key === k)?.long ?? (k || '—');
 
+/** När på dygnet passet flögs (Log flight, flygkorten, ordningen samma dag). */
+export const DAY_PARTS: { key: string; label: string; short: string; icon: string }[] = [
+  { key: 'MORNING', label: 'Morning', short: 'Morning', icon: 'partly-sunny-outline' },
+  { key: 'FORENOON', label: 'Forenoon', short: 'Forenoon', icon: 'sunny-outline' },
+  { key: 'AFTERNOON', label: 'Afternoon', short: 'Afternoon', icon: 'sunny' },
+  { key: 'NIGHT', label: 'Night', short: 'Night', icon: 'moon-outline' },
+];
+export const dayPartLabel = (k: string) => DAY_PARTS.find((d) => d.key === k)?.label ?? '';
+
 /** Färger per moment (samma i Log flight, loggboken, dashboarden och Insights). Hämtade ur appens befintliga
  *  palett så att crew ser ut som pilotläget: NVG = pilotens NVG-stapel, natt = nattbadgen, skott = danger/gold,
  *  förband = success, firning/fast rope = primary, övning = silver. */

@@ -11,7 +11,7 @@ import { crewPreset } from '../../constants/crewAircraft';
 import { FONT_SERIF, FONT_MONO } from '../logbook-page/tokens';
 import { useTimeFormat } from '../../hooks/useTimeFormat';
 import { crewHighlight, crewPlace, crewMissionTitle, formationLabel } from '../../utils/crewHighlight';
-import { seatShort } from '../../constants/crew';
+import { seatShort, dayPartLabel } from '../../constants/crew';
 import { fmtHM } from '../../utils/crewStats';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -50,9 +50,9 @@ export function CrewLatestFlightCard({ flight: f, accent, onPress, showLabel = t
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 8 }}>
           {showLabel
             ? <Text style={{ fontFamily: FONT_MONO, fontSize: 9.5, fontWeight: '700', letterSpacing: 1.8, textTransform: 'uppercase', color: accent }}>Latest flight</Text>
-            : <Text style={{ fontFamily: FONT_MONO, fontSize: 10, color: Colors.textSecondary }}>{crewDateLabel(f.date)}</Text>}
+            : <Text style={{ fontFamily: FONT_MONO, fontSize: 10, color: Colors.textSecondary }}>{crewDateLabel(f.date)}{f.day_part ? ` · ${dayPartLabel(f.day_part)}` : ''}</Text>}
           <View style={{ flex: 1, height: 1, backgroundColor: accent + '33' }} />
-          {showLabel && <Text style={{ fontFamily: FONT_MONO, fontSize: 10, color: Colors.textSecondary }}>{crewDateLabel(f.date)}</Text>}
+          {showLabel && <Text style={{ fontFamily: FONT_MONO, fontSize: 10, color: Colors.textSecondary }}>{crewDateLabel(f.date)}{f.day_part ? ` · ${dayPartLabel(f.day_part)}` : ''}</Text>}
         </View>
         {/* passets namn + tid */}
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingBottom: 4, gap: 10 }}>

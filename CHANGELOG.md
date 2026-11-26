@@ -58,6 +58,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- Crew Log flight: fyra knappar Morning/Forenoon/Afternoon/Night under tiden (ovanför Night ops), tryck igen avmarkerar; ny kolumn crew_flights.day_part. Pass samma dag ordnas efter dygnsdelen (natt överst) i loggboken, på dashboarden och i karusellerna (getCrewFlights ORDER BY); visas på Latest flight (efter datumet), i loggbokens rad (under tiden) och i översikten; CSV-kolumnen Time of day (import + export, test i test-crew.cjs).
 - Crew Latest flight-kortet: rubriken är passets moment i stället för typen (ett moment → underkategorin, t.ex. "MEDEVAC"; flera → kategorierna, t.ex. "Dust off / Cargo"; inga → typen; utils/crewHighlight crewMissionTitle, test i test-crew.cjs), huvudsaken stort kvar, guldremsan tillbaka med bara ifyllda rutor (Aircraft, Seat, Formation, NVG/Night, Wingman).
 - Crew Insights, Hours bank: gruppen Role borttagen (rollen väljs inte längre i Log flight).
 - Crew Settings: About-sektionen som i drönarläget (version med Update available, Support, blades-app.com, Privacy policy, Acknowledgements, Redeem promo code).

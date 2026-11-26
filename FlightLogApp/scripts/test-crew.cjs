@@ -86,12 +86,12 @@ eq('fält', [en.rows[0].date, en.rows[0].aircraft_type, en.rows[0].total_time, e
 eq('okänd kolumn i remarks', en.rows[0].remarks, 'Mission: CSAR');
 
 console.log('5. Export → import ger samma flygning');
-const flight = { id: 1, ...row({ date: '2026-11-20', aircraft_type: 'HKP16', registration: '161236', total_time: 1.5, nvg: 1, night: 1, formation: 1, formation_pos: 'TRAIL', role: 'MKS', seat: 'LEFT', marksman_rounds: 40, live_rounds: 0, rappels: 2, fast_ropes: 0, hoist_operator: 4, hoist_swimmer: 1, casevac: 1, medevac: 2, sling_loads: 3, bambi_drops: 5, dep_place: 'ESCF', arr_place: 'ESPA' }), crew: JSON.stringify([{ name: 'A. Berg', seat: 'PIC' }, { name: 'C. Holm', seat: 'CP' }]), remarks: 'Night, "range" 3', source: 'manual' };
+const flight = { id: 1, ...row({ date: '2026-11-20', aircraft_type: 'HKP16', registration: '161236', total_time: 1.5, nvg: 1, night: 1, formation: 1, formation_pos: 'TRAIL', role: 'MKS', seat: 'LEFT', marksman_rounds: 40, live_rounds: 0, rappels: 2, fast_ropes: 0, hoist_operator: 4, hoist_swimmer: 1, casevac: 1, medevac: 2, sling_loads: 3, bambi_drops: 5, day_part: 'AFTERNOON', dep_place: 'ESCF', arr_place: 'ESPA' }), crew: JSON.stringify([{ name: 'A. Berg', seat: 'PIC' }, { name: 'C. Holm', seat: 'CP' }]), remarks: 'Night, "range" 3', source: 'manual' };
 const parseCrew = (j) => (j ? JSON.parse(j) : []);
 const back = parseCrewCsv(crewCsvText([flight], parseCrew)).rows[0];
 eq('tur och retur', [back.date, back.aircraft_type, back.total_time, back.nvg, back.formation_pos, back.role, back.seat, back.marksman_rounds, back.rappels, back.remarks, JSON.parse(back.crew)],
   ['2026-11-20', 'HKP16', 1.5, 1, 'TRAIL', 'MKS', 'LEFT', 40, 2, 'Night, "range" 3', [{ name: 'A. Berg', seat: 'PIC' }, { name: 'C. Holm', seat: 'CP' }]]);
-eq('tur och retur: vinsch, dust off, cargo och rutt', [back.hoist_operator, back.hoist_swimmer, back.casevac, back.medevac, back.sling_loads, back.bambi_drops, back.dep_place, back.arr_place], [4, 1, 1, 2, 3, 5, 'ESCF', 'ESPA']);
+eq('tur och retur: vinsch, dust off, cargo och rutt', [back.hoist_operator, back.hoist_swimmer, back.casevac, back.medevac, back.sling_loads, back.bambi_drops, back.dep_place, back.arr_place, back.day_part], [4, 1, 1, 2, 3, 5, 'ESCF', 'ESPA', 'AFTERNOON']);
 
 console.log(fails ? `\n${fails} FEL` : '\nAlla tester gick igenom');
 process.exit(fails ? 1 : 0);

@@ -19,6 +19,7 @@ const ALIASES: [Field, string[]][] = [
   ['registration', ['registration', 'reg', 'registrering', 'tailnumber', 'tail', 'ident', 'individ']],
   ['dep_place', ['from', 'dep', 'departure', 'depplace', 'departureplace', 'avgång', 'avgang', 'från', 'fran']],
   ['arr_place', ['to', 'arr', 'arrival', 'arrplace', 'arrivalplace', 'ankomst', 'till', 'destination']],
+  ['day_part', ['timeofday', 'daypart', 'tidpådygnet', 'dygnstid']],
   ['total_time', ['total', 'totaltime', 'flighttime', 'time', 'flygtid', 'tid', 'hours', 'timmar', 'blocktime', 'duration']],
   ['night', ['night', 'natt', 'nighttime', 'mörker', 'morker', 'darkness', 'mörkertid']],
   ['nvg', ['nvg', 'nvgtime', 'nvgtid', 'nightvision', 'mörkerglasögon', 'bv']],
@@ -99,7 +100,7 @@ export function parseCrewCsv(text: string): CrewCsvResult {
     const cells = splitCsvLine(line, delim);
     const r: CrewFlightInput = {
       date: '', aircraft_type: '', registration: '', dep_place: '', arr_place: '', total_time: 0, night: 0, nvg: 0, training: 0, formation: 0, formation_pos: '', formation_no: 0, formation_size: 0,
-      role: '', seat: '', crew: '', marksman_rounds: 0, live_rounds: 0, rappels: 0, fast_ropes: 0, hoist_operator: 0, hoist_swimmer: 0, casevac: 0, medevac: 0, sling_loads: 0, bambi_drops: 0, photo_uri: '', media_type: 'image', remarks: '', source: 'import',
+      role: '', seat: '', crew: '', marksman_rounds: 0, live_rounds: 0, rappels: 0, fast_ropes: 0, hoist_operator: 0, hoist_swimmer: 0, casevac: 0, medevac: 0, sling_loads: 0, bambi_drops: 0, photo_uri: '', media_type: 'image', day_part: '', remarks: '', source: 'import',
     };
     const extra: string[] = [];
     headers.forEach((h, i) => {
@@ -144,6 +145,7 @@ export function parseCrewCsv(text: string): CrewCsvResult {
           r.crew = crew.length ? JSON.stringify(crew) : '';
           break;
         }
+        case 'day_part': { const u = v.trim().toUpperCase(); r.day_part = ['MORNING', 'FORENOON', 'AFTERNOON', 'NIGHT'].includes(u) ? u : /^(MORGON)/.test(u) ? 'MORNING' : /^(FÖRMIDDAG|FORMIDDAG)/.test(u) ? 'FORENOON' : /^(EFTERMIDDAG)/.test(u) ? 'AFTERNOON' : /^(NATT|KVÄLL|KVALL)/.test(u) ? 'NIGHT' : ''; break; }
         case 'remarks': r.remarks = v; break;
         default: extra.push(`${h}: ${v}`);
       }
@@ -159,7 +161,7 @@ export function parseCrewCsv(text: string): CrewCsvResult {
 }
 
 const HEAD = ['Date', 'Aircraft', 'Registration', 'From', 'To', 'Total', 'Night', 'NVG', 'Training', 'Formation', 'Position', 'Role', 'Seat',
-  'Marksman rounds', 'Door gunnery rounds', 'Rappels', 'Fast ropes', 'Hoists (operator)', 'Hoists (rescue swimmer)', 'CASEVAC patients', 'MEDEVAC patients', 'Sling load drops', 'Bambi bucket drops', 'Crew', 'Remarks'];
+  'Marksman rounds', 'Door gunnery rounds', 'Rappels', 'Fast ropes', 'Hoists (operator)', 'Hoists (rescue swimmer)', 'CASEVAC patients', 'MEDEVAC patients', 'Sling load drops', 'Bambi bucket drops', 'Time of day', 'Crew', 'Remarks'];
 const cell = (v: string | number) => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const hm = (h: number) => { const t = Math.round((Number(h) || 0) * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
@@ -168,7 +170,7 @@ export function crewCsvText(flights: CrewFlight[], parseCrewFn: (j: string) => C
   for (const f of [...flights].sort((a, b) => a.date.localeCompare(b.date))) {
     const crew = parseCrewFn(f.crew).map((m) => (m.seat ? `${m.name} (${m.seat})` : m.name)).join('; ');
     lines.push([f.date, f.aircraft_type, f.registration, f.dep_place ?? '', f.arr_place ?? '', hm(f.total_time), hm(f.night), hm(f.nvg), f.training ? 'Yes' : 'No',
-      f.formation ? 'Yes' : 'No', f.formation_pos, f.role, f.seat, f.marksman_rounds, f.live_rounds, f.rappels, f.fast_ropes, f.hoist_operator || 0, f.hoist_swimmer || 0, f.casevac || 0, f.medevac || 0, f.sling_loads || 0, f.bambi_drops || 0, crew, f.remarks]
+      f.formation ? 'Yes' : 'No', f.formation_pos, f.role, f.seat, f.marksman_rounds, f.live_rounds, f.rappels, f.fast_ropes, f.hoist_operator || 0, f.hoist_swimmer || 0, f.casevac || 0, f.medevac || 0, f.sling_loads || 0, f.bambi_drops || 0, f.day_part ? f.day_part.charAt(0) + f.day_part.slice(1).toLowerCase() : '', crew, f.remarks]
       .map(cell).join(','));
   }
   return lines.join('\n');
