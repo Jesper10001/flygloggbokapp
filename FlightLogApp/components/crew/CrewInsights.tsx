@@ -3,7 +3,7 @@
 //   1. TOTAL CREW TIME: pilotens HeroTotals med crew-siffrorna (inkl. valbar period).
 //   2. YOUR SEAT: kabinen ovanifrån (samma ritning som sätesväljaren, components/crew/SeatMap) som värmekarta,
 //      andel av timmarna per säte, och timmarna per säte i remsan under.
-//   3. THIS YEAR: en rad per moment (NVG, natt, skott, firning + fast rope, vinsch, förband) med årets siffra, ändringen
+//   3. THIS YEAR: en rad per moment (NVG, natt, skott, firning + fast rope, vinsch, patienter, cargo-drops, förband) med årets siffra, ändringen
 //      mot samma period förra året och en kurva över de senaste 12 månaderna.
 //   4. Your role och Aircraft types (fördelning av timmarna).
 // Allt räknas i utils/crewStats.ts.
@@ -75,6 +75,8 @@ export function CrewInsights() {
     { name: 'Rounds fired', color: CREW_COLORS.marksman, value: String(roundsYtd), unit: '', series: S.months.map((m) => m.rounds), d: delta(roundsYtd, S.prev.rounds) },
     { name: 'Rappel + fast rope', color: CREW_COLORS.rappel, value: String(ropesYtd), unit: '', series: S.months.map((m) => m.ropes), d: delta(ropesYtd, S.prev.ropes) },
     { name: 'Hoists', color: CREW_COLORS.winch, value: String(hoistsYtd), unit: '', series: S.months.map((m) => m.hoists), d: delta(hoistsYtd, S.prev.hoists) },
+    { name: 'Patients', color: CREW_COLORS.dustoff, value: String(S.patientsYtd), unit: '', series: S.months.map((m) => m.patients), d: delta(S.patientsYtd, S.prev.patients) },
+    { name: 'Cargo drops', color: CREW_COLORS.cargo, value: String(S.dropsYtd), unit: '', series: S.months.map((m) => m.drops), d: delta(S.dropsYtd, S.prev.drops) },
     { name: 'Formation', color: CREW_COLORS.formation, value: String(formYtd), unit: 'fl', series: S.months.map((m) => m.formation), d: delta(formYtd, S.prev.formation) },
   ];
 

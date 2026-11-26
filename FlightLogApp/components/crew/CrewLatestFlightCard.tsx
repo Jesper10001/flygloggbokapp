@@ -40,7 +40,10 @@ export function CrewLatestFlightCard({ flight: f, accent, onPress, showLabel = t
     f.rappels > 0 ? `${f.rappels} rappel` : '',
     f.fast_ropes > 0 ? `${f.fast_ropes} fast rope` : '',
     f.hoist_operator > 0 ? `${f.hoist_operator} hoist${f.hoist_operator > 1 ? 's' : ''}` : '',
-    f.hoist_swimmer > 0 ? `${f.hoist_swimmer}× swimmer` : '',
+    f.hoist_swimmer > 0 ? `${f.hoist_swimmer}× rescue swimmer` : '',
+    f.casevac + f.medevac > 0 ? `${f.casevac + f.medevac} patient${f.casevac + f.medevac > 1 ? 's' : ''}` : '',
+    f.sling_loads > 0 ? `${f.sling_loads} sling load` : '',
+    f.bambi_drops > 0 ? `${f.bambi_drops} bucket drop${f.bambi_drops > 1 ? 's' : ''}` : '',
     f.training ? 'Training' : '',
   ].filter(Boolean).join(' · ');
   const who = [roleLong(f.role), f.seat ? `${seatLabel(f.seat).toLowerCase()} seat` : ''].filter(Boolean).join(' · ');

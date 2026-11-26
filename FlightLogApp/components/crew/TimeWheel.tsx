@@ -16,6 +16,8 @@ function Wheel({ max, value, onChange, label, onGrab, onRelease }: {
   const ref = useRef<ScrollView>(null);
   const [live, setLive] = useState(value);
   const dragging = useRef(false);
+  const momentum = useRef(false);
+  const endTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastLive = useRef(value);
   const items = useRef(Array.from({ length: max + 1 }, (_, i) => String(i).padStart(2, '0'))).current;
 
@@ -27,12 +29,16 @@ function Wheel({ max, value, onChange, label, onGrab, onRelease }: {
   }, [value]);
 
   const idx = (e: NativeSyntheticEvent<NativeScrollEvent>) => Math.max(0, Math.min(max, Math.round(e.nativeEvent.contentOffset.y / ROW)));
-  const settle = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    dragging.current = false; onRelease?.();
-    const i = idx(e);
-    setLive(i);
+  // Landa alltid exakt på en rad: om hjulet stannat mellan två rader (släppt utan fart, eller snäppningen
+  // avbröts) rullas det till närmaste rad. Utan det kunde hjulet bli stående halvvägs.
+  const settle = (y: number) => {
+    dragging.current = false; momentum.current = false; onRelease?.();
+    const i = Math.max(0, Math.min(max, Math.round(y / ROW)));
+    if (Math.abs(y - i * ROW) > 0.5) ref.current?.scrollTo({ y: i * ROW, animated: true });
+    setLive(i); lastLive.current = i;
     if (i !== value) onChange(i);
   };
+  useEffect(() => () => { if (endTimer.current) clearTimeout(endTimer.current); }, []);
 
   return (
     <View style={{ width: 44, height: ROW * VISIBLE }}>
@@ -40,10 +46,16 @@ function Wheel({ max, value, onChange, label, onGrab, onRelease }: {
         snapToInterval={ROW} decelerationRate="fast" scrollEventThrottle={16}
         contentOffset={{ x: 0, y: value * ROW }}
         contentContainerStyle={{ paddingVertical: ROW * ((VISIBLE - 1) / 2) }}
-        onScrollBeginDrag={() => { dragging.current = true; onGrab?.(); }}
+        onScrollBeginDrag={() => { if (endTimer.current) clearTimeout(endTimer.current); dragging.current = true; momentum.current = false; onGrab?.(); }}
+        onMomentumScrollBegin={() => { momentum.current = true; if (endTimer.current) clearTimeout(endTimer.current); }}
         onScroll={(e) => { const i = idx(e); if (i !== lastLive.current) { lastLive.current = i; setLive(i); Haptics.selectionAsync().catch(() => {}); } }}
-        onMomentumScrollEnd={settle}
-        onScrollEndDrag={(e) => { if (!(e.nativeEvent.velocity && Math.abs(e.nativeEvent.velocity.y) > 0.05)) settle(e); }}
+        onMomentumScrollEnd={(e) => settle(e.nativeEvent.contentOffset.y)}
+        onScrollEndDrag={(e) => {
+          // Släppt: kommer ingen fart (momentum) inom kort landar hjulet där det är, på närmaste rad.
+          const y = e.nativeEvent.contentOffset.y;
+          if (endTimer.current) clearTimeout(endTimer.current);
+          endTimer.current = setTimeout(() => { if (!momentum.current) settle(y); }, 120);
+        }}
         accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ min: 0, max, now: value }}
         onAccessibilityAction={(e) => {
           const d = e.nativeEvent.actionName === 'increment' ? 1 : e.nativeEvent.actionName === 'decrement' ? -1 : 0;

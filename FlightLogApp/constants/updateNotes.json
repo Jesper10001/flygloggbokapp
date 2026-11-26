@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 245,
+      "date": "2026-11-26",
+      "notes": [
+        "New: Dust off and Cargo missions in crew Log flight: count CASEVAC and MEDEVAC patients, and sling load and Bambi bucket drops.",
+        "Improved: Crew Log flight is simpler: no Quicklog or Training switches at the top, the counters sit centred, and Shooting is now called Fire.",
+        "Fixed: The flight time wheels always stop on a number, and Swimmer is now Rescue swimmer."
+      ]
+    },
+    {
       "id": 244,
       "date": "2026-11-26",
       "notes": [

@@ -50,6 +50,8 @@ const P = crewStats([row({ date: '2025-03-01', total_time: 1, nvg: 0.5, live_rou
 eq('förra året till och med samma dag', [P.prev.nvg, P.prev.rounds, P.prev.formation, P.prev.ropes], [0.5, 100, 1, 2]);
 const W = crewStats([row({ date: '2026-11-02', total_time: 1, hoist_operator: 3, hoist_swimmer: 1 }), row({ date: '2025-02-01', total_time: 1, hoist_operator: 2 }), row({ date: '2026-10-01', total_time: 1 })], today);
 eq('vinsch: totalt, i år, förra året, månad', [W.hoistOp, W.hoistSwim, W.hoistOpYtd, W.prev.hoists, W.months[11].hoists, W.types.length], [5, 1, 3, 2, 4, 0]);
+const D = crewStats([row({ date: '2026-11-03', total_time: 1, casevac: 2, medevac: 1, sling_loads: 4, bambi_drops: 6 }), row({ date: '2025-01-05', total_time: 1, medevac: 3, bambi_drops: 1 })], today);
+eq('dust off och cargo: totalt, i år, förra året, månad', [D.casevac, D.medevac, D.patientsYtd, D.prev.patients, D.sling, D.bambi, D.dropsYtd, D.prev.drops, D.months[11].patients, D.months[11].drops], [2, 4, 3, 3, 4, 7, 10, 1, 3, 10]);
 eq('månadsserier', [P.months[0].ym, P.months[0].nvg], ['2025-12', 1]);
 eq('tom loggbok', [crewStats([], today).total, crewStats([], today).flights], [0, 0]);
 eq('fmtHM', [fmtHM(1.5), fmtHM(0), fmtHM(0.999)], ['1:30', '0:00', '1:00']);
@@ -78,12 +80,12 @@ eq('fält', [en.rows[0].date, en.rows[0].aircraft_type, en.rows[0].total_time, e
 eq('okänd kolumn i remarks', en.rows[0].remarks, 'Mission: CSAR');
 
 console.log('5. Export → import ger samma flygning');
-const flight = { id: 1, ...row({ date: '2026-11-20', aircraft_type: 'HKP16', registration: '161236', total_time: 1.5, nvg: 1, night: 1, formation: 1, formation_pos: 'TRAIL', role: 'MKS', seat: 'LEFT', marksman_rounds: 40, live_rounds: 0, rappels: 2, fast_ropes: 0, hoist_operator: 4, hoist_swimmer: 1, dep_place: 'ESCF', arr_place: 'ESPA' }), crew: JSON.stringify([{ name: 'A. Berg', seat: 'PIC' }, { name: 'C. Holm', seat: 'CP' }]), remarks: 'Night, "range" 3', source: 'manual' };
+const flight = { id: 1, ...row({ date: '2026-11-20', aircraft_type: 'HKP16', registration: '161236', total_time: 1.5, nvg: 1, night: 1, formation: 1, formation_pos: 'TRAIL', role: 'MKS', seat: 'LEFT', marksman_rounds: 40, live_rounds: 0, rappels: 2, fast_ropes: 0, hoist_operator: 4, hoist_swimmer: 1, casevac: 1, medevac: 2, sling_loads: 3, bambi_drops: 5, dep_place: 'ESCF', arr_place: 'ESPA' }), crew: JSON.stringify([{ name: 'A. Berg', seat: 'PIC' }, { name: 'C. Holm', seat: 'CP' }]), remarks: 'Night, "range" 3', source: 'manual' };
 const parseCrew = (j) => (j ? JSON.parse(j) : []);
 const back = parseCrewCsv(crewCsvText([flight], parseCrew)).rows[0];
 eq('tur och retur', [back.date, back.aircraft_type, back.total_time, back.nvg, back.formation_pos, back.role, back.seat, back.marksman_rounds, back.rappels, back.remarks, JSON.parse(back.crew)],
   ['2026-11-20', 'HKP16', 1.5, 1, 'TRAIL', 'MKS', 'LEFT', 40, 2, 'Night, "range" 3', [{ name: 'A. Berg', seat: 'PIC' }, { name: 'C. Holm', seat: 'CP' }]]);
-eq('tur och retur: vinsch och rutt', [back.hoist_operator, back.hoist_swimmer, back.dep_place, back.arr_place], [4, 1, 'ESCF', 'ESPA']);
+eq('tur och retur: vinsch, dust off, cargo och rutt', [back.hoist_operator, back.hoist_swimmer, back.casevac, back.medevac, back.sling_loads, back.bambi_drops, back.dep_place, back.arr_place], [4, 1, 1, 2, 3, 5, 'ESCF', 'ESPA']);
 
 console.log(fails ? `\n${fails} FEL` : '\nAlla tester gick igenom');
 process.exit(fails ? 1 : 0);

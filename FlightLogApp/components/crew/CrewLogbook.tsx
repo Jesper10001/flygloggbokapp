@@ -32,7 +32,7 @@ import { crewDateLabel } from './CrewLatestFlightCard';
 
 type LogView = 'list' | 'fleet';
 const OPTIONS: ToggleOption<LogView>[] = [{ key: 'list', icon: 'list' }, { key: 'fleet', icon: 'grid-outline' }];
-const FILTERS: [string, string][] = [['all', 'All'], ['nvg', 'NVG'], ['night', 'Night'], ['formation', 'Formation'], ['shooting', 'Shooting'], ['rope', 'Rope'], ['winch', 'Winch'], ['training', 'Training']];
+const FILTERS: [string, string][] = [['all', 'All'], ['nvg', 'NVG'], ['night', 'Night'], ['formation', 'Formation'], ['shooting', 'Fire'], ['rope', 'Rope'], ['winch', 'Winch'], ['dustoff', 'Dust off'], ['cargo', 'Cargo'], ['training', 'Training']];
 
 export function CrewLogbook() {
   const accent = Colors.primary;
@@ -60,6 +60,8 @@ function CrewList({ headerRight }: { headerRight: React.ReactNode }) {
       if (filter === 'shooting' && !(f.marksman_rounds > 0 || f.live_rounds > 0)) return false;
       if (filter === 'rope' && !(f.rappels > 0 || f.fast_ropes > 0)) return false;
       if (filter === 'winch' && !(f.hoist_operator > 0 || f.hoist_swimmer > 0)) return false;
+      if (filter === 'dustoff' && !(f.casevac > 0 || f.medevac > 0)) return false;
+      if (filter === 'cargo' && !(f.sling_loads > 0 || f.bambi_drops > 0)) return false;
       if (filter === 'training' && !f.training) return false;
       if (ql) {
         const hay = `${f.aircraft_type} ${f.registration} ${f.role} ${f.seat} ${f.remarks} ${parseCrew(f.crew).map((m) => m.name).join(' ')}`.toLowerCase();
@@ -125,6 +127,8 @@ function CrewFlightRow({ flight: f, accent, onPress }: { flight: CrewFlight; acc
   const rounds = (f.marksman_rounds || 0) + (f.live_rounds || 0);
   const ropes = (f.rappels || 0) + (f.fast_ropes || 0);
   const hoists = (f.hoist_operator || 0) + (f.hoist_swimmer || 0);
+  const patients = (f.casevac || 0) + (f.medevac || 0);
+  const drops = (f.sling_loads || 0) + (f.bambi_drops || 0);
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.7}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 13, paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: Colors.separator }}>
@@ -141,6 +145,8 @@ function CrewFlightRow({ flight: f, accent, onPress }: { flight: CrewFlight; acc
           {rounds > 0 ? <Badge color={CREW_COLORS.marksman} mci="target" label={String(rounds)} /> : null}
           {ropes > 0 ? <Badge color={CREW_COLORS.fastRope} mci="arrow-down-bold" label={String(ropes)} /> : null}
           {hoists > 0 ? <Badge color={CREW_COLORS.winch} mci="hook" label={String(hoists)} /> : null}
+          {patients > 0 ? <Badge color={CREW_COLORS.dustoff} mci="medical-bag" label={String(patients)} /> : null}
+          {drops > 0 ? <Badge color={CREW_COLORS.cargo} mci="package-down" label={String(drops)} /> : null}
           {f.training ? <Badge color={CREW_COLORS.training} label="TRN" /> : null}
         </View>
         <Text numberOfLines={1} style={{ fontFamily: FONT_MONO, fontSize: 10, color: Colors.textMuted, marginTop: 3 }}>
@@ -174,7 +180,7 @@ function CrewFleet({ headerRight }: { headerRight: React.ReactNode }) {
       const cur = byKey.get(key);
       if (!cur) { byKey.set(key, { t: { ...t, type: key }, preset }); continue; }
       const a = cur.t;
-      cur.t = { ...a, hours: a.hours + t.hours, flights: a.flights + t.flights, nvg: a.nvg + t.nvg, rounds: a.rounds + t.rounds, ropes: a.ropes + t.ropes, hoists: a.hoists + t.hoists,
+      cur.t = { ...a, hours: a.hours + t.hours, flights: a.flights + t.flights, nvg: a.nvg + t.nvg, rounds: a.rounds + t.rounds, ropes: a.ropes + t.ropes, hoists: a.hoists + t.hoists, patients: a.patients + t.patients, drops: a.drops + t.drops,
         formation: a.formation + t.formation, last: t.last > a.last ? t.last : a.last, first: !a.first || (t.first && t.first < a.first) ? t.first : a.first, regs: [] };
     }
     return [...byKey.values()].sort((a, b) => (b.t.last || '').localeCompare(a.t.last || ''));
@@ -268,6 +274,8 @@ function TypeCard({ t, preset, accent }: { t: TypeStat; preset: CrewAircraftPres
       { label: 'Rounds', value: String(t.rounds), unit: '' },
       { label: 'Rappel + rope', value: String(t.ropes), unit: '' },
       { label: 'Hoists', value: String(t.hoists), unit: '' },
+      { label: 'Patients', value: String(t.patients), unit: '' },
+      { label: 'Cargo drops', value: String(t.drops), unit: '' },
     ] },
   ];
   return (

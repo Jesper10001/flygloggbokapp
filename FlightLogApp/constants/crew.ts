@@ -37,6 +37,8 @@ export const CREW_COLORS = {
   rappel: '#00C8E8',    // Colors.primary
   fastRope: '#00C8E8',  // Colors.primary
   winch: '#FFB830',     // Colors.gold (vinschgruppen)
+  dustoff: '#00E8A0',   // Colors.success (Dust off, patienter)
+  cargo: '#B5C8D8',     // Colors.silver (Cargo, drops)
   formation: '#00E8A0', // Colors.success
   night: '#5DA9FF',     // NIGHT_BADGE
   nvg: '#9B8CFF',       // pilotens NVG-stapel (CondBar)
