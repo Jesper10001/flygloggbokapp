@@ -1,4 +1,4 @@
-// Tidshjulen i crew-loggbokens Log flight (2026-11-26): timmar (0–30) och minuter (0–59) dras upp och ner
+// Tidshjulen i crew-loggbokens Log flight (2026-11-26): timmar (0–30) och minuter i femtal (00–55) dras upp och ner
 // var för sig och snäpper på plats, som larmväljaren i iPhone. Ren JS (ScrollView + snapToInterval), inget
 // nytt native-paket. Valt värde står stort i ljusa raden i mitten; raderna över och under är dämpade.
 import { useEffect, useRef, useState } from 'react';
@@ -10,8 +10,8 @@ import { FONT_LED7 } from '../logflight/tokens';
 const ROW = 22;
 const VISIBLE = 3; // en rad över och en under den valda
 
-function Wheel({ max, value, onChange, label, onGrab, onRelease }: {
-  max: number; value: number; onChange: (v: number) => void; label: string; onGrab?: () => void; onRelease?: () => void;
+function Wheel({ max, step = 1, value, onChange, label, onGrab, onRelease }: {
+  max: number; step?: number; value: number; onChange: (v: number) => void; label: string; onGrab?: () => void; onRelease?: () => void;
 }) {
   const ref = useRef<ScrollView>(null);
   const [live, setLive] = useState(value);
@@ -19,7 +19,7 @@ function Wheel({ max, value, onChange, label, onGrab, onRelease }: {
   const momentum = useRef(false);
   const endTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastLive = useRef(value);
-  const items = useRef(Array.from({ length: max + 1 }, (_, i) => String(i).padStart(2, '0'))).current;
+  const items = useRef(Array.from({ length: max + 1 }, (_, i) => String(i * step).padStart(2, '0'))).current;
 
   // Värdet ändras utifrån (Repeat, redigering) → rulla dit utan animation.
   useEffect(() => {
@@ -83,7 +83,9 @@ export function TimeWheel({ min, onChange, onGrab, onRelease }: {
   min: number; onChange: (min: number) => void; onGrab?: () => void; onRelease?: () => void;
 }) {
   const h = Math.min(30, Math.floor(min / 60));
-  const m = min % 60;
+  // Minuterna i femtal (användarbeslut): äldre flygningar med t.ex. 1:23 visas på närmaste femtal och
+  // behåller sin tid tills man drar i ett hjul.
+  const m5 = Math.min(11, Math.round((min % 60) / 5));
   return (
     <View style={{ height: ROW * VISIBLE, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, alignSelf: 'stretch' }}>
       {/* Ljusa raden i mitten */}
@@ -91,9 +93,9 @@ export function TimeWheel({ min, onChange, onGrab, onRelease }: {
         position: 'absolute', left: 4, right: 4, top: ROW * ((VISIBLE - 1) / 2) - 1, height: ROW + 2,
         borderRadius: 8, backgroundColor: Colors.primary + '1A', borderWidth: 1, borderColor: Colors.primary + '44',
       }} />
-      <Wheel max={30} value={h} label="Hours" onChange={(v) => onChange(v * 60 + m)} onGrab={onGrab} onRelease={onRelease} />
+      <Wheel max={30} value={h} label="Hours" onChange={(v) => onChange(v * 60 + m5 * 5)} onGrab={onGrab} onRelease={onRelease} />
       <Text style={{ fontFamily: FONT_LED7, fontSize: 20, fontWeight: '800', color: '#FFFFFF', marginTop: -2 }}>:</Text>
-      <Wheel max={59} value={m} label="Minutes" onChange={(v) => onChange(h * 60 + v)} onGrab={onGrab} onRelease={onRelease} />
+      <Wheel max={11} step={5} value={m5} label="Minutes" onChange={(v) => onChange(h * 60 + v * 5)} onGrab={onGrab} onRelease={onRelease} />
     </View>
   );
 }

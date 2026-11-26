@@ -1,5 +1,6 @@
 // Lägg till ny andre pilot. Val mellan Name (För-/efternamn → visas "J. Johansson")
 // och Callsign (visas helt). Name-läget har två separata rutor: First name + Last name.
+// callsignOnly: bara Callsign-rutan (crew-loggbokens Wingman), ingen Name/Callsign-växel.
 // Drönarläget skickar egen palett (DR + accent); utan palett används pilotens färger.
 import { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, Modal, StyleSheet } from 'react-native';
@@ -9,8 +10,8 @@ const cap = (w: string) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : w);
 
 export type AddPilotPalette = { accent: string; onAccent: string; card: string; cardBorder: string; field: string; border: string; text: string; text2: string; muted: string };
 
-export function AddPilotModal({ visible, title, onClose, onSave, palette }: {
-  visible: boolean; title: string; onClose: () => void; onSave: (name: string) => void;
+export function AddPilotModal({ visible, title, onClose, onSave, palette, callsignOnly }: {
+  visible: boolean; title: string; onClose: () => void; onSave: (name: string) => void; callsignOnly?: boolean;
   palette?: Partial<AddPilotPalette>;
 }) {
   const P: AddPilotPalette = {
@@ -19,7 +20,8 @@ export function AddPilotModal({ visible, title, onClose, onSave, palette }: {
     ...palette,
   };
   const input = [s.input, { backgroundColor: P.field, borderColor: P.border, color: P.text }];
-  const [mode, setMode] = useState<'name' | 'callsign'>('name');
+  const [modeSel, setMode] = useState<'name' | 'callsign'>('name');
+  const mode = callsignOnly ? 'callsign' : modeSel;
   const [first, setFirst] = useState('');
   const [last, setLast] = useState('');
   const [callsign, setCallsign] = useState('');
@@ -46,14 +48,14 @@ export function AddPilotModal({ visible, title, onClose, onSave, palette }: {
           <Text style={[s.title, { color: P.text }]}>{title}</Text>
 
           {/* Name | Callsign */}
-          <View style={[s.seg, { backgroundColor: P.field, borderColor: P.border }]}>
+          {!callsignOnly && <View style={[s.seg, { backgroundColor: P.field, borderColor: P.border }]}>
             {(['name', 'callsign'] as const).map((m) => (
               <TouchableOpacity key={m} onPress={() => setMode(m)} activeOpacity={0.8}
                 style={[s.segBtn, mode === m && { backgroundColor: P.accent }]}>
                 <Text style={{ color: mode === m ? P.onAccent : P.text2, fontSize: 13, fontWeight: '700' }}>{m === 'name' ? 'Name' : 'Callsign'}</Text>
               </TouchableOpacity>
             ))}
-          </View>
+          </View>}
 
           {mode === 'name' ? (
             <View style={{ gap: 8 }}>
@@ -61,7 +63,7 @@ export function AddPilotModal({ visible, title, onClose, onSave, palette }: {
               <TextInput style={input} value={last} onChangeText={setLast} placeholder="Last name" placeholderTextColor={P.muted} autoCapitalize="words" />
             </View>
           ) : (
-            <TextInput style={input} value={callsign} onChangeText={setCallsign} placeholder="Callsign" placeholderTextColor={P.muted} autoCapitalize="characters" />
+            <TextInput style={input} value={callsign} onChangeText={setCallsign} placeholder="Callsign" placeholderTextColor={P.muted} autoCapitalize="characters" autoFocus={callsignOnly} />
           )}
 
           <View style={{ flexDirection: 'row', gap: 10 }}>

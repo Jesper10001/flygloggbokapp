@@ -18,8 +18,8 @@ export type CrewFlight = {
   training: number;      // 1 = övning/utbildning, 0 = skarp flygning
   formation: number;     // 1 = förbandsflygning
   formation_pos: string; // 'LEAD' | 'TRAIL' | '' (äldre 'WING' = TRAIL)
-  formation_no: number;  // din plats i förbandet, 1 = lead; 0 = okänt
-  formation_size: number; // antal helikoptrar i förbandet (2–4); 0 = okänt
+  formation_no: number;  // din plats i förbandet, 1 = lead, upp till 20; 0 = okänt
+  formation_size: number; // antal helikoptrar i förbandet (väljs inte längre, äldre flygningar 2–4); 0 = okänt
   role: string;          // din roll: CC, DG, MKS, HOIST, LM, OTHER
   seat: string;          // ditt säte: LEFT, RIGHT, CABIN, RAMP, COCKPIT
   crew: string;          // JSON: CrewMember[]

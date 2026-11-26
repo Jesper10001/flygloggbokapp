@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 246,
+      "date": "2026-11-26",
+      "notes": [
+        "New: 9-line MEDEVAC on the crew dashboard: take down a request line by line, read it back, and save or share it as an image.",
+        "New: Crew Insights has a Hours bank like the pilot logbook, and tapping a crew flight opens an overview of the flight.",
+        "Improved: Crew Log flight: pick your wingman by callsign, formation positions up to 20, and minutes in steps of five."
+      ]
+    },
+    {
       "id": 245,
       "date": "2026-11-26",
       "notes": [

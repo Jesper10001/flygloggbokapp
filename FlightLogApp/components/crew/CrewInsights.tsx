@@ -1,11 +1,11 @@
 // Insights i crew-läget, förslag B "Kabinen i centrum" (användarbeslut 2026-11-26). Samma kortstil som pilotens
 // Insights (HeroTotals, mono-rubriker som HoursBank, LED-siffror, hårlinjer):
 //   1. TOTAL CREW TIME: pilotens HeroTotals med crew-siffrorna (inkl. valbar period).
+//   1b. HOURS BANK: pilotens kort (HoursBankView) med crew-fälten och intervallen All/3M/6M/1Y/This yr (CrewHoursBank).
 //   2. YOUR SEAT: kabinen ovanifrån (samma ritning som sätesväljaren, components/crew/SeatMap) som värmekarta,
 //      andel av timmarna per säte, och timmarna per säte i remsan under.
 //   3. THIS YEAR: en rad per moment (NVG, natt, skott, firning + fast rope, vinsch, patienter, cargo-drops, förband) med årets siffra, ändringen
 //      mot samma period förra året och en kurva över de senaste 12 månaderna.
-//   4. Your role och Aircraft types (fördelning av timmarna).
 // Allt räknas i utils/crewStats.ts.
 import { useCallback } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
@@ -17,10 +17,10 @@ import { HeroTotals } from '../insights/HeroTotals';
 import { FONT_LED7 } from '../logflight/tokens';
 import { useTabBarSpace } from '../GlassTabBar';
 import { useCrewFlightStore } from '../../store/crewFlightStore';
-import { fmtHM, type Bucket } from '../../utils/crewStats';
-import { CREW_COLORS, roleLong } from '../../constants/crew';
-import { crewTypeLabel } from '../../constants/crewAircraft';
+import { fmtHM } from '../../utils/crewStats';
+import { CREW_COLORS } from '../../constants/crew';
 import { SeatHeat } from './SeatMap';
+import { CrewHoursBank } from './CrewHoursBank';
 
 const MONO = 'JetBrainsMono';
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -89,28 +89,11 @@ export function CrewInsights() {
       {children}
     </View>
   );
-  const Split = ({ buckets, label, color }: { buckets: Bucket[]; label: (k: string) => string; color: string }) => (
-    <View style={{ paddingHorizontal: 14, paddingBottom: 14, paddingTop: 10, gap: 9 }}>
-      {buckets.slice(0, 6).map((b) => {
-        const p = pct(b.hours, S.total);
-        return (
-          <View key={b.key} style={{ gap: 4 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Text style={{ color: C.text, fontSize: 13, fontWeight: '600' }}>{label(b.key)}</Text>
-              <Text style={{ fontFamily: MONO, fontSize: 11, color: C.text2 }}>{fmtHM(b.hours)} · {b.flights} fl · <Text style={{ color }}>{p}%</Text></Text>
-            </View>
-            <View style={{ height: 6, borderRadius: 3, backgroundColor: C.elevated, overflow: 'hidden' }}>
-              <View style={{ width: `${Math.max(2, p)}%`, height: 6, borderRadius: 3, backgroundColor: color }} />
-            </View>
-          </View>
-        );
-      })}
-    </View>
-  );
 
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, paddingBottom: tabSpace + 40, gap: 16 }}>
       <HeroTotals data={S} title="TOTAL CREW TIME" />
+      <CrewHoursBank />
 
       {/* Sätet: kabinen som värmekarta */}
       <Card title="YOUR SEAT" sub="SHARE OF HOURS">
@@ -146,14 +129,6 @@ export function CrewInsights() {
             </View>
           ))}
         </View>
-      </Card>
-
-      <Card title="YOUR ROLE" sub={`TRAINING ${pct(S.training, S.total)}%`}>
-        <Split buckets={S.roles} label={roleLong} color={C.gold} />
-      </Card>
-
-      <Card title="AIRCRAFT TYPES">
-        <Split buckets={S.types.map((t) => ({ key: t.type, hours: t.hours, flights: t.flights }))} label={crewTypeLabel} color={C.primary} />
       </Card>
     </ScrollView>
   );

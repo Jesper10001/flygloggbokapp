@@ -71,7 +71,7 @@ function CrewList({ headerRight }: { headerRight: React.ReactNode }) {
     });
   }, [flights, q, filter]);
   const forceOpen = !!q.trim() || filter !== 'all';
-  const open = (f: CrewFlight) => router.push(`/crew-flight/add?id=${f.id}` as any);
+  const open = (f: CrewFlight) => router.push(`/crew-flight/detail/${f.id}` as any);
 
   return (
     <View style={{ flex: 1 }}>
@@ -265,18 +265,6 @@ function TypeCard({ t, preset, accent }: { t: TypeStat; preset: CrewAircraftPres
         { label: 'Ceiling', value: n(preset.ceilingFt), unit: 'ft' },
       ] },
     ] : []),
-    { g: 'Crew time', icon: 'time-outline', items: [
-      { label: 'Flights', value: String(t.flights), unit: '' },
-      { label: 'NVG', value: fmtHM(t.nvg), unit: 'h' },
-      { label: 'Formation', value: String(t.formation), unit: 'fl' },
-    ] },
-    { g: 'Mission', icon: 'locate-outline', items: [
-      { label: 'Rounds', value: String(t.rounds), unit: '' },
-      { label: 'Rappel + rope', value: String(t.ropes), unit: '' },
-      { label: 'Hoists', value: String(t.hoists), unit: '' },
-      { label: 'Patients', value: String(t.patients), unit: '' },
-      { label: 'Cargo drops', value: String(t.drops), unit: '' },
-    ] },
   ];
   return (
     <View onLayout={(e) => setCw(e.nativeEvent.layout.width)} {...cardTouchProps}

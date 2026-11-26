@@ -1,6 +1,6 @@
 // Crew-dashboarden (helikopterbesättning): samma uppbyggnad som pilotens och drönarens dashboard. Väder vid dragning
 // nedåt (närmaste station från positionen, som drönaren), WORKLOAD-panelen med Flight load (samma beräkning,
-// crew-tid), senaste flygningarna som karusell och Log flight-raden: Import CSV · Log flight · Logbook.
+// crew-tid), senaste flygningarna som karusell och Log flight-raden: 9-line · Log flight · Logbook.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, RefreshControl, Animated } from 'react-native';
 import { DashboardGlobe } from '../../components/DashboardGlobe';
@@ -146,7 +146,7 @@ export default function CrewDashboardScreen() {
           <AutoHeightPager pageWidth={width} snapToInterval={width} decelerationRate="fast"
             onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}>
             {recent.map((f, i) => (
-              <CrewLatestFlightCard key={f.id} flight={f} accent={accent} showLabel={i === 0} onPress={() => router.push(`/crew-flight/add?id=${f.id}` as any)} />
+              <CrewLatestFlightCard key={f.id} flight={f} accent={accent} showLabel={i === 0} onPress={() => router.push(`/crew-flight/detail/${f.id}` as any)} />
             ))}
           </AutoHeightPager>
           {recent.length > 1 && (
@@ -163,11 +163,13 @@ export default function CrewDashboardScreen() {
         </View>
       )}
 
-      {/* ── Log flight-raden (= pilot): Import CSV · Log flight · Logbook ── */}
+      {/* ── Log flight-raden (= pilot): 9-line · Log flight · Logbook. 9-LINE öppnar MEDEVAC-mottagningen (app/crew-9line);
+          Import CSV finns kvar i Settings och i den tomma loggboken. ── */}
       <View style={s.logRow}>
-        <TouchableOpacity style={[s.sideBtn, frame]} activeOpacity={0.85} onPress={() => { tapHaptic(); router.push('/crew-import' as any); }}
-          accessibilityRole="button" accessibilityLabel="Import CSV">
-          <Ionicons name="document-text-outline" size={22} color="#FFFFFF" />
+        <TouchableOpacity style={[s.sideBtn, frame, { borderColor: Colors.danger, borderWidth: 1.5 }]} activeOpacity={0.85} onPress={() => { tapHaptic(); router.push('/crew-9line' as any); }}
+          accessibilityRole="button" accessibilityLabel="Receive a 9-line MEDEVAC">
+          <Text style={{ fontFamily: 'JetBrainsMono', fontSize: 15, fontWeight: '800', color: Colors.danger, lineHeight: 16 }}>9</Text>
+          <Text style={{ fontFamily: 'JetBrainsMono', fontSize: 7, fontWeight: '800', letterSpacing: 1, color: Colors.textSecondary }}>LINE</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[s.addBtn, frame]} onPress={() => { tapHaptic(); router.push('/crew-flight/add' as any); }} activeOpacity={0.9}>
           <Text style={s.addBtnText}>Log flight</Text>

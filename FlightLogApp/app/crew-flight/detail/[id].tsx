@@ -1,0 +1,168 @@
+// Översikt över en crew-flygning (2026-11-26) — samma sida som pilotens FlightDetail (app/flight/detail/[id].tsx):
+// rubrik med rutt/typ, datum och total tid, Edit uppe till höger (öppnar app/crew-flight/add?id=), sedan fälten
+// grupperade i kort. Bara fält med data visas. Läser bara crew_flights (ingen pilot- eller drönardata);
+// flygplatsnamnet hämtas ur flygplatsregistret (icao_airports), samma som Log flight.
+import { useEffect, useState } from 'react';
+import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Alert } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Colors } from '../../../constants/colors';
+import { FONT_SERIF, FONT_MONO, NIGHT_BADGE, NVG_BADGE } from '../../../components/logbook-page/tokens';
+import { getCrewFlight, deleteCrewFlight, parseCrew, type CrewFlight } from '../../../db/crew';
+import { getAirportByIcaoOrIata } from '../../../db/icao';
+import { useCrewFlightStore } from '../../../store/crewFlightStore';
+import { CREW_COLORS, formationPos, roleLong, seatLabel } from '../../../constants/crew';
+import { crewPreset } from '../../../constants/crewAircraft';
+import { fmtHM } from '../../../utils/crewStats';
+
+const DASH = '—';
+const num = (v: unknown) => Number(v) || 0;
+
+export default function CrewFlightDetailScreen() {
+  const { id: idParam } = useLocalSearchParams<{ id: string }>();
+  const id = Number(idParam);
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const accent = Colors.primary;
+  const reload = useCrewFlightStore((s) => s.load);
+  // Listan byts ut när något sparas (Edit) → läs om flygningen så att sidan visar det sparade.
+  const rev = useCrewFlightStore((s) => s.flights);
+  const [f, setF] = useState<CrewFlight | null>(null);
+  const [names, setNames] = useState<{ dep: string; arr: string }>({ dep: '', arr: '' });
+
+  useEffect(() => {
+    if (!id) return;
+    getCrewFlight(id).then((x) => {
+      // Raderad (t.ex. med papperskorgen i Edit) → stäng översikten också.
+      if (!x) { if (f) router.back(); return; }
+      setF(x);
+      Promise.all([x.dep_place ? getAirportByIcaoOrIata(x.dep_place) : null, x.arr_place ? getAirportByIcaoOrIata(x.arr_place) : null])
+        .then(([d, a]) => setNames({ dep: d?.name || '', arr: a?.name || '' })).catch(() => {});
+    }).catch(() => {});
+  }, [id, rev]);
+
+  if (!f) return <View style={{ flex: 1, backgroundColor: Colors.background }}><ActivityIndicator color={accent} style={{ marginTop: 80 }} /></View>;
+
+  const remove = () => {
+    Alert.alert('Delete flight', "This can't be undone.", [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: async () => { await deleteCrewFlight(id); await reload(); router.back(); } },
+    ]);
+  };
+
+  const dateLong = new Date(f.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+  const preset = crewPreset(f.aircraft_type);
+  const type = preset?.type ?? (f.aircraft_type || 'Helicopter');
+  const route = f.dep_place || f.arr_place ? `${f.dep_place || DASH} → ${f.arr_place || DASH}` : '';
+  const pos = formationPos(f.formation_pos);
+  const formation = !num(f.formation) ? 'Single ship'
+    : f.formation_no > 0 ? (f.formation_no === 1 ? 'Lead' : `Trail #${f.formation_no}`) + (f.formation_size > 0 ? ` of ${f.formation_size}` : '')
+    : pos === 'LEAD' ? 'Lead' : pos === 'TRAIL' ? 'Trail' : 'Formation';
+  const t = (h: number) => (h > 0 ? fmtHM(h) : DASH);
+  const cnt = (v: number) => (v > 0 ? String(v) : DASH);
+  const crew = parseCrew(f.crew);
+
+  const sections: { title: string; color?: string; rows: [string, string][] }[] = [
+    { title: 'Aircraft', rows: [['Type', type], ['Model', preset ? `${preset.maker} ${preset.model}` : DASH], ['Registration', f.registration || DASH]] },
+    ...(route ? [{ title: 'Route', rows: [
+      ['Departure', f.dep_place ? `${f.dep_place}${names.dep ? ` · ${names.dep}` : ''}` : DASH],
+      ['Arrival', f.arr_place ? `${f.arr_place}${names.arr ? ` · ${names.arr}` : ''}` : DASH],
+    ] as [string, string][] }] : []),
+    { title: 'You', rows: [['Role', f.role ? roleLong(f.role) : DASH], ['Seat', f.seat ? seatLabel(f.seat) : DASH], ['Flight', num(f.training) ? 'Training' : DASH]] },
+    { title: 'Time', rows: [['Total', t(f.total_time)], ['Night', t(f.night)], ['NVG', t(f.nvg)]] },
+    { title: 'Formation', color: CREW_COLORS.formation, rows: [['Position', num(f.formation) ? formation : DASH]] },
+    { title: 'Fire', color: CREW_COLORS.marksman, rows: [['Marksman', cnt(f.marksman_rounds)], ['Door gunnery', cnt(f.live_rounds)]] },
+    { title: 'Rope', color: CREW_COLORS.rappel, rows: [['Rappel', cnt(f.rappels)], ['Fast rope', cnt(f.fast_ropes)]] },
+    { title: 'Winch', color: CREW_COLORS.winch, rows: [['Operator', cnt(f.hoist_operator)], ['Rescue swimmer', cnt(f.hoist_swimmer)]] },
+    { title: 'Dust off', color: CREW_COLORS.dustoff, rows: [['CASEVAC', cnt(f.casevac)], ['MEDEVAC', cnt(f.medevac)]] },
+    { title: 'Cargo', color: CREW_COLORS.cargo, rows: [['Sling load', cnt(f.sling_loads)], ['Bambi bucket', cnt(f.bambi_drops)]] },
+    ...(crew.length ? [{ title: crew.every((m) => m.seat === 'WINGMAN') ? 'Wingman' : 'Crew', rows: crew.map((m, i) => [m.seat && m.seat !== 'WINGMAN' ? m.seat : (crew.length > 1 ? `Wingman ${i + 1}` : 'Callsign'), m.name] as [string, string]) }] : []),
+  ];
+  // Bara fält med data; tomma kort döljs (= pilotens kompakta vy).
+  const visible = sections.map((s) => ({ ...s, rows: s.rows.filter(([, v]) => v && v !== DASH) })).filter((s) => s.rows.length > 0);
+
+  // Siffrorna överst: det man vill se direkt (= pilotens strip under rubriken på Latest flight).
+  const rounds = num(f.marksman_rounds) + num(f.live_rounds);
+  const strip: [string, string, string][] = [
+    ['NVG', f.nvg > 0 ? fmtHM(f.nvg) : DASH, CREW_COLORS.nvg],
+    ['Night', f.night > 0 ? fmtHM(f.night) : DASH, CREW_COLORS.night],
+    ['Seat', f.seat ? seatLabel(f.seat) : DASH, accent],
+    ['Rounds', rounds ? String(rounds) : DASH, CREW_COLORS.marksman],
+  ];
+
+  return (
+    <View style={{ flex: 1, backgroundColor: Colors.background }}>
+      <View style={{ paddingTop: 12, paddingHorizontal: 16, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: Colors.separator }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <TouchableOpacity onPress={() => router.back()} activeOpacity={0.7} accessibilityLabel="Back"
+            style={{ width: 34, height: 34, borderRadius: 9, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="chevron-back" size={18} color={Colors.textPrimary} />
+          </TouchableOpacity>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ flexShrink: 1, fontFamily: FONT_SERIF, fontSize: 22, fontWeight: '600', color: Colors.textPrimary }}>{route || type}</Text>
+              {f.night > 0 ? <Badge color={NIGHT_BADGE} label="NGT" /> : null}
+              {f.nvg > 0 ? <Badge color={NVG_BADGE} label="NVG" /> : null}
+              {num(f.formation) ? <Badge color={CREW_COLORS.formation} label={pos || 'FORM'} /> : null}
+            </View>
+            <Text style={{ fontFamily: FONT_MONO, fontSize: 9.5, color: Colors.textMuted, letterSpacing: 0.4, marginTop: 1 }}>{route ? `${type} · ` : ''}{dateLong}</Text>
+          </View>
+          <View style={{ alignItems: 'flex-end' }}>
+            <Text style={{ fontFamily: FONT_MONO, fontSize: 18, fontWeight: '700', color: accent }}>{fmtHM(f.total_time)}</Text>
+            <Text style={{ fontFamily: FONT_MONO, fontSize: 8, color: Colors.textMuted, letterSpacing: 1 }}>TOTAL</Text>
+          </View>
+          <TouchableOpacity onPress={() => router.push(`/crew-flight/add?id=${id}` as any)} activeOpacity={0.7} hitSlop={6} accessibilityRole="button" accessibilityLabel="Edit flight"
+            style={{ height: 34, paddingHorizontal: 13, borderRadius: 9, justifyContent: 'center', backgroundColor: accent + '18', borderWidth: 1, borderColor: accent + '88' }}>
+            <Text style={{ fontSize: 14, fontWeight: '700', color: accent }}>Edit</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: insets.bottom + 30 }}>
+        {/* Översikten: fyra siffror i en remsa */}
+        <View style={{ flexDirection: 'row', marginBottom: 12, borderRadius: 14, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.card, overflow: 'hidden' }}>
+          {strip.map(([k, v, c], i) => (
+            <View key={k} style={{ flex: 1, alignItems: 'center', paddingVertical: 11, gap: 3, borderLeftWidth: i ? 1 : 0, borderLeftColor: Colors.separator }}>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: FONT_MONO, fontSize: 15, fontWeight: '800', color: v === DASH ? Colors.textMuted : c }}>{v}</Text>
+              <Text style={{ fontFamily: FONT_MONO, fontSize: 8, fontWeight: '700', letterSpacing: 1, color: Colors.textMuted, textTransform: 'uppercase' }}>{k}</Text>
+            </View>
+          ))}
+        </View>
+
+        {visible.map((s) => (
+          <View key={s.title} style={{ marginBottom: 12, borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.card }}>
+            <Text style={{ fontFamily: FONT_MONO, fontSize: 9, fontWeight: '700', letterSpacing: 1.4, textTransform: 'uppercase', color: s.color ?? accent, paddingHorizontal: 14, paddingTop: 9, paddingBottom: 4 }}>{s.title}</Text>
+            {s.rows.map(([k, v]) => (
+              <View key={k} style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, paddingHorizontal: 14, paddingVertical: 8, borderTopWidth: 1, borderTopColor: Colors.separator }}>
+                <Text style={{ fontSize: 13, color: Colors.textSecondary }}>{k}</Text>
+                <Text style={{ flexShrink: 1, textAlign: 'right', fontFamily: FONT_MONO, fontSize: 13, fontWeight: '700', color: Colors.textPrimary }}>{v}</Text>
+              </View>
+            ))}
+          </View>
+        ))}
+
+        <View style={{ marginBottom: 12, borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.card }}>
+          <Text style={{ fontFamily: FONT_MONO, fontSize: 9, fontWeight: '700', letterSpacing: 1.4, textTransform: 'uppercase', color: accent, paddingHorizontal: 14, paddingTop: 9, paddingBottom: 4 }}>Remarks</Text>
+          <View style={{ paddingHorizontal: 14, paddingVertical: 9, borderTopWidth: 1, borderTopColor: Colors.separator }}>
+            <Text style={{ fontFamily: FONT_MONO, fontSize: 13, lineHeight: 19, color: f.remarks ? Colors.textPrimary : Colors.textMuted }}>{f.remarks || DASH}</Text>
+          </View>
+        </View>
+
+        <TouchableOpacity onPress={remove} activeOpacity={0.8}
+          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 13, borderWidth: 1.5, borderColor: Colors.danger + '66', backgroundColor: Colors.danger + '12', marginTop: 20 }}>
+          <Ionicons name="trash-outline" size={16} color={Colors.danger} />
+          <Text style={{ fontSize: 14, fontWeight: '700', color: Colors.danger }}>Delete flight</Text>
+        </TouchableOpacity>
+      </ScrollView>
+    </View>
+  );
+}
+
+function Badge({ color, label }: { color: string; label: string }) {
+  return (
+    <View style={{ backgroundColor: color + '1F', borderColor: color + '55', borderWidth: 1, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5 }}>
+      <Text style={{ fontFamily: FONT_MONO, fontSize: 8.5, fontWeight: '700', letterSpacing: 0.7, color }}>{label}</Text>
+    </View>
+  );
+}

@@ -1,9 +1,10 @@
 // Log flight för crew-loggboken (helikopterbesättning), även redigering (?id=). Byggd av pilotens Log flight
 // (app/flight/add.tsx) så att den ser likadan ut: samma rubrik, tidskortet (placeBlock + total-rutan), dragstaplar
-// (CondBar), stora växeln (SlideToggle block), pickBox med rullista för typ/roll och centrerade räknare (CenterStepper) i Mission.
+// (CondBar), stora växeln (SlideToggle block), pickBox med rullista för typ, Wingman med pilotens PersonPicker
+// (utan roll, + för fler, ny = bara callsign; lagras i crew med seat WINGMAN) och centrerade räknare (CenterStepper) i Mission.
 // Avgång/ankomst frivilligt (pilotens IcaoInput, mindre), tiden med tidshjul (components/crew/TimeWheel).
-// Ingen Quicklog/Full- eller Operational/Training-rad och ingen besättningslista (användarbeslut 2026-11-26):
-// en redigerad flygning behåller sina gamla värden för övning och besättning, nya sparas utan.
+// Ingen Quicklog/Full- eller Operational/Training-rad och ingen roll-väljare (användarbeslut 2026-11-26):
+// en redigerad flygning behåller sina gamla värden för övning och roll; nya får rollen från senaste flygningen.
 // Förslagen (typer, registreringar, namn) kommer bara ur crew-loggboken: inget lånas från pilot eller drönare.
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -17,10 +18,12 @@ import { Colors } from '../../constants/colors';
 import { SlideToggle } from '../../components/logflight/SlideToggle';
 import { CondBar } from '../../components/logflight/CondBar';
 import { FONT_LED7, FONT_LED14 } from '../../components/logflight/tokens';
-import { CREW_ROLES, CREW_COLORS, formationPos, roleLong } from '../../constants/crew';
+import { CREW_COLORS, formationPos } from '../../constants/crew';
 import { CREW_AIRCRAFT, crewPreset } from '../../constants/crewAircraft';
 import { SeatMap } from '../../components/crew/SeatMap';
 import { FormationPicker } from '../../components/crew/FormationPicker';
+import { PersonPicker } from '../../components/logflight/PersonPicker';
+import { AddPilotModal } from '../../components/logflight/AddPilotModal';
 import { TimeWheel } from '../../components/crew/TimeWheel';
 import { IcaoInput } from '../../components/IcaoInput';
 import {
@@ -45,8 +48,8 @@ type Form = {
   marksman: number; live: number; rappels: number; fastRopes: number; hoistOp: number; hoistSwim: number; casevac: number; medevac: number; sling: number; bambi: number; on: Record<Group, boolean>; remarks: string;
 };
 const EMPTY = (): Form => ({
-  date: localIso(new Date()), type: '', reg: '', dep: '', arr: '', min: 0, nightMin: 0, nvgMin: 0, training: false, formation: false, pos: '', fNo: 0, fSize: 4,
-  role: 'CC', seat: '', crew: [{ name: '', seat: 'PIC' }], marksman: 0, live: 0, rappels: 0, fastRopes: 0, hoistOp: 0, hoistSwim: 0, casevac: 0, medevac: 0, sling: 0, bambi: 0,
+  date: localIso(new Date()), type: '', reg: '', dep: '', arr: '', min: 0, nightMin: 0, nvgMin: 0, training: false, formation: false, pos: '', fNo: 0, fSize: 0,
+  role: 'CC', seat: '', crew: [{ name: '', seat: 'WINGMAN' }], marksman: 0, live: 0, rappels: 0, fastRopes: 0, hoistOp: 0, hoistSwim: 0, casevac: 0, medevac: 0, sling: 0, bambi: 0,
   on: { shoot: false, rope: false, winch: false, dustoff: false, cargo: false }, remarks: '',
 });
 const fromFlight = (f: CrewFlight): Form => {
@@ -54,8 +57,8 @@ const fromFlight = (f: CrewFlight): Form => {
   return {
     date: f.date, type: f.aircraft_type, reg: f.registration, dep: f.dep_place || '', arr: f.arr_place || '', min: toMin(f.total_time), nightMin: toMin(f.night), nvgMin: toMin(f.nvg),
     training: !!f.training, formation: !!f.formation, pos: (formationPos(f.formation_pos) as Form['pos']) || '',
-    fNo: f.formation_no || (formationPos(f.formation_pos) === 'LEAD' ? 1 : 0), fSize: f.formation_size || 4, role: f.role || 'CC', seat: f.seat || '',
-    crew: crew.length ? crew : [{ name: '', seat: 'PIC' }], marksman: f.marksman_rounds, live: f.live_rounds, rappels: f.rappels, fastRopes: f.fast_ropes,
+    fNo: f.formation_no || (formationPos(f.formation_pos) === 'LEAD' ? 1 : 0), fSize: f.formation_size || 0, role: f.role || 'CC', seat: f.seat || '',
+    crew: crew.length ? crew : [{ name: '', seat: 'WINGMAN' }], marksman: f.marksman_rounds, live: f.live_rounds, rappels: f.rappels, fastRopes: f.fast_ropes,
     hoistOp: f.hoist_operator || 0, hoistSwim: f.hoist_swimmer || 0,
     casevac: f.casevac || 0, medevac: f.medevac || 0, sling: f.sling_loads || 0, bambi: f.bambi_drops || 0,
     on: { shoot: f.marksman_rounds > 0 || f.live_rounds > 0, rope: f.rappels > 0 || f.fast_ropes > 0, winch: (f.hoist_operator || 0) > 0 || (f.hoist_swimmer || 0) > 0,
@@ -107,7 +110,8 @@ export default function CrewLogFlightScreen() {
   const [showDate, setShowDate] = useState(false);
   const [scrollLocked, setScrollLocked] = useState(false);
   const [typeOpen, setTypeOpen] = useState(false);
-  const [roleOpen, setRoleOpen] = useState(false);
+  const [wingOpen, setWingOpen] = useState(false);
+  const [addWing, setAddWing] = useState<{ visible: boolean; idx: number }>({ visible: false, idx: 0 });
   const [otherType, setOtherType] = useState(''); // egen typ utanför förvalen
   const [saving, setSaving] = useState(false);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((p) => ({ ...p, [k]: v }));
@@ -132,6 +136,14 @@ export default function CrewLogFlightScreen() {
   const otherTypes = useMemo(() => [...new Set(history.map((f) => f.aircraft_type).filter((t) => t && !crewPreset(t)))], [history]);
   const last = history[0];
   const named = form.crew.filter((c) => c.name.trim());
+  // Wingmen man flugit med förut (bara crew-loggboken), senast först.
+  const savedWingmen = useMemo(() => {
+    const seen = new Set<string>();
+    const out: { name: string }[] = [];
+    for (const f of history) for (const m of parseCrew(f.crew)) if (m.name && !seen.has(m.name)) { seen.add(m.name); out.push({ name: m.name }); }
+    return out;
+  }, [history]);
+  const setWing = (i: number, name: string) => setForm((p) => ({ ...p, crew: p.crew.map((c, j) => (j === i ? { name, seat: 'WINGMAN' } : c)) }));
 
   const pctOf = (m: number) => (form.min > 0 ? Math.round((m / form.min) * 100) : 0);
   const setTime = (m: number) => setForm((p) => ({ ...p, min: Math.max(0, m), nightMin: Math.min(p.nightMin, Math.max(0, m)), nvgMin: Math.min(p.nvgMin, Math.max(0, m)) }));
@@ -216,6 +228,10 @@ export default function CrewLogFlightScreen() {
         ) : null}
       </TouchableOpacity>
 
+      <AddPilotModal visible={addWing.visible} title="Wingman" callsignOnly
+        onClose={() => setAddWing((p) => ({ ...p, visible: false }))}
+        onSave={(n) => { setWing(addWing.idx, n.toUpperCase()); setAddWing((p) => ({ ...p, visible: false })); }} />
+
       <ScrollView contentContainerStyle={st.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets scrollEnabled={!scrollLocked}>
         {!editId && last ? (
@@ -261,19 +277,31 @@ export default function CrewLogFlightScreen() {
           {form.formation && (
             // Förbandet ovanifrån: tryck på helikoptern du satt i (1 = LEAD, övriga = TRAIL).
             <View style={[st.card, { marginTop: 8, paddingTop: 10, paddingBottom: 12, paddingHorizontal: 12 }]}>
-              <FormationPicker no={form.fNo} size={form.fSize}
-                onChange={(no, size) => setForm((p) => ({ ...p, fNo: no, fSize: size, pos: no === 1 ? 'LEAD' : no > 1 ? 'TRAIL' : '' }))} />
+              <FormationPicker no={form.fNo}
+                onChange={(no) => setForm((p) => ({ ...p, fNo: no, pos: no === 1 ? 'LEAD' : no > 1 ? 'TRAIL' : '' }))} />
             </View>
           )}
         </View>
 
         {/* ── Aircraft & crew (= pilotens kort) ── */}
-        <View style={[st.card, { gap: 12, marginBottom: 12 }, (typeOpen || roleOpen) ? { zIndex: 20 } : null]}>
-          {/* Aircraft type + Your role: rullistor där piloten har Aircraft type + Registration */}
-          <View style={{ position: 'relative', zIndex: (typeOpen || roleOpen) ? 30 : undefined }}>
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              {pickBox('Aircraft type', crewPreset(form.type)?.type ?? form.type, 'Choose', typeOpen, () => { setRoleOpen(false); setTypeOpen((o) => !o); })}
-              {pickBox('Your role', roleLong(form.role), 'Crew chief', roleOpen, () => { setTypeOpen(false); setRoleOpen((o) => !o); })}
+        <View style={[st.card, { gap: 12, marginBottom: 12 }, (typeOpen || wingOpen) ? { zIndex: 20 } : null]}>
+          {/* Aircraft type (rullista) + Wingman: pilotens PersonPicker utan roll, + lägger till fler (bara callsign) */}
+          <View style={{ position: 'relative', zIndex: (typeOpen || wingOpen) ? 30 : undefined }}>
+            <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+              {pickBox('Aircraft type', crewPreset(form.type)?.type ?? form.type, 'Choose', typeOpen, () => { setWingOpen(false); setTypeOpen((o) => !o); })}
+              <View style={{ flex: 1, zIndex: wingOpen ? 40 : undefined }}>
+                <Text style={st.cardFieldLabel}>Wingman</Text>
+                <View style={{ gap: 6 }}>
+                  {form.crew.map((m, i) => (
+                    <PersonPicker key={i} name={m.name} roleKey="" roleOptions={[]} hideRole saved={savedWingmen} placeholder="Callsign"
+                      onPick={(n) => setWing(i, n)} onChangeRole={() => {}}
+                      onAddNew={() => setAddWing({ visible: true, idx: i })}
+                      onAddMore={i === 0 ? () => setForm((p) => ({ ...p, crew: [...p.crew, { name: '', seat: 'WINGMAN' }] })) : undefined}
+                      onRemove={i === 0 ? undefined : () => setForm((p) => ({ ...p, crew: p.crew.filter((_, j) => j !== i) }))}
+                      onToggle={(o) => { if (o) setTypeOpen(false); setWingOpen(o); }} />
+                  ))}
+                </View>
+              </View>
             </View>
             {typeOpen && (
               <View style={[st.ddFlyout, { left: 0, right: 0, gap: 6 }]}>
@@ -289,11 +317,6 @@ export default function CrewLogFlightScreen() {
                     <Ionicons name="add" size={18} color={Colors.primary} />
                   </TouchableOpacity>
                 </View>
-              </View>
-            )}
-            {roleOpen && (
-              <View style={[st.ddFlyout, { right: 0, width: '60%', gap: 6 }]}>
-                {CREW_ROLES.map((r) => ddRow(r.key, r.long, form.role === r.key, () => { set('role', r.key); setRoleOpen(false); }))}
               </View>
             )}
           </View>

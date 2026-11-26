@@ -86,7 +86,7 @@ export function CrewLatestFlightCard({ flight: f, accent, onPress, showLabel = t
         ) : null}
         {/* klartextraden (= pilotens flygplatsnamn) */}
         <Text numberOfLines={1} style={{ fontSize: 11.5, color: Colors.textSecondary, paddingHorizontal: 14, paddingBottom: 10 }}>
-          {[who, crew.map((m) => (m.seat ? `${m.name} (${m.seat})` : m.name)).join(', ')].filter(Boolean).join(' · ') || 'Crew flight'}
+          {[who, crew.length ? `with ${crew.map((m) => (m.seat && m.seat !== 'WINGMAN' ? `${m.name} (${m.seat})` : m.name)).join(', ')}` : ''].filter(Boolean).join(' · ') || 'Crew flight'}
         </Text>
         {/* 5-cellsremsa */}
         <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: accent + '33' }}>
