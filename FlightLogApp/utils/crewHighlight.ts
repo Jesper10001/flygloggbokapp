@@ -53,3 +53,22 @@ export function crewPlace(f: { dep_place?: string; arr_place?: string }): string
   const d = (f.dep_place || '').trim(), a = (f.arr_place || '').trim();
   return d && a && d !== a ? `${d} → ${a}` : d || a;
 }
+
+// ── Passets namn (Latest flight-kortet, användarbeslut 2026-11-26) ─────────────────────────────────────────
+// Ett enda moment på passet → underkategorins namn ("MEDEVAC", "Door gunnery", "Fast rope").
+// Fler moment → kategorierna i Log flights ordning, "Dust off / Cargo" (Marksman + Door gunnery = "Fire").
+// Inga moment → null (kortet visar då helikoptertypen).
+const MISSION_GROUPS: { name: string; subs: [string, (f: F) => number][] }[] = [
+  { name: 'Fire', subs: [['Marksman', (f) => n(f.marksman_rounds)], ['Door gunnery', (f) => n(f.live_rounds)]] },
+  { name: 'Rope', subs: [['Rappel', (f) => n(f.rappels)], ['Fast rope', (f) => n(f.fast_ropes)]] },
+  { name: 'Winch', subs: [['Hoist operator', (f) => n(f.hoist_operator)], ['Rescue swimmer', (f) => n(f.hoist_swimmer)]] },
+  { name: 'Dust off', subs: [['CASEVAC', (f) => n(f.casevac)], ['MEDEVAC', (f) => n(f.medevac)]] },
+  { name: 'Cargo', subs: [['Sling load', (f) => n(f.sling_loads)], ['Bambi bucket', (f) => n(f.bambi_drops)]] },
+];
+export function crewMissionTitle(f: F): string | null {
+  const hits = MISSION_GROUPS.map((g) => ({ name: g.name, subs: g.subs.filter(([, v]) => v(f) > 0).map(([s]) => s) })).filter((g) => g.subs.length);
+  const subCount = hits.reduce((a, g) => a + g.subs.length, 0);
+  if (!subCount) return null;
+  if (subCount === 1) return hits[0].subs[0];
+  return hits.map((g) => g.name).join(' / ');
+}

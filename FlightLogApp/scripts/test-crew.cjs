@@ -55,6 +55,9 @@ eq('dust off och cargo: totalt, i år, förra året, månad', [D.casevac, D.mede
 const PR = crewProfiles([row({ date: '2026-11-20', total_time: 1, nvg: 1, rappels: 3 }), row({ date: '2026-03-02', total_time: 1, marksman_rounds: 50, nvg: 0.5 }), row({ date: '2025-06-01', total_time: 1, hoist_operator: 2 })], today);
 eq('profiler: bara genomförda, senast överst', PR.map((p) => p.key), ['nvg', 'rappel', 'marksman', 'hoist']);
 eq('profiler: årets total, månader, dagar sedan', [PR[0].ytd, PR[0].months[10], PR[0].months[2], PR[3].ytd, PR[0].daysAgo, daysAgoLabel(1)], [1.5, true, true, 0, 6, 'Yesterday']);
+const { crewMissionTitle } = load('utils/crewHighlight.ts');
+eq('passets namn', [crewMissionTitle({ medevac: 2 }), crewMissionTitle({ marksman_rounds: 5, live_rounds: 9 }), crewMissionTitle({ casevac: 1, sling_loads: 2 }), crewMissionTitle({ fast_ropes: 3 }), crewMissionTitle({})],
+  ['MEDEVAC', 'Fire', 'Dust off / Cargo', 'Fast rope', null]);
 eq('månadsserier', [P.months[0].ym, P.months[0].nvg], ['2025-12', 1]);
 eq('tom loggbok', [crewStats([], today).total, crewStats([], today).flights], [0, 0]);
 eq('fmtHM', [fmtHM(1.5), fmtHM(0), fmtHM(0.999)], ['1:30', '0:00', '1:00']);

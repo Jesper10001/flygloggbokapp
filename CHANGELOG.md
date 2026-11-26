@@ -58,6 +58,9 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- Crew Latest flight-kortet: rubriken är passets moment i stället för typen (ett moment → underkategorin, t.ex. "MEDEVAC"; flera → kategorierna, t.ex. "Dust off / Cargo"; inga → typen; utils/crewHighlight crewMissionTitle, test i test-crew.cjs), huvudsaken stort kvar, guldremsan tillbaka med bara ifyllda rutor (Aircraft, Seat, Formation, NVG/Night, Wingman).
+- Crew Insights, Hours bank: gruppen Role borttagen (rollen väljs inte längre i Log flight).
+- Crew Settings: About-sektionen som i drönarläget (version med Update available, Support, blades-app.com, Privacy policy, Acknowledgements, Redeem promo code).
 - Crew Insights: THIS YEAR ersatt av PROFILES (förslag C, artifact HNCLbbGcJPfaVfWZDggH2e): en rad per profiltyp man någon gång genomfört (NVG, natt, förband, marksman, door gunnery, rappel, fast rope, hoist operator, rescue swimmer, CASEVAC, MEDEVAC, sling load, Bambi bucket), senast genomförd överst, med årets total, årets månader som rutor (kommande streckade) och dagar sedan senast (grön ≤ 30, guld ≤ 90, röd äldre). Kurvorna och "vs last year" borttagna. crewProfiles/daysAgoLabel i utils/crewStats.ts, test i test-crew.cjs.
 - Drone Log flight: tiderna för 1st/2nd flight syns hela ("00:10" klipptes till "00:…"): kolumnen 160 bred i stället för 142, LED-siffrorna 17 i stället för 19, tätare etikett.
 - Crew: Latest flight-kortet och loggbokens rader enligt förslag C (artifact 8rwvJxGbGTkJciDLEPH1HT): typen utan modell, huvudsaken (patienter → vinsch → skott → rep → drops, annars NVG/natt/förband) stort i momentets färg på kortet och som färgad kant + klartext i raden, resten i en kort textrad; remsan, nattraden, roll/säte och alla badges borttagna. Logik i utils/crewHighlight.ts.

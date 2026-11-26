@@ -6,7 +6,7 @@ import { useInsightsTheme } from '../insights/insightsTheme';
 import { HoursBankView, rangeCut, type BankGroup } from '../insights/HoursBank';
 import type { BankRange } from '../insights/insightsData';
 import { useCrewFlightStore } from '../../store/crewFlightStore';
-import { CREW_ROLES, CREW_SEATS, formationPos } from '../../constants/crew';
+import { CREW_SEATS, formationPos } from '../../constants/crew';
 
 const n = (v: unknown) => Number(v) || 0;
 
@@ -25,7 +25,6 @@ export function CrewHoursBank() {
     const seatOf = (f: (typeof rows)[number]) => ((f.seat || '').toUpperCase() === 'CABIN' ? 'MIDDLE' : (f.seat || '').toUpperCase());
 
     const groups: BankGroup[] = [
-      { title: 'Role', unit: 'h', items: CREW_ROLES.map((r) => ({ label: r.long, v: hoursWhere((f) => (f.role || '').toUpperCase() === r.key) })) },
       { title: 'Seat', unit: 'h', items: CREW_SEATS.map((s) => ({ label: s.label, v: hoursWhere((f) => seatOf(f) === s.key) })) },
       { title: 'Conditions', unit: 'h', items: [
         { label: 'Night', v: sum((f) => n(f.night)) }, { label: 'NVG', v: sum((f) => n(f.nvg)) },

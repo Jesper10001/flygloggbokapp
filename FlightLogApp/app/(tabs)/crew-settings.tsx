@@ -1,9 +1,10 @@
 // Settings i crew-läget: pilotens byggstenar (components/settings/SettingsUi: hopfällbara sektionsrubriker,
 // transparenta kort och rader) och samma rubrik, men bara det crew-loggboken har: import (CSV/Excel), ta bort
-// importerade flygningar, export (CSV) och loggboksväljaren (Pilot | Drone | Crew).
+// importerade flygningar, export (CSV), About (samma rader som drönarens Settings) och loggboksväljaren.
 // Ingen skanning, inga fysiska böcker och ingen Essential-layout för crew.
 import { useCallback, useState } from 'react';
-import { View, Text, ScrollView, Alert, LayoutAnimation } from 'react-native';
+import { View, Text, ScrollView, Alert, LayoutAnimation, Linking } from 'react-native';
+import * as Application from 'expo-application';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Colors } from '../../constants/colors';
 import { FONT_SERIF } from '../../components/logbook-page/tokens';
@@ -17,8 +18,12 @@ import { useCrewFlightStore } from '../../store/crewFlightStore';
 import { deleteImportedCrewFlights, getImportedCrewCount, parseCrew } from '../../db/crew';
 import { crewCsvText, shareCrewCsv } from '../../services/crewCsv';
 import { fmtHM } from '../../utils/crewStats';
+import { useVersionStore } from '../../store/versionStore';
+import { useFlightStore } from '../../store/flightStore';
+import { refreshEntitlement } from '../../services/purchases';
+import { redeemAndApply } from '../../services/promo';
 
-type Section = 'import' | 'export';
+type Section = 'import' | 'export' | 'about';
 
 export default function CrewSettingsScreen() {
   const router = useRouter();
@@ -30,6 +35,27 @@ export default function CrewSettingsScreen() {
   const [imported, setImported] = useState(0);
   const [open, setOpen] = useState<Section | null>(null);
   useFocusEffect(useCallback(() => { load(); getImportedCrewCount().then(setImported).catch(() => {}); }, [load]));
+  const updateAvailable = useVersionStore((s) => s.updateAvailable);
+  const appVersion = Application.nativeApplicationVersion ?? '1.0.0';
+  // Prenumerationsstatus delas av alla lägen (flightStore), bara för promokoden här.
+  const setIsPremium = useFlightStore((s) => s.setIsPremium);
+  useFocusEffect(useCallback(() => { useVersionStore.getState().check().catch(() => {}); }, []));
+  const checkVersion = () => {
+    useVersionStore.getState().check().then(() => {
+      const vs = useVersionStore.getState();
+      if (vs.updateAvailable) {
+        Alert.alert('Update available', 'A new version is available.', [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'App Store', onPress: () => Linking.openURL(vs.storeUrl) },
+        ]);
+      } else Alert.alert('Version', 'You are on the latest version.');
+    });
+  };
+  const badge = updateAvailable ? (
+    <View style={{ backgroundColor: Colors.primary + '22', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+      <Text style={{ fontSize: 9, fontWeight: '700', color: Colors.primary }}>Update available</Text>
+    </View>
+  ) : undefined;
   const toggle = (s: Section) => { LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); setOpen(open === s ? null : s); };
 
   // Crew-läget rör inte profilen (pilot eller drönare). Byter man härifrån till den loggbok profilen inte gäller
@@ -88,6 +114,39 @@ export default function CrewSettingsScreen() {
         <Card backgroundColor="transparent" borderColor="transparent">
           <Row icon="share-outline" iconColor={Colors.primary} title="Export CSV" subtitle="Every crew flight, for Excel or a backup"
             onClick={exportCsv} border={false} separatorColor={Colors.background} />
+        </Card>
+      )}
+
+      {/* About: samma rader som i drönarens Settings; versionen till höger på rubriken. */}
+      <CollapsibleSectionHeader expanded={open === 'about'} onPress={() => toggle('about')}
+        right={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Text style={{ fontSize: 13, color: Colors.textMuted, fontFamily: 'Menlo' }}>{appVersion}</Text>{badge}</View>}>About</CollapsibleSectionHeader>
+      {open === 'about' && (
+        <Card backgroundColor="transparent" borderColor="transparent">
+          <Row icon="information-circle-outline" iconColor={Colors.textSecondary} title="Version" subtitle={appVersion} onClick={checkVersion} right={badge} separatorColor={Colors.background} />
+          <Row icon="help-buoy-outline" iconColor={Colors.textSecondary} title="Support" subtitle="FAQ and contact form" onClick={() => Linking.openURL('https://blades-app.com/support')} separatorColor={Colors.background} />
+          <Row icon="globe-outline" iconColor={Colors.textSecondary} title="blades-app.com" subtitle="News, guides & support" onClick={() => Linking.openURL('https://blades-app.com')} separatorColor={Colors.background} />
+          <Row icon="document-text-outline" iconColor={Colors.textSecondary} title="Privacy policy" onClick={() => Linking.openURL('https://blades-app.com/privacy.html')} separatorColor={Colors.background} />
+          <Row icon="ribbon-outline" iconColor={Colors.textSecondary} title="Acknowledgements" subtitle="Open data, open-source software & licenses" onClick={() => router.push('/settings/acknowledgements' as any)} separatorColor={Colors.background} />
+          <Row icon="pricetag-outline" iconColor={Colors.textSecondary} title="Redeem promo code" border={false} separatorColor={Colors.background}
+            onLongPress={() => {
+              Alert.alert('Remove promo access?', 'This removes promo-based Blades Premium from this device. You can redeem a code again anytime.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Remove', style: 'destructive', onPress: async () => {
+                  await setSetting('promo_premium', '0').catch(() => {});
+                  setIsPremium(false);
+                  refreshEntitlement().catch(() => {});
+                  Alert.alert('Promo removed', 'Promo Premium has been removed from this device.');
+                } },
+              ]);
+            }}
+            onClick={() => {
+              Alert.prompt('Redeem promo code', 'Enter your code for Blades Premium, Blades Max or Blade coins.', async (code?: string) => {
+                const c = (code ?? '').trim();
+                if (!c) return;
+                const res = await redeemAndApply(c);
+                Alert.alert(res.title, res.body);
+              }, 'plain-text');
+            }} />
         </Card>
       )}
 
