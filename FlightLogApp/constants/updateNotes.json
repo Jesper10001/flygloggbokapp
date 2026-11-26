@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 243,
+      "date": "2026-11-26",
+      "notes": [
+        "Improved: Crew Log flight sets the flight time with hour and minute wheels, like setting an alarm, with departure and arrival next to it.",
+        "New: In crew formation flights, tap your helicopter in the formation, from lead to trail number 4.",
+        "Improved: The Night bar is always shown in crew Log flight, above NVG."
+      ]
+    },
+    {
       "id": 242,
       "date": "2026-11-26",
       "notes": [

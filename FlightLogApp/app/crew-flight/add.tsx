@@ -2,7 +2,8 @@
 // (app/flight/add.tsx) så att den ser likadan ut: samma rubrik, Quicklog/Full-raden (SlideToggle), tidskortet
 // (placeBlock + total-rutan i LED, sidosiffror i LED14), dragstaplar (CondBar), stora växeln (SlideToggle block),
 // pickBox med rullista för typ/registrering, YOUR ROLE-rutnätet (roleBtn), besättningen med pilotens
-// PersonPicker + AddPilotModal och räknarna med MiniStepper. Ingen avgångs- eller ankomstplats (användarbeslut).
+// PersonPicker + AddPilotModal och räknarna med MiniStepper. Avgång/ankomst frivilligt (pilotens IcaoInput, mindre),
+// tiden med tidshjul (components/crew/TimeWheel).
 // Förslagen (typer, registreringar, namn) kommer bara ur crew-loggboken: inget lånas från pilot eller drönare.
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -22,6 +23,9 @@ import { FONT_LED7, FONT_LED14 } from '../../components/logflight/tokens';
 import { CREW_ROLES, CREW_MEMBER_SEATS, CREW_COLORS, formationPos, roleLong } from '../../constants/crew';
 import { CREW_AIRCRAFT, crewPreset } from '../../constants/crewAircraft';
 import { SeatMap } from '../../components/crew/SeatMap';
+import { FormationPicker } from '../../components/crew/FormationPicker';
+import { TimeWheel } from '../../components/crew/TimeWheel';
+import { IcaoInput } from '../../components/IcaoInput';
 import {
   getCrewFlight, getCrewFlights, insertCrewFlight, updateCrewFlight, deleteCrewFlight, parseCrew,
   type CrewFlight, type CrewFlightInput, type CrewMember,
@@ -32,35 +36,27 @@ import { fmtHM } from '../../utils/crewStats';
 const MONO = 'JetBrainsMono';
 const localIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const toMin = (h: number) => Math.round((h || 0) * 60);
-/** "125" → 1:25, "1:25" → 1:25, "1.5" → 1:30 (minuter). null = ogiltigt. */
-function parseHmInput(raw: string): number | null {
-  const s = raw.trim();
-  if (!s) return 0;
-  let m = /^(\d{1,2}):(\d{1,2})$/.exec(s);
-  if (m) return Number(m[1]) * 60 + Math.min(59, Number(m[2]));
-  m = /^(\d+)[.,](\d+)$/.exec(s);
-  if (m) return Math.round(parseFloat(`${m[1]}.${m[2]}`) * 60);
-  if (/^\d{3,4}$/.test(s)) return Number(s.slice(0, -2)) * 60 + Math.min(59, Number(s.slice(-2)));
-  if (/^\d{1,2}$/.test(s)) return Number(s) * 60;
-  return null;
-}
+// Tidskortets höjd: två ICAO-rutor (PLACE_H) med etikett ryms i samma höjd som tidsrutan.
+const PLACE_H = 34;
+const CARD_H = 104;
 
 type Key = 'marksman' | 'live' | 'rappels' | 'fastRopes';
 type Form = {
-  date: string; type: string; reg: string; min: number; nightMin: number; nvgMin: number; training: boolean;
-  formation: boolean; pos: 'LEAD' | 'TRAIL' | ''; role: string; seat: string; crew: CrewMember[];
+  date: string; type: string; reg: string; dep: string; arr: string; min: number; nightMin: number; nvgMin: number; training: boolean;
+  formation: boolean; pos: 'LEAD' | 'TRAIL' | ''; fNo: number; fSize: number; role: string; seat: string; crew: CrewMember[];
   marksman: number; live: number; rappels: number; fastRopes: number; on: Record<Key, boolean>; remarks: string;
 };
 const EMPTY = (): Form => ({
-  date: localIso(new Date()), type: '', reg: '', min: 0, nightMin: 0, nvgMin: 0, training: false, formation: false, pos: '',
+  date: localIso(new Date()), type: '', reg: '', dep: '', arr: '', min: 0, nightMin: 0, nvgMin: 0, training: false, formation: false, pos: '', fNo: 0, fSize: 4,
   role: 'CC', seat: '', crew: [{ name: '', seat: 'PIC' }], marksman: 0, live: 0, rappels: 0, fastRopes: 0,
   on: { marksman: false, live: false, rappels: false, fastRopes: false }, remarks: '',
 });
 const fromFlight = (f: CrewFlight): Form => {
   const crew = parseCrew(f.crew);
   return {
-    date: f.date, type: f.aircraft_type, reg: f.registration, min: toMin(f.total_time), nightMin: toMin(f.night), nvgMin: toMin(f.nvg),
-    training: !!f.training, formation: !!f.formation, pos: (formationPos(f.formation_pos) as Form['pos']) || '', role: f.role || 'CC', seat: f.seat || '',
+    date: f.date, type: f.aircraft_type, reg: f.registration, dep: f.dep_place || '', arr: f.arr_place || '', min: toMin(f.total_time), nightMin: toMin(f.night), nvgMin: toMin(f.nvg),
+    training: !!f.training, formation: !!f.formation, pos: (formationPos(f.formation_pos) as Form['pos']) || '',
+    fNo: f.formation_no || (formationPos(f.formation_pos) === 'LEAD' ? 1 : 0), fSize: f.formation_size || 4, role: f.role || 'CC', seat: f.seat || '',
     crew: crew.length ? crew : [{ name: '', seat: 'PIC' }], marksman: f.marksman_rounds, live: f.live_rounds, rappels: f.rappels, fastRopes: f.fast_ropes,
     on: { marksman: f.marksman_rounds > 0, live: f.live_rounds > 0, rappels: f.rappels > 0, fastRopes: f.fast_ropes > 0 },
     remarks: f.remarks,
@@ -84,7 +80,6 @@ export default function CrewLogFlightScreen() {
   const [full, setFull] = useState(!!editId);
   const [history, setHistory] = useState<CrewFlight[]>([]);
   const [showDate, setShowDate] = useState(false);
-  const [timeText, setTimeText] = useState<string | null>(null); // under inmatning av tiden
   const [scrollLocked, setScrollLocked] = useState(false);
   const [typeOpen, setTypeOpen] = useState(false);
   const [roleOpen, setRoleOpen] = useState(false);
@@ -136,8 +131,10 @@ export default function CrewLogFlightScreen() {
     setSaving(true);
     const input: CrewFlightInput = {
       date: form.date, aircraft_type: form.type.trim().toUpperCase(), registration: form.reg.trim().toUpperCase(),
+      dep_place: form.dep.trim().toUpperCase(), arr_place: form.arr.trim().toUpperCase(),
       total_time: form.min / 60, night: Math.min(form.nightMin, form.min) / 60, nvg: Math.min(form.nvgMin, form.min) / 60,
       training: form.training ? 1 : 0, formation: form.formation ? 1 : 0, formation_pos: form.formation ? form.pos : '',
+      formation_no: form.formation ? form.fNo : 0, formation_size: form.formation ? form.fSize : 0,
       role: form.role, seat: form.seat, crew: named.length ? JSON.stringify(named.map((c) => ({ name: c.name.trim(), seat: c.seat }))) : '',
       marksman_rounds: form.on.marksman ? form.marksman : 0, live_rounds: form.on.live ? form.live : 0,
       rappels: form.on.rappels ? form.rappels : 0, fast_ropes: form.on.fastRopes ? form.fastRopes : 0,
@@ -162,7 +159,6 @@ export default function CrewLogFlightScreen() {
   };
 
   const dateLabel = new Date(form.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' });
-  const rounds = (form.on.marksman ? form.marksman : 0) + (form.on.live ? form.live : 0);
 
   // pickBox med rullista (= pilotens Aircraft type / Registration): tryck öppnar listan under rutan.
   const pickBox = (label: string, value: string, ph: string, open: boolean, toggle: () => void) => (
@@ -219,66 +215,44 @@ export default function CrewLogFlightScreen() {
           </TouchableOpacity>
         ) : null}
 
-        {/* ── Tidskortet (= pilotens placeBlock + hero): sidosiffror i LED14, total i LED7, staplar ── */}
+        {/* ── Tidskortet: två lika stora rutor, total flygtid (tidshjul) till vänster och Dep/Arr till höger
+            (pilotens IcaoInput i fritextläge, mindre). Night alltid ovanför NVG. ── */}
         <View style={st.placeBlock}>
-          <View style={{ position: 'relative', minHeight: 70, alignItems: 'center', justifyContent: 'center' }}>
-            <View style={{ position: 'absolute', left: 0, top: 4, gap: 9 }}>
-              <View>
-                <Text style={st.heroVal}>{named.length + 1}</Text>
-                <Text style={st.heroLbl}>On board</Text>
-              </View>
-            </View>
-            <View style={st.totalBox}>
-              <View>
-                <TextInput
-                  value={timeText ?? (form.min ? fmtHM(form.min / 60) : '')}
-                  onFocus={() => setTimeText(form.min ? fmtHM(form.min / 60) : '')}
-                  onChangeText={setTimeText}
-                  onBlur={() => { const m = parseHmInput(timeText ?? ''); if (m != null) setTime(m); setTimeText(null); }}
-                  keyboardType="numbers-and-punctuation" returnKeyType="done"
-                  placeholder="--:--" placeholderTextColor={Colors.textMuted}
-                  style={st.totalVal} accessibilityLabel="Total flight time, hours and minutes" />
-              </View>
+          <View style={{ flexDirection: 'row', gap: 10, height: CARD_H }}>
+            <View style={[st.totalBox, { flex: 1, justifyContent: 'center', paddingHorizontal: 6 }]}>
+              <TimeWheel min={form.min} onChange={setTime} onGrab={() => setScrollLocked(true)} onRelease={() => setScrollLocked(false)} />
               <Text style={st.totalLbl}>Total flight time</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 5 }}>
-                <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: form.nvgMin || form.nightMin ? Colors.info : Colors.gold }} />
-                <Text style={st.totalSub}>{form.nvgMin ? `${fmtHM(form.nvgMin / 60)} on NVG` : form.nightMin ? `${fmtHM(form.nightMin / 60)} during night` : 'Day flight'}</Text>
-              </View>
             </View>
-            <View style={{ position: 'absolute', right: 0, top: 4, alignItems: 'flex-end' }}>
-              <Text style={st.heroVal}>{rounds}</Text>
-              <Text style={st.heroLbl}>Rounds</Text>
+            <View style={{ flex: 1, justifyContent: 'space-between' }}>
+              {([['DEP', 'dep'], ['ARR', 'arr']] as const).map(([lbl, k]) => (
+                <View key={k} style={{ gap: 3, zIndex: k === 'dep' ? 2 : 1 }}>
+                  <Text style={st.legLbl}>{lbl}</Text>
+                  <IcaoInput label="" freeText hideHere boxHeight={PLACE_H} inputFontFamily={FONT_LED14}
+                    placeholder="ICAO" value={form[k]}
+                    onChangeText={(v) => set(k, v)}
+                    onResolve={(raw) => set(k, raw)} />
+                </View>
+              ))}
             </View>
           </View>
-          <View style={st.stepRow}>
-            {([['−5 min', -5], ['+5 min', 5], ['+15 min', 15], ['+1 h', 60]] as [string, number][]).map(([l, d]) => (
-              <TouchableOpacity key={l} style={st.chip} onPress={() => { Haptics.selectionAsync().catch(() => {}); setTime(form.min + d); }} activeOpacity={0.75}>
-                <Text style={st.chipText}>{l}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-          <View style={{ gap: 4, marginTop: 10 }}>
+          <View style={{ gap: 4, marginTop: 12 }}>
+            <CondBar label="Night" pct={pctOf(form.nightMin)} onPct={(p) => set('nightMin', Math.round(form.min * p / 100))} tint={Colors.info}
+              totalMin={form.min} onGrab={() => setScrollLocked(true)} onRelease={() => setScrollLocked(false)} readOnly={!form.min} />
             <CondBar label="NVG" pct={pctOf(form.nvgMin)} onPct={(p) => set('nvgMin', Math.round(form.min * p / 100))} tint="#9B8CFF"
               totalMin={form.min} onGrab={() => setScrollLocked(true)} onRelease={() => setScrollLocked(false)} readOnly={!form.min} />
-            {full && (
-              <CondBar label="Night" pct={pctOf(form.nightMin)} onPct={(p) => set('nightMin', Math.round(form.min * p / 100))} tint={Colors.info}
-                totalMin={form.min} onGrab={() => setScrollLocked(true)} onRelease={() => setScrollLocked(false)} readOnly={!form.min} />
-            )}
           </View>
         </View>
 
         {/* ── Single ship / Formation (där piloten har VFR/IFR, samma växel) ── */}
         <View style={{ paddingHorizontal: 4, marginTop: 2, marginBottom: 6 }}>
           <SlideToggle block sans size="md" options={[{ value: 'single', label: 'Single ship' }, { value: 'form', label: 'Formation' }]}
-            value={form.formation ? 'form' : 'single'} onChange={(v) => setForm((p) => ({ ...p, formation: v === 'form', pos: v === 'form' ? (p.pos || 'TRAIL') : '' }))}
+            value={form.formation ? 'form' : 'single'} onChange={(v) => setForm((p) => ({ ...p, formation: v === 'form', pos: v === 'form' ? (p.fNo === 1 ? 'LEAD' : p.fNo > 1 ? 'TRAIL' : '') : '' }))}
             activeColor={Colors.success} />
           {form.formation && (
-            <View style={[st.roleRow, { marginTop: 6 }]}>
-              {(['LEAD', 'TRAIL'] as const).map((p) => (
-                <TouchableOpacity key={p} style={[st.roleBtn, form.pos === p && st.roleBtnActive]} onPress={() => set('pos', p)} activeOpacity={0.75}>
-                  <Text style={[st.roleBtnText, form.pos === p && st.roleBtnTextActive]}>{p}</Text>
-                </TouchableOpacity>
-              ))}
+            // Förbandet ovanifrån: tryck på helikoptern du satt i (1 = LEAD, övriga = TRAIL).
+            <View style={[st.card, { marginTop: 8, paddingTop: 10, paddingBottom: 12, paddingHorizontal: 12 }]}>
+              <FormationPicker no={form.fNo} size={form.fSize}
+                onChange={(no, size) => setForm((p) => ({ ...p, fNo: no, fSize: size, pos: no === 1 ? 'LEAD' : no > 1 ? 'TRAIL' : '' }))} />
             </View>
           )}
         </View>
@@ -433,6 +407,7 @@ const styles = StyleSheet.create({
   totalBox: { alignItems: 'center', paddingHorizontal: 18, paddingVertical: 8, borderRadius: 14, borderWidth: 1, borderColor: Colors.primary + '88', backgroundColor: Colors.gold + '0D' },
   totalVal: { fontFamily: FONT_LED7, fontSize: 28, fontWeight: '800', color: '#FFFFFF', textAlign: 'center', minWidth: 130, padding: 0 },
   totalLbl: { marginTop: 5, fontFamily: MONO, fontSize: 9, fontWeight: '800', letterSpacing: 1.4, color: '#FFFFFF', textTransform: 'uppercase' },
+  legLbl: { fontFamily: MONO, fontSize: 8.5, fontWeight: '800', letterSpacing: 1.4, color: Colors.textSecondary },
   totalSub: { fontFamily: MONO, fontSize: 8, fontWeight: '700', letterSpacing: 0.5, color: '#FFFFFF', textTransform: 'uppercase' },
   stepRow: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 12 },
   chip: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.elevated, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 5, borderWidth: 1, borderColor: Colors.border },

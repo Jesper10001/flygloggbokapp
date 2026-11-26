@@ -731,6 +731,12 @@ async function runMigrations(db: SqliteDb): Promise<void> {
     );
     CREATE INDEX IF NOT EXISTS idx_crew_flights_date ON crew_flights(date);
   `);
+  // Förbandet (2026-11-26): din plats (1 = lead) och antalet helikoptrar i förbandet. 0 = okänt.
+  await addColumnIfMissingOnTable(db, 'crew_flights', 'formation_no', `INTEGER NOT NULL DEFAULT 0`);
+  await addColumnIfMissingOnTable(db, 'crew_flights', 'formation_size', `INTEGER NOT NULL DEFAULT 0`);
+  // Avgång och ankomst (2026-11-26): koden som den skrevs (ICAO/IATA/fritext), frivilligt.
+  await addColumnIfMissingOnTable(db, 'crew_flights', 'dep_place', `TEXT NOT NULL DEFAULT ''`);
+  await addColumnIfMissingOnTable(db, 'crew_flights', 'arr_place', `TEXT NOT NULL DEFAULT ''`);
 
   // AI-inlärning: sparar bekräftade mappningar så nästa skanning blir bättre
   await db.execAsync(`

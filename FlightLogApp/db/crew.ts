@@ -10,12 +10,16 @@ export type CrewFlight = {
   date: string;
   aircraft_type: string;
   registration: string;
+  dep_place: string;     // avgång som den skrevs (ICAO/IATA/fritext), '' = ej angiven
+  arr_place: string;     // ankomst, samma format
   total_time: number;
   night: number;
   nvg: number;
   training: number;      // 1 = övning/utbildning, 0 = skarp flygning
   formation: number;     // 1 = förbandsflygning
-  formation_pos: string; // 'LEAD' | 'WING' | ''
+  formation_pos: string; // 'LEAD' | 'TRAIL' | '' (äldre 'WING' = TRAIL)
+  formation_no: number;  // din plats i förbandet, 1 = lead; 0 = okänt
+  formation_size: number; // antal helikoptrar i förbandet (2–4); 0 = okänt
   role: string;          // din roll: CC, DG, MKS, HOIST, LM, OTHER
   seat: string;          // ditt säte: LEFT, RIGHT, CABIN, RAMP, COCKPIT
   crew: string;          // JSON: CrewMember[]
@@ -31,10 +35,10 @@ export type CrewFlight = {
 
 export type CrewFlightInput = Omit<CrewFlight, 'id' | 'created_at' | 'updated_at'>;
 
-const COLS = ['date', 'aircraft_type', 'registration', 'total_time', 'night', 'nvg', 'training', 'formation', 'formation_pos',
+const COLS = ['date', 'aircraft_type', 'registration', 'dep_place', 'arr_place', 'total_time', 'night', 'nvg', 'training', 'formation', 'formation_pos', 'formation_no', 'formation_size',
   'role', 'seat', 'crew', 'marksman_rounds', 'live_rounds', 'rappels', 'fast_ropes', 'remarks', 'source'] as const;
 
-const NUM = new Set(['total_time', 'night', 'nvg', 'training', 'formation', 'marksman_rounds', 'live_rounds', 'rappels', 'fast_ropes']);
+const NUM = new Set(['total_time', 'night', 'nvg', 'training', 'formation', 'formation_no', 'formation_size', 'marksman_rounds', 'live_rounds', 'rappels', 'fast_ropes']);
 // Värdena i kolumnordning: tal blir tal (0 om saknas), text blir text ('' om saknas).
 const values = (f: CrewFlightInput) => COLS.map((c) => {
   const v = (f as any)[c];

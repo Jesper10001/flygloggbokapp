@@ -17,6 +17,8 @@ const ALIASES: [Field, string[]][] = [
   ['date', ['date', 'datum', 'flightdate', 'dag']],
   ['aircraft_type', ['aircraft', 'aircrafttype', 'type', 'typ', 'luftfartyg', 'flygplanstyp', 'helikopter', 'hkp', 'model']],
   ['registration', ['registration', 'reg', 'registrering', 'tailnumber', 'tail', 'ident', 'individ']],
+  ['dep_place', ['from', 'dep', 'departure', 'depplace', 'departureplace', 'avgång', 'avgang', 'från', 'fran']],
+  ['arr_place', ['to', 'arr', 'arrival', 'arrplace', 'arrivalplace', 'ankomst', 'till', 'destination']],
   ['total_time', ['total', 'totaltime', 'flighttime', 'time', 'flygtid', 'tid', 'hours', 'timmar', 'blocktime', 'duration']],
   ['night', ['night', 'natt', 'nighttime', 'mörker', 'morker', 'darkness', 'mörkertid']],
   ['nvg', ['nvg', 'nvgtime', 'nvgtid', 'nightvision', 'mörkerglasögon', 'bv']],
@@ -90,7 +92,7 @@ export function parseCrewCsv(text: string): CrewCsvResult {
   for (const line of lines.slice(1)) {
     const cells = splitCsvLine(line, delim);
     const r: CrewFlightInput = {
-      date: '', aircraft_type: '', registration: '', total_time: 0, night: 0, nvg: 0, training: 0, formation: 0, formation_pos: '',
+      date: '', aircraft_type: '', registration: '', dep_place: '', arr_place: '', total_time: 0, night: 0, nvg: 0, training: 0, formation: 0, formation_pos: '', formation_no: 0, formation_size: 0,
       role: '', seat: '', crew: '', marksman_rounds: 0, live_rounds: 0, rappels: 0, fast_ropes: 0, remarks: '', source: 'import',
     };
     const extra: string[] = [];
@@ -102,6 +104,8 @@ export function parseCrewCsv(text: string): CrewCsvResult {
         case 'date': r.date = parseDate(v); break;
         case 'aircraft_type': r.aircraft_type = v.toUpperCase(); break;
         case 'registration': r.registration = v.toUpperCase(); break;
+        case 'dep_place': r.dep_place = v.trim().toUpperCase(); break;
+        case 'arr_place': r.arr_place = v.trim().toUpperCase(); break;
         case 'total_time': r.total_time = parseHours(v); break;
         case 'night': r.night = parseHours(v); break;
         case 'nvg': r.nvg = parseHours(v); break;
@@ -142,7 +146,7 @@ export function parseCrewCsv(text: string): CrewCsvResult {
   return { rows, skipped, columns };
 }
 
-const HEAD = ['Date', 'Aircraft', 'Registration', 'Total', 'Night', 'NVG', 'Training', 'Formation', 'Position', 'Role', 'Seat',
+const HEAD = ['Date', 'Aircraft', 'Registration', 'From', 'To', 'Total', 'Night', 'NVG', 'Training', 'Formation', 'Position', 'Role', 'Seat',
   'Marksman rounds', 'Live fire rounds', 'Rappels', 'Fast ropes', 'Crew', 'Remarks'];
 const cell = (v: string | number) => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const hm = (h: number) => { const t = Math.round((Number(h) || 0) * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
@@ -151,7 +155,7 @@ export function crewCsvText(flights: CrewFlight[], parseCrewFn: (j: string) => C
   const lines = [HEAD.join(',')];
   for (const f of [...flights].sort((a, b) => a.date.localeCompare(b.date))) {
     const crew = parseCrewFn(f.crew).map((m) => (m.seat ? `${m.name} (${m.seat})` : m.name)).join('; ');
-    lines.push([f.date, f.aircraft_type, f.registration, hm(f.total_time), hm(f.night), hm(f.nvg), f.training ? 'Yes' : 'No',
+    lines.push([f.date, f.aircraft_type, f.registration, f.dep_place ?? '', f.arr_place ?? '', hm(f.total_time), hm(f.night), hm(f.nvg), f.training ? 'Yes' : 'No',
       f.formation ? 'Yes' : 'No', f.formation_pos, f.role, f.seat, f.marksman_rounds, f.live_rounds, f.rappels, f.fast_ropes, crew, f.remarks]
       .map(cell).join(','));
   }
