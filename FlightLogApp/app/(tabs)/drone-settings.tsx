@@ -491,6 +491,11 @@ export default function DroneSettingsScreen() {
       <ModeToggleRow
         mode={appMode === 'drone' ? 'drone' : 'manned'}
         onConfirmSwitch={(target) => {
+          // Crew rör inte profilen: bara läget byts, och Settings i crew-läget öppnas.
+          if (target === 'crew') {
+            setAppMode('crew').then(() => requestAnimationFrame(() => router.replace('/(tabs)/crew-settings' as any)));
+            return;
+          }
           if (target === 'manned') {
             const ex = additionalProfiles.find((p) => p.mainRole === 'pilot-manned');
             switchProfile('pilot-manned', (ex?.subRole as SubRole) ?? 'fixed');

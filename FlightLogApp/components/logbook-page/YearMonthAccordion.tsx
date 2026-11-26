@@ -1,4 +1,5 @@
 // År→månad→flygningar. Alla år kollapsade som default. Filteretiketter + foto-läge.
+// Används även av crew-loggboken (components/crew/CrewLogbook) med egen rad via renderRow → samma rubriker och kort.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { View, Text, TouchableOpacity, Animated, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,11 +11,13 @@ import { PhotoCard } from './PhotoCard';
 
 const MONTH_FULL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
-type MonthGrp = { m: number; label: string; flights: Flight[]; hours: number; count: number };
-type YearGrp = { year: number; hours: number; count: number; months: MonthGrp[] };
+// Minsta som en rad behöver: pilotens Flight eller crew-loggbokens CrewFlight.
+export type AccItem = { id: number; date: string; total_time: number };
+type MonthGrp<T> = { m: number; label: string; flights: T[]; hours: number; count: number };
+type YearGrp<T> = { year: number; hours: number; count: number; months: MonthGrp<T>[] };
 
-function group(flights: Flight[]): YearGrp[] {
-  const years: Record<number, Record<number, Flight[]>> = {};
+function group<T extends AccItem>(flights: T[]): YearGrp<T>[] {
+  const years: Record<number, Record<number, T[]>> = {};
   for (const f of flights) {
     const [y, m] = (f.date || '').split('-').map(Number);
     if (!y || !m) continue;
@@ -68,9 +71,10 @@ function FocusGroup({ flights, accent, onOpenFlight, scrollRef, viewportH, nonce
   );
 }
 
-export function YearMonthAccordion({ flights, accent, filter, photoMode, forceOpen, onOpenFlight, expandYear, expandMonthKey, focusDate, focusStart, focusEnd, focusNonce, scrollRef, viewportH }: {
-  flights: Flight[]; accent: string; filter: string; photoMode: boolean; forceOpen: boolean;
-  onOpenFlight: (f: Flight) => void; expandYear?: number | null; expandMonthKey?: string | null;
+export function YearMonthAccordion<T extends AccItem = Flight>({ flights, accent, filter, photoMode, forceOpen, onOpenFlight, expandYear, expandMonthKey, focusDate, focusStart, focusEnd, focusNonce, scrollRef, viewportH, renderRow }: {
+  flights: T[]; accent: string; filter: string; photoMode: boolean; forceOpen: boolean;
+  onOpenFlight: (f: T) => void; expandYear?: number | null; expandMonthKey?: string | null;
+  renderRow?: (f: T, first: boolean) => ReactNode; // egen rad (crew); utan = pilotens FlightCardRow
   focusDate?: string | null; focusStart?: string | null; focusEnd?: string | null;
   focusNonce?: string | null; scrollRef?: React.RefObject<any>; viewportH?: number;
 }) {
@@ -82,16 +86,19 @@ export function YearMonthAccordion({ flights, accent, filter, photoMode, forceOp
   const inFocus = (d: string) => hasFocus && d >= (rStart as string) && d <= (rEnd as string);
   // Rendera månadens rader; sammanhängande fokus-flighter (även över månadsgräns) samlas i en
   // FocusGroup med cyan ram + auto-scroll. Utan fokus: vanliga rader.
-  const renderRows = (fls: Flight[], _monthKey: string): ReactNode => {
-    if (!hasFocus) {
-      return fls.map((f) => <FlightCardRow key={f.id} flight={f} accent={accent} onPress={() => onOpenFlight(f)} />);
+  const row = (f: T, first: boolean): ReactNode => (renderRow
+    ? <View key={f.id}>{renderRow(f, first)}</View>
+    : <FlightCardRow key={f.id} flight={f as unknown as Flight} accent={accent} onPress={() => onOpenFlight(f)} />);
+  const renderRows = (fls: T[], _monthKey: string): ReactNode => {
+    if (!hasFocus || renderRow) {
+      return fls.map((f, i) => row(f, i === 0));
     }
     const out: ReactNode[] = [];
-    let run: Flight[] = [];
-    const flush = () => { if (run.length) { const rr = run; out.push(<FocusGroup key={`fg-${rr[0].id}`} flights={rr} accent={accent} onOpenFlight={onOpenFlight} scrollRef={scrollRef} viewportH={viewportH} nonce={focusNonce} />); run = []; } };
+    let run: T[] = [];
+    const flush = () => { if (run.length) { const rr = run as unknown as Flight[]; out.push(<FocusGroup key={`fg-${rr[0].id}`} flights={rr} accent={accent} onOpenFlight={onOpenFlight as unknown as (f: Flight) => void} scrollRef={scrollRef} viewportH={viewportH} nonce={focusNonce} />); run = []; } };
     for (const f of fls) {
       if (inFocus(f.date)) run.push(f);
-      else { flush(); out.push(<FlightCardRow key={f.id} flight={f} accent={accent} onPress={() => onOpenFlight(f)} />); }
+      else { flush(); out.push(row(f, false)); }
     }
     flush();
     return out;
@@ -166,7 +173,7 @@ export function YearMonthAccordion({ flights, accent, filter, photoMode, forceOp
                         </>}
                   </TouchableOpacity>
                   {mOpen && !photoMode && renderRows(grp.flights, key)}
-                  {mOpen && photoMode && <View style={{ paddingBottom: 12 }}>{grp.flights.map((f) => <PhotoCard key={f.id} flight={f} accent={accent} onPress={() => onOpenFlight(f)} />)}</View>}
+                  {mOpen && photoMode && <View style={{ paddingBottom: 12 }}>{grp.flights.map((f) => <PhotoCard key={f.id} flight={f as unknown as Flight} accent={accent} onPress={() => onOpenFlight(f)} />)}</View>}
                 </View>
               );
             })}

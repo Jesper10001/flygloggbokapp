@@ -10,7 +10,7 @@ interface ThemeStore {
   theme: Theme;
   setTheme: (theme?: Theme) => Promise<void>;
   loadTheme: () => Promise<void>;
-  applyForMode: (mode: 'manned' | 'drone') => Promise<void>;
+  applyForMode: (mode: 'manned' | 'drone' | 'crew') => Promise<void>;
 }
 
 export const useThemeStore = create<ThemeStore>((set) => ({

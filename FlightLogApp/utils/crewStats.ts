@@ -1,0 +1,101 @@
+// Statistik för crew-loggboken (dashboard, Insights, Fleet). Ren logik utan databas → testas av scripts/test-crew.cjs.
+// Indata = rader ur crew_flights (db/crew.ts). Tider i decimaltimmar, skott och nedfirningar som heltal.
+
+export type CrewRow = {
+  date: string; aircraft_type: string; registration: string; total_time: number; night: number; nvg: number;
+  training: number; formation: number; formation_pos: string; role: string; seat: string;
+  marksman_rounds: number; live_rounds: number; rappels: number; fast_ropes: number;
+};
+
+export type Bucket = { key: string; hours: number; flights: number };
+export type TypeStat = { type: string; hours: number; flights: number; last: string; nvg: number; rounds: number; formation: number; regs: { reg: string; hours: number; flights: number; last: string }[] };
+
+export type CrewStats = {
+  flights: number;
+  total: number; ytd: number; m3: number; m6: number; m12: number;
+  night: number; nvg: number; nvgYtd: number; nightYtd: number;
+  training: number; operational: number;
+  marksman: number; marksmanYtd: number; live: number; liveYtd: number;
+  rappels: number; fastRopes: number; rappelsYtd: number; fastRopesYtd: number;
+  formationFlights: number; formationHours: number; lead: number; wing: number;
+  seats: Bucket[]; roles: Bucket[]; types: TypeStat[];
+  // De senaste 12 månaderna, äldst först: timmar, mörker (natt + NVG utan dubbelräkning) och skott.
+  months: { ym: string; hours: number; dark: number; rounds: number }[];
+  monthly: Record<string, number>; // alla månader 'YYYY-MM' → timmar (Insights: pilotens HeroTotals med valbar period)
+};
+
+const n = (v: unknown) => Number(v) || 0;
+const ymOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+
+/** Mörkertid för en flygning: den största av natt och NVG (NVG flygs i mörker, så de överlappar). */
+export const darkHours = (r: Pick<CrewRow, 'night' | 'nvg' | 'total_time'>) => Math.min(n(r.total_time), Math.max(n(r.night), n(r.nvg)));
+
+export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats {
+  const year = String(today.getFullYear());
+  const cutoff = (months: number) => { const d = new Date(today); d.setMonth(d.getMonth() - months); return d.toISOString().slice(0, 10); };
+  const c3 = cutoff(3), c6 = cutoff(6), c12 = cutoff(12);
+  const s: CrewStats = {
+    flights: rows.length, total: 0, ytd: 0, m3: 0, m6: 0, m12: 0, night: 0, nvg: 0, nvgYtd: 0, nightYtd: 0,
+    training: 0, operational: 0, marksman: 0, marksmanYtd: 0, live: 0, liveYtd: 0, rappels: 0, fastRopes: 0,
+    rappelsYtd: 0, fastRopesYtd: 0, formationFlights: 0, formationHours: 0, lead: 0, wing: 0,
+    seats: [], roles: [], types: [], months: [], monthly: {},
+  };
+  const seats = new Map<string, Bucket>(), roles = new Map<string, Bucket>(), types = new Map<string, TypeStat>();
+  const months = new Map<string, { ym: string; hours: number; dark: number; rounds: number }>();
+  for (let i = 11; i >= 0; i--) { const d = new Date(today.getFullYear(), today.getMonth() - i, 1); const ym = ymOf(d); months.set(ym, { ym, hours: 0, dark: 0, rounds: 0 }); }
+  const add = (m: Map<string, Bucket>, key: string, h: number) => {
+    if (!key) return;
+    const b = m.get(key) ?? { key, hours: 0, flights: 0 };
+    b.hours += h; b.flights += 1; m.set(key, b);
+  };
+
+  for (const r of rows) {
+    const h = n(r.total_time), d = r.date || '';
+    const ytd = d.startsWith(year);
+    const rounds = n(r.marksman_rounds) + n(r.live_rounds);
+    s.total += h;
+    if (ytd) { s.ytd += h; s.nvgYtd += n(r.nvg); s.nightYtd += n(r.night); s.marksmanYtd += n(r.marksman_rounds); s.liveYtd += n(r.live_rounds); s.rappelsYtd += n(r.rappels); s.fastRopesYtd += n(r.fast_ropes); }
+    if (d >= c3) s.m3 += h;
+    if (d >= c6) s.m6 += h;
+    if (d >= c12) s.m12 += h;
+    s.night += n(r.night); s.nvg += n(r.nvg);
+    if (n(r.training)) s.training += h; else s.operational += h;
+    s.marksman += n(r.marksman_rounds); s.live += n(r.live_rounds);
+    s.rappels += n(r.rappels); s.fastRopes += n(r.fast_ropes);
+    if (n(r.formation)) {
+      s.formationFlights++; s.formationHours += h;
+      if (r.formation_pos === 'LEAD') s.lead++; else if (r.formation_pos === 'WING') s.wing++;
+    }
+    add(seats, (r.seat || '').toUpperCase(), h);
+    add(roles, (r.role || '').toUpperCase(), h);
+    const tk = (r.aircraft_type || '').trim().toUpperCase();
+    if (tk) {
+      const t = types.get(tk) ?? { type: tk, hours: 0, flights: 0, last: '', nvg: 0, rounds: 0, formation: 0, regs: [] };
+      t.hours += h; t.flights++; if (d > t.last) t.last = d;
+      t.nvg += n(r.nvg); t.rounds += rounds; if (n(r.formation)) t.formation++;
+      const rk = (r.registration || '').trim().toUpperCase();
+      if (rk) {
+        let rg = t.regs.find((x) => x.reg === rk);
+        if (!rg) { rg = { reg: rk, hours: 0, flights: 0, last: '' }; t.regs.push(rg); }
+        rg.hours += h; rg.flights++; if (d > rg.last) rg.last = d;
+      }
+      types.set(tk, t);
+    }
+    if (d.length >= 7) s.monthly[d.slice(0, 7)] = (s.monthly[d.slice(0, 7)] || 0) + h;
+    const mb = months.get(d.slice(0, 7));
+    if (mb) { mb.hours += h; mb.dark += darkHours(r); mb.rounds += rounds; }
+  }
+  const byHours = (a: { hours: number }, b: { hours: number }) => b.hours - a.hours;
+  s.seats = [...seats.values()].sort(byHours);
+  s.roles = [...roles.values()].sort(byHours);
+  s.types = [...types.values()].sort(byHours).map((t) => ({ ...t, regs: t.regs.sort(byHours) }));
+  s.months = [...months.values()];
+  return s;
+}
+
+/** Senaste 14 dagarna och snittet räknas i db/stress (samma som pilot/drönare). Här bara formatering. */
+export function fmtHM(h: number): string {
+  if (!h || isNaN(h)) return '0:00';
+  const total = Math.round(h * 60);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}

@@ -703,6 +703,35 @@ async function runMigrations(db: SqliteDb): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_bulk_edit_changes_edit ON bulk_edit_changes(edit_id);
   `);
 
+  // Crew-loggboken (helikopterbesättning, 2026-11-26): egen tabell så att besättningstid aldrig blandas med
+  // pilotens timmar. crew = JSON-lista [{ name, seat }]. Räknare är heltal, tider decimaltimmar som flights.
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS crew_flights (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      date TEXT NOT NULL DEFAULT '',
+      aircraft_type TEXT NOT NULL DEFAULT '',
+      registration TEXT NOT NULL DEFAULT '',
+      total_time REAL NOT NULL DEFAULT 0,
+      night REAL NOT NULL DEFAULT 0,
+      nvg REAL NOT NULL DEFAULT 0,
+      training INTEGER NOT NULL DEFAULT 0,
+      formation INTEGER NOT NULL DEFAULT 0,
+      formation_pos TEXT NOT NULL DEFAULT '',
+      role TEXT NOT NULL DEFAULT '',
+      seat TEXT NOT NULL DEFAULT '',
+      crew TEXT NOT NULL DEFAULT '',
+      marksman_rounds INTEGER NOT NULL DEFAULT 0,
+      live_rounds INTEGER NOT NULL DEFAULT 0,
+      rappels INTEGER NOT NULL DEFAULT 0,
+      fast_ropes INTEGER NOT NULL DEFAULT 0,
+      remarks TEXT NOT NULL DEFAULT '',
+      source TEXT NOT NULL DEFAULT 'manual',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_crew_flights_date ON crew_flights(date);
+  `);
+
   // AI-inlärning: sparar bekräftade mappningar så nästa skanning blir bättre
   await db.execAsync(`
     CREATE TABLE IF NOT EXISTS ocr_learned (

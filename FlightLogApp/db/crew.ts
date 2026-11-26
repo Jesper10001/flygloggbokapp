@@ -1,0 +1,123 @@
+// Crew-loggboken (helikopterbesättning): flygningar i egen tabell crew_flights (db/database.ts).
+// Statistiken räknas i utils/crewStats.ts (ren logik, testas av scripts/test-crew.cjs).
+import { getDatabase } from './database';
+import { computeStressHours, loadDailyHours, type StressHours } from './stress';
+
+export type CrewMember = { name: string; seat: string };
+
+export type CrewFlight = {
+  id: number;
+  date: string;
+  aircraft_type: string;
+  registration: string;
+  total_time: number;
+  night: number;
+  nvg: number;
+  training: number;      // 1 = övning/utbildning, 0 = skarp flygning
+  formation: number;     // 1 = förbandsflygning
+  formation_pos: string; // 'LEAD' | 'WING' | ''
+  role: string;          // din roll: CC, DG, MKS, HOIST, LM, OTHER
+  seat: string;          // ditt säte: LEFT, RIGHT, CABIN, RAMP, COCKPIT
+  crew: string;          // JSON: CrewMember[]
+  marksman_rounds: number;
+  live_rounds: number;
+  rappels: number;
+  fast_ropes: number;
+  remarks: string;
+  source: string;        // 'manual' | 'import'
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type CrewFlightInput = Omit<CrewFlight, 'id' | 'created_at' | 'updated_at'>;
+
+const COLS = ['date', 'aircraft_type', 'registration', 'total_time', 'night', 'nvg', 'training', 'formation', 'formation_pos',
+  'role', 'seat', 'crew', 'marksman_rounds', 'live_rounds', 'rappels', 'fast_ropes', 'remarks', 'source'] as const;
+
+const NUM = new Set(['total_time', 'night', 'nvg', 'training', 'formation', 'marksman_rounds', 'live_rounds', 'rappels', 'fast_ropes']);
+// Värdena i kolumnordning: tal blir tal (0 om saknas), text blir text ('' om saknas).
+const values = (f: CrewFlightInput) => COLS.map((c) => {
+  const v = (f as any)[c];
+  return NUM.has(c) ? (Number(v) || 0) : (v == null ? '' : String(v));
+});
+
+export function parseCrew(json: string): CrewMember[] {
+  if (!json) return [];
+  try {
+    const v = JSON.parse(json);
+    return Array.isArray(v) ? v.filter((m) => m && typeof m.name === 'string').map((m) => ({ name: m.name, seat: String(m.seat ?? '') })) : [];
+  } catch { return []; }
+}
+
+export async function getCrewFlights(): Promise<CrewFlight[]> {
+  const db = await getDatabase();
+  return db.getAllAsync<CrewFlight>(`SELECT * FROM crew_flights ORDER BY date DESC, id DESC`);
+}
+
+export async function getCrewFlight(id: number): Promise<CrewFlight | null> {
+  const db = await getDatabase();
+  return db.getFirstAsync<CrewFlight>(`SELECT * FROM crew_flights WHERE id = ?`, [id]);
+}
+
+export async function insertCrewFlight(f: CrewFlightInput): Promise<number> {
+  const db = await getDatabase();
+  const r = await db.runAsync(
+    `INSERT INTO crew_flights (${COLS.join(', ')}) VALUES (${COLS.map(() => '?').join(', ')})`,
+    values(f),
+  );
+  return r.lastInsertRowId;
+}
+
+export async function updateCrewFlight(id: number, f: CrewFlightInput): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(
+    `UPDATE crew_flights SET ${COLS.map((c) => `${c} = ?`).join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+    [...values(f), id],
+  );
+}
+
+export async function deleteCrewFlight(id: number): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(`DELETE FROM crew_flights WHERE id = ?`, [id]);
+}
+
+/** Flera flygningar i en transaktion (CSV-importen). */
+export async function insertCrewFlights(rows: CrewFlightInput[]): Promise<number> {
+  const db = await getDatabase();
+  let n = 0;
+  await db.withTransactionAsync(async () => {
+    for (const f of rows) {
+      await db.runAsync(
+        `INSERT INTO crew_flights (${COLS.join(', ')}) VALUES (${COLS.map(() => '?').join(', ')})`,
+        values(f),
+      );
+      n++;
+    }
+  });
+  return n;
+}
+
+export async function getCrewFlightCount(): Promise<number> {
+  const db = await getDatabase();
+  const r = await db.getFirstAsync<{ c: number }>(`SELECT COUNT(*) AS c FROM crew_flights`);
+  return r?.c ?? 0;
+}
+
+/** Underlag för dashboardens Flight load, samma beräkning som pilot- och drönarläget. */
+export function getCrewStressHours(): Promise<StressHours> {
+  return computeStressHours('crew_flights', '1 = 1');
+}
+export function getCrewStressDaily(): Promise<Record<string, number>> {
+  return loadDailyHours('crew_flights', '1 = 1');
+}
+
+/** Antal importerade flygningar (Settings → "Remove imported flights"). */
+export async function getImportedCrewCount(): Promise<number> {
+  const db = await getDatabase();
+  const r = await db.getFirstAsync<{ c: number }>(`SELECT COUNT(*) AS c FROM crew_flights WHERE source = 'import'`);
+  return r?.c ?? 0;
+}
+export async function deleteImportedCrewFlights(): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(`DELETE FROM crew_flights WHERE source = 'import'`);
+}

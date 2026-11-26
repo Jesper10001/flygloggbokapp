@@ -18,7 +18,7 @@ const toUtc = (iso: string) => {
  *  Nyare månader väger mer (utils/workload: normalFromMonths), eftersom ditt normala ändras över tid.
  *  realWhere filtrerar bort klumpsummor (summeringsrader) — se anroparna i db/flights.ts och db/drones.ts. */
 export async function computeStressHours(
-  table: 'flights' | 'drone_flights', realWhere: string, params: (string | number)[] = [],
+  table: 'flights' | 'drone_flights' | 'crew_flights', realWhere: string, params: (string | number)[] = [],
 ): Promise<StressHours> {
   const db = await getDatabase();
   const bounds = await db.getFirstAsync<{ end14: string; start379: string }>(
@@ -66,7 +66,7 @@ export async function computeStressHours(
 
 /** Timmar per datum för Stressfactor (utils/workload: stressSeries) — samma urval som computeStressHours. */
 export async function loadDailyHours(
-  table: 'flights' | 'drone_flights', realWhere: string, params: (string | number)[] = [],
+  table: 'flights' | 'drone_flights' | 'crew_flights', realWhere: string, params: (string | number)[] = [],
 ): Promise<Record<string, number>> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<{ d: string; h: number | null }>(

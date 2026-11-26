@@ -2,7 +2,7 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { BladesLogo } from '../components/BladesLogo';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useAppModeStore } from '../store/appModeStore';
+import { useAppModeStore, homeRoute, type AppMode } from '../store/appModeStore';
 import { useTranslation } from '../hooks/useTranslation';
 
 // Ljus palett — matchar Blades-loggans bakgrund (vit) + märkesfärger
@@ -26,10 +26,10 @@ export default function ModePickerScreen() {
   const { mode, setMode } = useAppModeStore();
   const { t } = useTranslation();
 
-  const pick = async (chosen: 'manned' | 'drone') => {
+  const pick = async (chosen: AppMode) => {
     if (chosen !== mode) await setMode(chosen);
-    // Drönarläge → explicit drönar-dashboard ('/(tabs)' = ankaret index = manned, href:null → svart).
-    router.replace((chosen === 'drone' ? '/(tabs)/drone-dashboard' : '/(tabs)') as any);
+    // Explicit rätt dashboard ('/(tabs)' = ankaret index = manned, dolt i de andra lägena → svart).
+    router.replace(homeRoute(chosen) as any);
   };
 
   return (

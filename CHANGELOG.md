@@ -10,6 +10,8 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### What's New
 
+- New: Crew logbook for helicopter crew, a third logbook next to Pilot and Drone. Log time, NVG, formation, your seat, rounds fired, rappels and fast ropes; Insights and Fleet follow your crew flights, and you can import and export CSV.
+- Improved: The weather card on the dashboard goes away once you have scrolled past it. Pull down at the top to fetch the weather again.
 - Fixed: News on the Global map only shows an incident on the map when the airport is certain. Before, a name like San Francisco could point to a small airfield with the same name in another country.
 - Fixed: The country flag in the corner of the Global map no longer covers the news list.
 - Improved: When the weather comes from a nearby airport, the weather card says which one and how far away it is, for example "EVGA · 15 NM away".
@@ -56,6 +58,9 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- Crew återanvänder pilotens delar så att allt ser likadant ut: Settings-byggstenarna flyttade till components/settings/SettingsUi.tsx (pilotens Settings oförändrad), YearMonthAccordion generisk med renderRow, HeroTotals tar emot data, Badge och Stat exporterade, LogbookEmptyCTA har läget crew; Log flight för crew använder PersonPicker, AddPilotModal, MiniStepper, SlideToggle och CondBar; crew-dashboarden har uppdateringsrutorna. Inget lånas mellan loggböckerna (Fleet tar inga bilder från pilotens register). Notes 238.
+- Crew-loggbok (helikopterbesättning) som tredje loggbok: läget `crew` (store/appModeStore homeRoute/settingsRoute), flikarna crew-dashboard/-log/-fab/-insights/-settings, Log flight i app/crew-flight/add.tsx (ingen dep/arr, NVG/natt-staplar, Single ship/Formation + LEAD/WING, roll, säte, besättning, Marksman/Live fire/Rappel/Fast rope), Logbook List + Fleet (ingen Book/skanning), Insights (mörker, skott, förband, säte, insättningar, roller, typer), CSV/Excel-import (app/crew-import.tsx, services/crewCsv.ts) och CSV-export; egen tabell crew_flights, statistik i utils/crewStats.ts, test scripts/test-crew.cjs; loggboksväljaren har Crew som tredje val (Essential spärrad för crew).
+- Dashboarden: väderkortet (och raden "inget väder") göms när man rullat förbi det och rullningen stannat; maintainVisibleContentPosition flyttar sidan lika mycket så inget hoppar (app/(tabs)/index.tsx).
 - Flight load: passläget (b62c58b, notes 236) och de tillfälliga testpiloterna i Settings borttagna efter användarens beslut; dashboarden, Stressfactor och infofönstret som före (notes 237).
 - Incident-nyheter: flygplatsen godtas bara med två oberoende signaler (kod, namn, stad, land; minst en kod eller land), rimlig för händelsen (trafikflyg kräver IATA-fält), och källans ordagranna bevis måste nämna den (services/incidentMatch.ts, db/icao.ts getNewsAirportCandidates utan 20-gränsen). Annars "Location not verified". Proxyn: Haiku lämnar iata/city/country/kind/evidence, beviset kontrolleras mot källraden, cache newscache:v3 (deployad 5387e577). Test: scripts/test-incident-match.cjs mot riktiga flygplatsdatan.
 - Global map: landskortet (flagga, antal flygplatser) och väderlegenden nere till vänster döljs när News är uppe.

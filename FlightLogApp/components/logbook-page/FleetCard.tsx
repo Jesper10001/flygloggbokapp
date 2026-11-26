@@ -37,8 +37,8 @@ const GROUP_ICON: Record<string, any> = {
   'Range & endurance': 'navigate-outline',
 };
 
-// En spec-cell, hårlinjedelad (första cellen utan vänsterkant).
-function Stat({ label, value, unit, first, editing, onChange }: {
+// En spec-cell, hårlinjedelad (första cellen utan vänsterkant). Används även av crew-loggbokens Fleet.
+export function Stat({ label, value, unit, first, editing, onChange }: {
   label: string; value: string; unit: string; first: boolean; editing: boolean; onChange: (v: string) => void;
 }) {
   return (

@@ -18,7 +18,7 @@ import { useLanguageStore } from '../store/languageStore';
 import { useTimeFormatStore } from '../store/timeFormatStore';
 import { useAltitudeUnitStore } from '../store/altitudeUnitStore';
 import { useThemeStore } from '../store/themeStore';
-import { useAppModeStore } from '../store/appModeStore';
+import { useAppModeStore, homeRoute } from '../store/appModeStore';
 import { useAppVariantStore } from '../store/appVariantStore';
 import { useFlightStore } from '../store/flightStore';
 import { useOperatorStore } from '../store/operatorStore';
@@ -222,7 +222,7 @@ export default function RootLayout() {
             const m2 = useAppModeStore.getState().mode;
             // Flikarna skickar vidare till Essential om den återställda säkerhetskopian använder den.
             await useAppVariantStore.getState().load();
-            router.replace((m2 === 'drone' ? '/(tabs)/drone-dashboard' : '/(tabs)') as any);
+            router.replace(homeRoute(m2) as any);
             return;
           }
         }
@@ -230,7 +230,8 @@ export default function RootLayout() {
         // till ankaret 'index' (manned, href:null i drönarläge) → svart skärm vid omstart.
         await useAppVariantStore.getState().load();
         const essential = useAppVariantStore.getState().variant === 'essential';
-        const dest = !onboarded ? '/onboarding' : essential ? '/essential' : (mode === 'drone' ? '/(tabs)/drone-dashboard' : '/(tabs)');
+        // Crew har ingen Essential-layout → alltid crew-flikarna.
+        const dest = !onboarded ? '/onboarding' : essential && mode !== 'crew' ? '/essential' : homeRoute(mode);
         router.replace(dest as any);
         // Appen startades av en delad flygning (blades://shared-flight?d=…, t.ex. via AirDrop): navigeringen
         // ovan ersatte länkens skärm, så öppna den igen ovanpå dashboarden. När appen redan är igång sköter
@@ -376,6 +377,8 @@ export default function RootLayout() {
         <Stack.Screen name="drone-flight/add" options={{ title: 'Log drone flight', presentation: tourPresentation, gestureEnabled: tourGesture }} />
         <Stack.Screen name="drone-flight/[id]" options={{ headerShown: false, presentation: tourPresentation }} />
         <Stack.Screen name="drone-album" options={{ headerShown: false }} />
+        <Stack.Screen name="crew-flight/add" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="crew-import" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="settings/auditlog" options={{ title: 'Change log', presentation: 'modal' }} />
         <Stack.Screen name="settings/custom-export" options={{ title: 'Custom export', presentation: 'modal' }} />
         <Stack.Screen name="settings/premium" options={{ title: 'Premium', headerShown: false }} />

@@ -27,6 +27,8 @@ export default function TabsLayout() {
   const _theme = useThemeStore(s => s.theme);
   const [scanBadge, setScanBadge] = useState(false);
   const isDrone = mode === 'drone';
+  const isCrew = mode === 'crew';
+  const isPilot = mode === 'manned';
   const router = useRouter();
   const variant = useAppVariantStore((st) => st.variant);
   const accent = useDroneAccentStore((s) => s.color);
@@ -62,7 +64,8 @@ export default function TabsLayout() {
   }, [flightCount]);
 
   // Blades Essential har egna skärmar: alla vägar in i flikarna (t.ex. efter en sparad flygning) går dit.
-  if (variant === 'essential') return <Redirect href="/essential" />;
+  // Crew har ingen Essential-layout.
+  if (variant === 'essential' && !isCrew) return <Redirect href="/essential" />;
 
   return (
     // Bakgrunden (navy-gradient) ritas en gång bakom alla flikar; scener och header är genomskinliga.
@@ -90,7 +93,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          href: isDrone ? null : undefined,
+          href: isPilot ? undefined : null,
           title: t('tab_dashboard'),
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="bar-chart" size={size} color={color} />
@@ -100,7 +103,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="log"
         options={{
-          href: isDrone ? null : undefined,
+          href: isPilot ? undefined : null,
           title: t('tab_logbook'),
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="list" size={size} color={color} />
@@ -111,17 +114,17 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="scan"
         options={{
-          href: isDrone ? null : undefined,
+          href: isPilot ? undefined : null,
           title: '',
-          tabBarButton: isDrone
-            ? undefined
-            : () => <LogFlightButton premium={isPremium || isMax} onPress={openLogFlight} />,
+          tabBarButton: isPilot
+            ? () => <LogFlightButton premium={isPremium || isMax} onPress={openLogFlight} />
+            : undefined,
         }}
       />
       <Tabs.Screen
         name="insights"
         options={{
-          href: isDrone ? null : undefined,
+          href: isPilot ? undefined : null,
           title: t('tab_transcription'),
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="analytics-outline" size={size} color={color} />
@@ -186,7 +189,58 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="settings"
         options={{
-          href: isDrone ? null : undefined,
+          href: isPilot ? undefined : null,
+          title: t('tab_settings'),
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="settings-outline" size={size} color={color} />
+          ),
+        }}
+      />
+      {/* ── Crew (helikopterbesättning): samma fem flikar som pilot och drönare ── */}
+      <Tabs.Screen
+        name="crew-dashboard"
+        options={{
+          href: isCrew ? undefined : null,
+          title: t('tab_dashboard'),
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="bar-chart" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="crew-log"
+        options={{
+          href: isCrew ? undefined : null,
+          title: t('tab_logbook'),
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="list" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="crew-fab"
+        options={{
+          href: isCrew ? undefined : null,
+          title: '',
+          tabBarButton: isCrew
+            ? () => <DroneFabButton premium={isPremium || isMax} onPress={() => router.push('/crew-flight/add' as any)} />
+            : undefined,
+        }}
+      />
+      <Tabs.Screen
+        name="crew-insights"
+        options={{
+          href: isCrew ? undefined : null,
+          title: t('tab_transcription'),
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="analytics-outline" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="crew-settings"
+        options={{
+          href: isCrew ? undefined : null,
           title: t('tab_settings'),
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="settings-outline" size={size} color={color} />

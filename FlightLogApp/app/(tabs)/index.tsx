@@ -689,6 +689,16 @@ export default function DashboardScreen() {
   // Blades introduction — global map-steget styr globen härifrån.
   const tabSpace = useTabBarSpace(); // flytande glas-flikrad täcker botten
   const dashScrollRef = useRef<ScrollView>(null);
+  // Väderkortet göms när man rullat förbi det (inget av kortet syns längre), först när rullningen stannat.
+  // maintainVisibleContentPosition på rullvyn flyttar sidan lika mycket som kortet tog → det man tittar på
+  // står still, och nästa gång man rullar upp är kortet borta (dra ner för att hämta igen, som förut).
+  const panelY = useRef(0);   // telemetripanelens överkant i rullvyns innehåll
+  const wxBottom = useRef(0); // väderkortets nederkant i panelen
+  const hideWxIfPassed = (y: number) => {
+    if (wxLoading || (!wx && !wxMissed) || wxBottom.current <= 0) return;
+    if (y < panelY.current + wxBottom.current) return;
+    setWx(null); setWxMissed(false);
+  };
   // Blades introduction: stopp 1 visar översikten högst upp, stopp 2 rullar fram Log flight-knappen.
   useTourScrollTo('dash-stats', dashScrollRef, 100000);
   const onLogRowLayout = useTourScrollTo('dash-log', dashScrollRef, 170);
@@ -881,6 +891,9 @@ export default function DashboardScreen() {
       contentContainerStyle={[s.content, { paddingBottom: tabSpace + 32 }]}
       scrollEnabled={!globeGrabbed}
       keyboardShouldPersistTaps="handled"
+      maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+      onScrollEndDrag={(e) => { if (!Math.abs(e.nativeEvent.velocity?.y ?? 0)) hideWxIfPassed(e.nativeEvent.contentOffset.y); }}
+      onMomentumScrollEnd={(e) => hideWxIfPassed(e.nativeEvent.contentOffset.y)}
       refreshControl={<RefreshControl refreshing={false} onRefresh={async () => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); // tydlig vibration när pull triggar
         await loadWeather(); // pull = "Fetch WX"; refreshing=false → ingen native-spinner, bara hint-spinnern nedan
@@ -905,16 +918,19 @@ export default function DashboardScreen() {
           uppslag väntar på transkribering (spreadPrompt). */}
 
       {/* ── Telemetry Panel ── */}
-      <View style={s.telPanel}>
+      <View style={s.telPanel} onLayout={(e) => { panelY.current = e.nativeEvent.layout.y; }}>
         <TourSpot id="dash-stats" radius={18} inset={2} />
         {/* Väder ovanför WORKLOAD: kortet när det är hämtat, annars raden "hämtar" eller "inget hittades".
             Innan man dragit ner står bara "Fetch WX ↓" på WORKLOAD-raden. Tryck på kortet → väder-uppslaget. */}
-        {mode === 'manned' && (wx
-          ? <WxCard wx={wx} loading={wxLoading} byPosition={!wxPlace} onPress={() => setWxPickerOpen(true)} />
-          // Flygplatsens namn i raden ("Fetching weather for Los Angeles International Airport…"), koden om namnet saknas.
-          : wxLoading ? <WxFetchingRow place={wxPlaceLabel} />
-          : wxMissed ? <WxNotFoundRow place={wxPlaceLabel} />
-          : null)}
+        {mode === 'manned' && (wx || wxLoading || wxMissed) && (
+          <View onLayout={(e) => { const l = e.nativeEvent.layout; wxBottom.current = l.y + l.height; }}>
+            {wx
+              ? <WxCard wx={wx} loading={wxLoading} byPosition={!wxPlace} onPress={() => setWxPickerOpen(true)} />
+              // Flygplatsens namn i raden ("Fetching weather for Los Angeles International Airport…"), koden om namnet saknas.
+              : wxLoading ? <WxFetchingRow place={wxPlaceLabel} />
+              : <WxNotFoundRow place={wxPlaceLabel} />}
+          </View>
+        )}
 
         {/* WORKLOAD-rad — "Fetch WX ↓" ligger INLINE här tills man dragit ner sidan. */}
         <View style={s.telGaugeHeader}>

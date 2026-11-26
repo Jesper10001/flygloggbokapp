@@ -1,0 +1,182 @@
+// CSV-import och -export för crew-loggboken. Tolkningen (parseCrewCsv) och exporten (crewCsvText) är ren logik och
+// testas av scripts/test-crew.cjs; fil-delarna (välja, läsa, dela) ligger längst ner.
+//
+// Importen känner igen kolumnnamn på engelska och svenska (Date/Datum, Aircraft/Typ, Night/Mörker, NVG, Marksman/
+// Prickskytte, Live fire/Skarpskytte, Rappel/Firning, Fast rope, Formation/Förband …). Okända kolumner hamnar i
+// remarks som "Kolumn: värde", så inget försvinner. Rader utan datum eller utan tid hoppas över och räknas.
+import * as FileSystem from 'expo-file-system/legacy';
+import * as DocumentPicker from 'expo-document-picker';
+import * as XLSX from 'xlsx';
+import { shareFileAsync } from './shareFile';
+import type { CrewFlight, CrewFlightInput, CrewMember } from '../db/crew';
+
+type Field = keyof CrewFlightInput | 'crew_names';
+
+// Normaliserat kolumnnamn → fält.
+const ALIASES: [Field, string[]][] = [
+  ['date', ['date', 'datum', 'flightdate', 'dag']],
+  ['aircraft_type', ['aircraft', 'aircrafttype', 'type', 'typ', 'luftfartyg', 'flygplanstyp', 'helikopter', 'hkp', 'model']],
+  ['registration', ['registration', 'reg', 'registrering', 'tailnumber', 'tail', 'ident', 'individ']],
+  ['total_time', ['total', 'totaltime', 'flighttime', 'time', 'flygtid', 'tid', 'hours', 'timmar', 'blocktime', 'duration']],
+  ['night', ['night', 'natt', 'nighttime', 'mörker', 'morker', 'darkness', 'mörkertid']],
+  ['nvg', ['nvg', 'nvgtime', 'nvgtid', 'nightvision', 'mörkerglasögon', 'bv']],
+  ['training', ['training', 'övning', 'ovning', 'utbildning', 'type of flight', 'flighttype']],
+  ['formation', ['formation', 'förband', 'forband', 'förbandsflygning', 'forbandsflygning']],
+  ['formation_pos', ['position', 'formationposition', 'leadwing', 'plats i förband', 'förbandsplats']],
+  ['role', ['role', 'roll', 'function', 'funktion', 'crewrole', 'besättningsroll']],
+  ['seat', ['seat', 'säte', 'sate', 'position i hkp', 'door', 'dörr']],
+  ['marksman_rounds', ['marksman', 'marksmanrounds', 'marksmanshots', 'prickskytte', 'prickskytteskott', 'sniper', 'sniperrounds']],
+  ['live_rounds', ['livefire', 'liverounds', 'livefirerounds', 'skarpskytte', 'skarpskott', 'skott', 'rounds', 'roundsfired', 'gunnery']],
+  ['rappels', ['rappel', 'rappels', 'firning', 'firningar', 'abseil']],
+  ['fast_ropes', ['fastrope', 'fastropes', 'fastrep', 'frie']],
+  ['crew_names', ['crew', 'besättning', 'besattning', 'crewmembers', 'pilots', 'piloter']],
+  ['remarks', ['remarks', 'anmärkning', 'anmarkning', 'notes', 'kommentar', 'comment']],
+];
+const norm = (s: string) => s.toLowerCase().replace(/[\s_\-./()]/g, '');
+const ALIAS_MAP = new Map<string, Field>();
+for (const [f, list] of ALIASES) for (const a of list) ALIAS_MAP.set(norm(a), f);
+
+export function splitCsvLine(line: string, delim: string): string[] {
+  const out: string[] = []; let cur = ''; let q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+    else if (c === delim && !q) { out.push(cur); cur = ''; }
+    else cur += c;
+  }
+  out.push(cur);
+  return out.map((x) => x.trim());
+}
+
+/** "1:25", "1.4", "1,4", "85 min" → decimaltimmar. */
+export function parseHours(v: string): number {
+  const s = (v || '').trim();
+  if (!s) return 0;
+  let m = /^(\d+):(\d{1,2})(?::\d{2})?$/.exec(s);
+  if (m) return Number(m[1]) + Number(m[2]) / 60;
+  m = /^(\d+)\s*min$/i.exec(s);
+  if (m) return Number(m[1]) / 60;
+  const x = parseFloat(s.replace(',', '.'));
+  return isNaN(x) ? 0 : x;
+}
+
+/** 2026-11-26, 26/11/2026, 26.11.2026, 2026/11/26, 26-11-26 → ISO. Tomt om det inte går. */
+export function parseDate(v: string): string {
+  const s = (v || '').trim();
+  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(s);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/.exec(s);
+  if (m) { const y = m[3].length === 2 ? `20${m[3]}` : m[3]; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; }
+  m = /^(\d{4})(\d{2})(\d{2})$/.exec(s);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  return '';
+}
+
+const yes = (v: string) => /^(1|y|yes|ja|j|x|true|sant|training|övning|ovning|utb|utbildning)$/i.test((v || '').trim());
+const int = (v: string) => { const x = parseInt((v || '').replace(/\s/g, ''), 10); return isNaN(x) || x < 0 ? 0 : x; };
+
+export type CrewCsvResult = { rows: CrewFlightInput[]; skipped: number; columns: { header: string; field: string }[] };
+
+export function parseCrewCsv(text: string): CrewCsvResult {
+  const lines = text.replace(/^﻿/, '').split(/\r?\n/).filter((l) => l.trim() !== '');
+  if (!lines.length) return { rows: [], skipped: 0, columns: [] };
+  const first = lines[0];
+  const delim = [';', '\t', ',', '|'].map((d) => [d, first.split(d).length] as const).sort((a, b) => b[1] - a[1])[0][0];
+  const headers = splitCsvLine(first, delim);
+  const fields = headers.map((h) => ALIAS_MAP.get(norm(h)) ?? null);
+  const columns = headers.map((h, i) => ({ header: h, field: fields[i] ?? 'remarks' }));
+  const rows: CrewFlightInput[] = [];
+  let skipped = 0;
+  for (const line of lines.slice(1)) {
+    const cells = splitCsvLine(line, delim);
+    const r: CrewFlightInput = {
+      date: '', aircraft_type: '', registration: '', total_time: 0, night: 0, nvg: 0, training: 0, formation: 0, formation_pos: '',
+      role: '', seat: '', crew: '', marksman_rounds: 0, live_rounds: 0, rappels: 0, fast_ropes: 0, remarks: '', source: 'import',
+    };
+    const extra: string[] = [];
+    headers.forEach((h, i) => {
+      const v = cells[i] ?? '';
+      const f = fields[i];
+      if (!v) return;
+      switch (f) {
+        case 'date': r.date = parseDate(v); break;
+        case 'aircraft_type': r.aircraft_type = v.toUpperCase(); break;
+        case 'registration': r.registration = v.toUpperCase(); break;
+        case 'total_time': r.total_time = parseHours(v); break;
+        case 'night': r.night = parseHours(v); break;
+        case 'nvg': r.nvg = parseHours(v); break;
+        case 'training': r.training = yes(v) ? 1 : 0; break;
+        case 'formation': {
+          const u = v.trim().toUpperCase();
+          if (u === 'LEAD' || u === 'WING') { r.formation = 1; r.formation_pos = u; } else r.formation = yes(v) ? 1 : 0;
+          break;
+        }
+        case 'formation_pos': { const u = v.trim().toUpperCase(); if (u.startsWith('L')) r.formation_pos = 'LEAD'; else if (u.startsWith('W')) r.formation_pos = 'WING'; break; }
+        case 'role': r.role = v.trim().toUpperCase(); break;
+        case 'seat': r.seat = v.trim().toUpperCase(); break;
+        case 'marksman_rounds': r.marksman_rounds = int(v); break;
+        case 'live_rounds': r.live_rounds = int(v); break;
+        case 'rappels': r.rappels = int(v); break;
+        case 'fast_ropes': r.fast_ropes = int(v); break;
+        case 'crew_names': {
+          // "Lindqvist (PIC); Berg (CP)" — semikolon eller | mellan namnen, annars komma.
+          const parts = /[;|]/.test(v) ? v.split(/[;|]/) : v.split(',');
+          const crew: CrewMember[] = parts.map((p) => p.trim()).filter(Boolean).map((p) => {
+            const m = /^(.*?)\s*\((\w+)\)$/.exec(p);
+            return m ? { name: m[1], seat: m[2].toUpperCase() } : { name: p, seat: '' };
+          });
+          r.crew = crew.length ? JSON.stringify(crew) : '';
+          break;
+        }
+        case 'remarks': r.remarks = v; break;
+        default: extra.push(`${h}: ${v}`);
+      }
+    });
+    if (r.formation_pos && !r.formation) r.formation = 1;
+    if (r.night > r.total_time) r.night = r.total_time;
+    if (r.nvg > r.total_time) r.nvg = r.total_time;
+    if (extra.length) r.remarks = [r.remarks, ...extra].filter(Boolean).join(' | ');
+    if (!r.date || !(r.total_time > 0)) { skipped++; continue; }
+    rows.push(r);
+  }
+  return { rows, skipped, columns };
+}
+
+const HEAD = ['Date', 'Aircraft', 'Registration', 'Total', 'Night', 'NVG', 'Training', 'Formation', 'Position', 'Role', 'Seat',
+  'Marksman rounds', 'Live fire rounds', 'Rappels', 'Fast ropes', 'Crew', 'Remarks'];
+const cell = (v: string | number) => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+const hm = (h: number) => { const t = Math.round((Number(h) || 0) * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+
+export function crewCsvText(flights: CrewFlight[], parseCrewFn: (j: string) => CrewMember[]): string {
+  const lines = [HEAD.join(',')];
+  for (const f of [...flights].sort((a, b) => a.date.localeCompare(b.date))) {
+    const crew = parseCrewFn(f.crew).map((m) => (m.seat ? `${m.name} (${m.seat})` : m.name)).join('; ');
+    lines.push([f.date, f.aircraft_type, f.registration, hm(f.total_time), hm(f.night), hm(f.nvg), f.training ? 'Yes' : 'No',
+      f.formation ? 'Yes' : 'No', f.formation_pos, f.role, f.seat, f.marksman_rounds, f.live_rounds, f.rappels, f.fast_ropes, crew, f.remarks]
+      .map(cell).join(','));
+  }
+  return lines.join('\n');
+}
+
+// ── Filer ───────────────────────────────────────────────────────────────────
+
+/** Välj och läs en CSV- eller Excel-fil. null = avbrutet. */
+export async function pickCrewFile(): Promise<{ name: string; text: string } | null> {
+  const res = await DocumentPicker.getDocumentAsync({ type: ['text/csv', 'text/plain', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '*/*'], copyToCacheDirectory: true });
+  if (res.canceled || !res.assets?.[0]) return null;
+  const a = res.assets[0];
+  const name = a.name ?? 'import';
+  if (/\.xlsx?$/i.test(name)) {
+    const b64 = await FileSystem.readAsStringAsync(a.uri, { encoding: FileSystem.EncodingType.Base64 });
+    const wb = XLSX.read(b64, { type: 'base64' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    return { name, text: ws ? XLSX.utils.sheet_to_csv(ws) : '' };
+  }
+  return { name, text: await FileSystem.readAsStringAsync(a.uri) };
+}
+
+export async function shareCrewCsv(text: string): Promise<void> {
+  const uri = `${FileSystem.cacheDirectory}Blades-crew-logbook-${new Date().toISOString().slice(0, 10)}.csv`;
+  await FileSystem.writeAsStringAsync(uri, text);
+  await shareFileAsync(uri, { mimeType: 'text/csv', UTI: 'public.comma-separated-values-text', dialogTitle: 'Export crew logbook' });
+}

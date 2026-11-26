@@ -12,7 +12,7 @@ import { TOUR_EXAMPLE_ID } from '../../constants/tourDemoData';
 
 // Liten pill-badge; ikonen kan vara en Ionicon (t.ex. natt-måne) eller en MaterialCommunityIcon
 // (t.ex. tankning/NVG). Håll storlekarna små så alla badges linjerar med natt-månen.
-function Badge({ color, label, ion, mci }: {
+export function Badge({ color, label, ion, mci }: {
   color: string; label?: string;
   ion?: keyof typeof Ionicons.glyphMap;
   mci?: keyof typeof MaterialCommunityIcons.glyphMap;

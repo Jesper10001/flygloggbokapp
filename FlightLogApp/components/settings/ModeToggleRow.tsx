@@ -1,6 +1,6 @@
 // Settings-raden för loggbok och layout (2026-11-13 minimalistisk, ersatte kortet C2). Raden ser ut som
 // sektionsrubrikerna: "LOGBOOK" + "Pilot · Full" + pil, och ett tryck öppnar ett
-// ark med två val: loggbok (Pilot | Drone) och layout (Full = Blades Extensive | Essential). Knappen längst
+// ark med två val: loggbok (Pilot | Drone | Crew) och layout (Full = Blades Extensive | Essential). Knappen längst
 // ner säger vad som händer ("Switch to Drone logbook" osv.), så ingen extra bekräftelseruta behövs.
 // Själva loggboksbytet (switchProfile) sköts av föräldern via onConfirmSwitch; Essential-bytet görs här
 // (samma steg som den gamla AppVariantToggle: replace till /essential, sedan setVariant).
@@ -16,12 +16,13 @@ import { DR, withAlpha } from '../../constants/droneTheme';
 import { useDroneAccentStore } from '../../store/droneAccentStore';
 import { useAppVariantStore } from '../../store/appVariantStore';
 
-type Mode = 'manned' | 'drone';
+type Mode = 'manned' | 'drone' | 'crew';
 type Layout = 'full' | 'essential';
 
 const LOGBOOKS: Record<Mode, { title: string; line1: string; icon: keyof typeof Ionicons.glyphMap }> = {
   manned: { title: 'Pilot', line1: 'Fixed & rotary wing', icon: 'airplane-outline' },
   drone: { title: 'Drone', line1: 'Commercial, military or hobby', icon: 'hardware-chip-outline' },
+  crew: { title: 'Crew', line1: 'Helicopter crew: crew chief, door gunner, marksman', icon: 'people-outline' },
 };
 
 // Bock i accentfärgen för valt alternativ, tom ring annars.
@@ -37,6 +38,7 @@ function Tick({ on, accent }: { on: boolean; accent: string }) {
 const TONES = {
   manned: { bg: Colors.card, border: Colors.cardBorder, text: Colors.textPrimary, muted: Colors.textMuted, chevron: Colors.primary },
   drone: { bg: DR.surface, border: DR.border, text: DR.text, muted: DR.muted, chevron: DR.text3 },
+  crew: { bg: Colors.card, border: Colors.cardBorder, text: Colors.textPrimary, muted: Colors.textMuted, chevron: Colors.primary },
 };
 
 export function ModeToggleRow({ mode, onConfirmSwitch }: {
@@ -58,7 +60,8 @@ export function ModeToggleRow({ mode, onConfirmSwitch }: {
   const droneAccent = useDroneAccentStore((s) => s.color);
   const accent = pickMode === 'drone' ? droneAccent : Colors.primary;
   const modeChanged = pickMode !== mode;
-  const toEssential = pickLayout === 'essential';
+  // Crew har ingen Essential-layout: väljer man Crew blir layouten Full.
+  const toEssential = pickLayout === 'essential' && pickMode !== 'crew';
   const cta = modeChanged && toEssential ? `Switch to ${LOGBOOKS[pickMode].title} · Essential`
     : modeChanged ? `Switch to ${LOGBOOKS[pickMode].title} logbook`
     : toEssential ? 'Switch to Essential'
@@ -108,7 +111,7 @@ export function ModeToggleRow({ mode, onConfirmSwitch }: {
             </View>
 
             <Text style={st.label}>LOGBOOK</Text>
-            {(['manned', 'drone'] as Mode[]).map((m) => {
+            {(['manned', 'drone', 'crew'] as Mode[]).map((m) => {
               const on = pickMode === m;
               const lb = LOGBOOKS[m];
               return (
@@ -134,11 +137,12 @@ export function ModeToggleRow({ mode, onConfirmSwitch }: {
                 ['full', 'Full', 'Dashboard, Logbook, Insights and every tool'],
                 ['essential', 'Essential', 'One screen: totals, log, import and export'],
               ] as [Layout, string, string][]).map(([k, t, d]) => {
-                const on = pickLayout === k;
+                const blocked = k === 'essential' && pickMode === 'crew';
+                const on = !blocked && (pickLayout === k || (pickMode === 'crew' && k === 'full'));
                 const c = on ? accent : DR.text3;
                 return (
-                  <TouchableOpacity key={k} onPress={() => setPickLayout(k)} activeOpacity={0.8}
-                    style={[st.option, st.layoutOpt, on && { borderColor: accent, borderWidth: 1.5, backgroundColor: withAlpha(accent, 0.1) }]}
+                  <TouchableOpacity key={k} onPress={() => !blocked && setPickLayout(k)} activeOpacity={blocked ? 1 : 0.8} disabled={blocked}
+                    style={[st.option, st.layoutOpt, on && { borderColor: accent, borderWidth: 1.5, backgroundColor: withAlpha(accent, 0.1) }, blocked && { opacity: 0.4 }]}
                     accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${t} layout. ${d}`}>
                     <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
                       {/* Liten skiss: flikar (Full) eller en enda skärm (Essential). */}
@@ -164,7 +168,7 @@ export function ModeToggleRow({ mode, onConfirmSwitch }: {
                     </View>
                     <View style={{ gap: 3 }}>
                       <Text style={st.optTitle}>{t}</Text>
-                      <Text style={st.optSub}>{d}</Text>
+                      <Text style={st.optSub}>{blocked ? 'Not available for the crew logbook' : d}</Text>
                     </View>
                   </TouchableOpacity>
                 );

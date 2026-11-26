@@ -4,16 +4,19 @@
 import { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useInsightsTheme } from './insightsTheme';
-import { useInsightsData, fmtIntH } from './insightsData';
+import { useInsightsData, fmtIntH, type InsightsData } from './insightsData';
 import { FONT_LED7 } from '../logflight/tokens';
 
 const SERIF = 'Fraunces';
 const MONO = 'JetBrainsMono';
 const MONTH3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-export function HeroTotals() {
+// data = egna siffror (crew-loggboken); utan = pilotens (useInsightsData). Kortet ser likadant ut.
+export type HeroTotalsData = Pick<InsightsData, 'total' | 'ytd' | 'm3' | 'm6' | 'm12' | 'monthly'>;
+export function HeroTotals({ data, title = 'TOTAL FLIGHT TIME' }: { data?: HeroTotalsData; title?: string } = {}) {
   const C = useInsightsTheme();
-  const D = useInsightsData();
+  const pilot = useInsightsData();
+  const D = data ?? pilot;
   const now = new Date();
   const curAbs = now.getFullYear() * 12 + now.getMonth();
   const [open, setOpen] = useState(false);
@@ -48,7 +51,7 @@ export function HeroTotals() {
       {/* total + this-year/range */}
       <View style={{ flexDirection: 'row' }}>
         <View style={{ flex: 1, padding: 14, gap: 3 }}>
-          <Text style={[st.cap, { color: C.muted }]}>TOTAL FLIGHT TIME</Text>
+          <Text style={[st.cap, { color: C.muted }]}>{title}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
             <Text style={{ fontFamily: FONT_LED7, fontWeight: '800', fontSize: 30, color: C.text }}>{fmtIntH(D.total)}</Text>
             <Text style={{ fontFamily: MONO, fontSize: 11, fontWeight: '700', color: C.primary }}>h</Text>

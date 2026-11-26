@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 238,
+      "date": "2026-11-26",
+      "notes": [
+        "New: Crew logbook for helicopter crew. Switch to it under Settings, Logbook. Log time, NVG, formation, your seat, rounds fired, rappels and fast ropes.",
+        "New: Crew Insights show your rounds, darkness, formation and seats, and you can import and export your crew flights as CSV.",
+        "Improved: The weather card on the dashboard goes away once you have scrolled past it."
+      ]
+    },
+    {
       "id": 237,
       "date": "2026-11-25",
       "notes": [
