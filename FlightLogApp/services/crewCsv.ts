@@ -28,7 +28,9 @@ const ALIASES: [Field, string[]][] = [
   ['role', ['role', 'roll', 'function', 'funktion', 'crewrole', 'besättningsroll']],
   ['seat', ['seat', 'säte', 'sate', 'position i hkp', 'door', 'dörr']],
   ['marksman_rounds', ['marksman', 'marksmanrounds', 'marksmanshots', 'prickskytte', 'prickskytteskott', 'sniper', 'sniperrounds']],
-  ['live_rounds', ['livefire', 'liverounds', 'livefirerounds', 'skarpskytte', 'skarpskott', 'skott', 'rounds', 'roundsfired', 'gunnery']],
+  ['live_rounds', ['livefire', 'liverounds', 'livefirerounds', 'skarpskytte', 'skarpskott', 'skott', 'rounds', 'roundsfired', 'gunnery', 'doorgunnery', 'doorgunneryrounds', 'doorgun', 'dörrskytte']],
+  ['hoist_operator', ['hoistoperator', 'hoistsoperator', 'hoists', 'hoist', 'winch', 'winchoperator', 'vinsch', 'vinschoperatör', 'vinschningar']],
+  ['hoist_swimmer', ['swimmer', 'hoistsswimmer', 'hoistswimmer', 'winchswimmer', 'simmare', 'räddningssimmare']],
   ['rappels', ['rappel', 'rappels', 'firning', 'firningar', 'abseil']],
   ['fast_ropes', ['fastrope', 'fastropes', 'fastrep', 'frie']],
   ['crew_names', ['crew', 'besättning', 'besattning', 'crewmembers', 'pilots', 'piloter']],
@@ -93,7 +95,7 @@ export function parseCrewCsv(text: string): CrewCsvResult {
     const cells = splitCsvLine(line, delim);
     const r: CrewFlightInput = {
       date: '', aircraft_type: '', registration: '', dep_place: '', arr_place: '', total_time: 0, night: 0, nvg: 0, training: 0, formation: 0, formation_pos: '', formation_no: 0, formation_size: 0,
-      role: '', seat: '', crew: '', marksman_rounds: 0, live_rounds: 0, rappels: 0, fast_ropes: 0, remarks: '', source: 'import',
+      role: '', seat: '', crew: '', marksman_rounds: 0, live_rounds: 0, rappels: 0, fast_ropes: 0, hoist_operator: 0, hoist_swimmer: 0, remarks: '', source: 'import',
     };
     const extra: string[] = [];
     headers.forEach((h, i) => {
@@ -122,6 +124,8 @@ export function parseCrewCsv(text: string): CrewCsvResult {
         case 'live_rounds': r.live_rounds = int(v); break;
         case 'rappels': r.rappels = int(v); break;
         case 'fast_ropes': r.fast_ropes = int(v); break;
+        case 'hoist_operator': r.hoist_operator = int(v); break;
+        case 'hoist_swimmer': r.hoist_swimmer = int(v); break;
         case 'crew_names': {
           // "Lindqvist (PIC); Berg (CP)" — semikolon eller | mellan namnen, annars komma.
           const parts = /[;|]/.test(v) ? v.split(/[;|]/) : v.split(',');
@@ -147,7 +151,7 @@ export function parseCrewCsv(text: string): CrewCsvResult {
 }
 
 const HEAD = ['Date', 'Aircraft', 'Registration', 'From', 'To', 'Total', 'Night', 'NVG', 'Training', 'Formation', 'Position', 'Role', 'Seat',
-  'Marksman rounds', 'Live fire rounds', 'Rappels', 'Fast ropes', 'Crew', 'Remarks'];
+  'Marksman rounds', 'Door gunnery rounds', 'Rappels', 'Fast ropes', 'Hoists (operator)', 'Hoists (swimmer)', 'Crew', 'Remarks'];
 const cell = (v: string | number) => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const hm = (h: number) => { const t = Math.round((Number(h) || 0) * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
@@ -156,7 +160,7 @@ export function crewCsvText(flights: CrewFlight[], parseCrewFn: (j: string) => C
   for (const f of [...flights].sort((a, b) => a.date.localeCompare(b.date))) {
     const crew = parseCrewFn(f.crew).map((m) => (m.seat ? `${m.name} (${m.seat})` : m.name)).join('; ');
     lines.push([f.date, f.aircraft_type, f.registration, f.dep_place ?? '', f.arr_place ?? '', hm(f.total_time), hm(f.night), hm(f.nvg), f.training ? 'Yes' : 'No',
-      f.formation ? 'Yes' : 'No', f.formation_pos, f.role, f.seat, f.marksman_rounds, f.live_rounds, f.rappels, f.fast_ropes, crew, f.remarks]
+      f.formation ? 'Yes' : 'No', f.formation_pos, f.role, f.seat, f.marksman_rounds, f.live_rounds, f.rappels, f.fast_ropes, f.hoist_operator || 0, f.hoist_swimmer || 0, crew, f.remarks]
       .map(cell).join(','));
   }
   return lines.join('\n');

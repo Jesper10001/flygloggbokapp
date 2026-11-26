@@ -32,7 +32,7 @@ import { crewDateLabel } from './CrewLatestFlightCard';
 
 type LogView = 'list' | 'fleet';
 const OPTIONS: ToggleOption<LogView>[] = [{ key: 'list', icon: 'list' }, { key: 'fleet', icon: 'grid-outline' }];
-const FILTERS: [string, string][] = [['all', 'All'], ['nvg', 'NVG'], ['night', 'Night'], ['formation', 'Formation'], ['shooting', 'Shooting'], ['rope', 'Rappel / Fast rope'], ['training', 'Training']];
+const FILTERS: [string, string][] = [['all', 'All'], ['nvg', 'NVG'], ['night', 'Night'], ['formation', 'Formation'], ['shooting', 'Shooting'], ['rope', 'Rope'], ['winch', 'Winch'], ['training', 'Training']];
 
 export function CrewLogbook() {
   const accent = Colors.primary;
@@ -59,6 +59,7 @@ function CrewList({ headerRight }: { headerRight: React.ReactNode }) {
       if (filter === 'formation' && !f.formation) return false;
       if (filter === 'shooting' && !(f.marksman_rounds > 0 || f.live_rounds > 0)) return false;
       if (filter === 'rope' && !(f.rappels > 0 || f.fast_ropes > 0)) return false;
+      if (filter === 'winch' && !(f.hoist_operator > 0 || f.hoist_swimmer > 0)) return false;
       if (filter === 'training' && !f.training) return false;
       if (ql) {
         const hay = `${f.aircraft_type} ${f.registration} ${f.role} ${f.seat} ${f.remarks} ${parseCrew(f.crew).map((m) => m.name).join(' ')}`.toLowerCase();
@@ -123,6 +124,7 @@ function CrewFlightRow({ flight: f, accent, onPress }: { flight: CrewFlight; acc
   const crew = parseCrew(f.crew);
   const rounds = (f.marksman_rounds || 0) + (f.live_rounds || 0);
   const ropes = (f.rappels || 0) + (f.fast_ropes || 0);
+  const hoists = (f.hoist_operator || 0) + (f.hoist_swimmer || 0);
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.7}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 13, paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: Colors.separator }}>
@@ -138,6 +140,7 @@ function CrewFlightRow({ flight: f, accent, onPress }: { flight: CrewFlight; acc
           {f.formation ? <Badge color={CREW_COLORS.formation} label={formationPos(f.formation_pos) || 'FORM'} /> : null}
           {rounds > 0 ? <Badge color={CREW_COLORS.marksman} mci="target" label={String(rounds)} /> : null}
           {ropes > 0 ? <Badge color={CREW_COLORS.fastRope} mci="arrow-down-bold" label={String(ropes)} /> : null}
+          {hoists > 0 ? <Badge color={CREW_COLORS.winch} mci="hook" label={String(hoists)} /> : null}
           {f.training ? <Badge color={CREW_COLORS.training} label="TRN" /> : null}
         </View>
         <Text numberOfLines={1} style={{ fontFamily: FONT_MONO, fontSize: 10, color: Colors.textMuted, marginTop: 3 }}>
@@ -171,7 +174,7 @@ function CrewFleet({ headerRight }: { headerRight: React.ReactNode }) {
       const cur = byKey.get(key);
       if (!cur) { byKey.set(key, { t: { ...t, type: key }, preset }); continue; }
       const a = cur.t;
-      cur.t = { ...a, hours: a.hours + t.hours, flights: a.flights + t.flights, nvg: a.nvg + t.nvg, rounds: a.rounds + t.rounds, ropes: a.ropes + t.ropes,
+      cur.t = { ...a, hours: a.hours + t.hours, flights: a.flights + t.flights, nvg: a.nvg + t.nvg, rounds: a.rounds + t.rounds, ropes: a.ropes + t.ropes, hoists: a.hoists + t.hoists,
         formation: a.formation + t.formation, last: t.last > a.last ? t.last : a.last, first: !a.first || (t.first && t.first < a.first) ? t.first : a.first, regs: [] };
     }
     return [...byKey.values()].sort((a, b) => (b.t.last || '').localeCompare(a.t.last || ''));
@@ -264,6 +267,7 @@ function TypeCard({ t, preset, accent }: { t: TypeStat; preset: CrewAircraftPres
     { g: 'Mission', icon: 'locate-outline', items: [
       { label: 'Rounds', value: String(t.rounds), unit: '' },
       { label: 'Rappel + rope', value: String(t.ropes), unit: '' },
+      { label: 'Hoists', value: String(t.hoists), unit: '' },
     ] },
   ];
   return (

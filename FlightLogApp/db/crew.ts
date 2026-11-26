@@ -27,6 +27,8 @@ export type CrewFlight = {
   live_rounds: number;
   rappels: number;
   fast_ropes: number;
+  hoist_operator: number; // vinschningar du körde
+  hoist_swimmer: number;  // gånger du själv vinschades
   remarks: string;
   source: string;        // 'manual' | 'import'
   created_at?: string;
@@ -36,9 +38,9 @@ export type CrewFlight = {
 export type CrewFlightInput = Omit<CrewFlight, 'id' | 'created_at' | 'updated_at'>;
 
 const COLS = ['date', 'aircraft_type', 'registration', 'dep_place', 'arr_place', 'total_time', 'night', 'nvg', 'training', 'formation', 'formation_pos', 'formation_no', 'formation_size',
-  'role', 'seat', 'crew', 'marksman_rounds', 'live_rounds', 'rappels', 'fast_ropes', 'remarks', 'source'] as const;
+  'role', 'seat', 'crew', 'marksman_rounds', 'live_rounds', 'rappels', 'fast_ropes', 'hoist_operator', 'hoist_swimmer', 'remarks', 'source'] as const;
 
-const NUM = new Set(['total_time', 'night', 'nvg', 'training', 'formation', 'formation_no', 'formation_size', 'marksman_rounds', 'live_rounds', 'rappels', 'fast_ropes']);
+const NUM = new Set(['total_time', 'night', 'nvg', 'training', 'formation', 'formation_no', 'formation_size', 'marksman_rounds', 'live_rounds', 'rappels', 'fast_ropes', 'hoist_operator', 'hoist_swimmer']);
 // Värdena i kolumnordning: tal blir tal (0 om saknas), text blir text ('' om saknas).
 const values = (f: CrewFlightInput) => COLS.map((c) => {
   const v = (f as any)[c];

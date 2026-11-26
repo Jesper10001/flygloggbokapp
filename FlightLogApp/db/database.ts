@@ -737,6 +737,9 @@ async function runMigrations(db: SqliteDb): Promise<void> {
   // Avgång och ankomst (2026-11-26): koden som den skrevs (ICAO/IATA/fritext), frivilligt.
   await addColumnIfMissingOnTable(db, 'crew_flights', 'dep_place', `TEXT NOT NULL DEFAULT ''`);
   await addColumnIfMissingOnTable(db, 'crew_flights', 'arr_place', `TEXT NOT NULL DEFAULT ''`);
+  // Vinsch (2026-11-26): vinschningar som operatör och gånger du själv vinschades (simmare).
+  await addColumnIfMissingOnTable(db, 'crew_flights', 'hoist_operator', `INTEGER NOT NULL DEFAULT 0`);
+  await addColumnIfMissingOnTable(db, 'crew_flights', 'hoist_swimmer', `INTEGER NOT NULL DEFAULT 0`);
 
   // AI-inlärning: sparar bekräftade mappningar så nästa skanning blir bättre
   await db.execAsync(`

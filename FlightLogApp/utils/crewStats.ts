@@ -5,11 +5,12 @@ export type CrewRow = {
   date: string; aircraft_type: string; registration: string; total_time: number; night: number; nvg: number;
   training: number; formation: number; formation_pos: string; role: string; seat: string;
   marksman_rounds: number; live_rounds: number; rappels: number; fast_ropes: number;
+  hoist_operator?: number; hoist_swimmer?: number; // vinsch (äldre rader saknar fälten)
 };
 
 export type Bucket = { key: string; hours: number; flights: number };
-export type MonthRow = { ym: string; hours: number; dark: number; rounds: number; nvg: number; night: number; ropes: number; formation: number };
-export type TypeStat = { type: string; hours: number; flights: number; first: string; last: string; nvg: number; rounds: number; ropes: number; formation: number; regs: { reg: string; hours: number; flights: number; last: string }[] };
+export type MonthRow = { ym: string; hours: number; dark: number; rounds: number; nvg: number; night: number; ropes: number; hoists: number; formation: number };
+export type TypeStat = { type: string; hours: number; flights: number; first: string; last: string; nvg: number; rounds: number; ropes: number; hoists: number; formation: number; regs: { reg: string; hours: number; flights: number; last: string }[] };
 
 export type CrewStats = {
   flights: number;
@@ -18,12 +19,13 @@ export type CrewStats = {
   training: number; operational: number;
   marksman: number; marksmanYtd: number; live: number; liveYtd: number;
   rappels: number; fastRopes: number; rappelsYtd: number; fastRopesYtd: number;
+  hoistOp: number; hoistSwim: number; hoistOpYtd: number; hoistSwimYtd: number;
   formationFlights: number; formationHours: number; lead: number; trail: number;
   seats: Bucket[]; roles: Bucket[]; types: TypeStat[];
   // De senaste 12 månaderna, äldst först: timmar, mörker (natt + NVG utan dubbelräkning) och skott.
   months: MonthRow[];
   // Samma period förra året (1 jan till samma dag): jämförelsen "vs last year" i Insights.
-  prev: { nvg: number; night: number; rounds: number; ropes: number; formation: number };
+  prev: { nvg: number; night: number; rounds: number; ropes: number; hoists: number; formation: number };
   monthly: Record<string, number>; // alla månader 'YYYY-MM' → timmar (Insights: pilotens HeroTotals med valbar period)
 };
 
@@ -40,12 +42,12 @@ export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats 
   const s: CrewStats = {
     flights: rows.length, total: 0, ytd: 0, m3: 0, m6: 0, m12: 0, night: 0, nvg: 0, nvgYtd: 0, nightYtd: 0,
     training: 0, operational: 0, marksman: 0, marksmanYtd: 0, live: 0, liveYtd: 0, rappels: 0, fastRopes: 0,
-    rappelsYtd: 0, fastRopesYtd: 0, formationFlights: 0, formationHours: 0, lead: 0, trail: 0,
-    seats: [], roles: [], types: [], months: [], monthly: {}, prev: { nvg: 0, night: 0, rounds: 0, ropes: 0, formation: 0 },
+    rappelsYtd: 0, fastRopesYtd: 0, hoistOp: 0, hoistSwim: 0, hoistOpYtd: 0, hoistSwimYtd: 0, formationFlights: 0, formationHours: 0, lead: 0, trail: 0,
+    seats: [], roles: [], types: [], months: [], monthly: {}, prev: { nvg: 0, night: 0, rounds: 0, ropes: 0, hoists: 0, formation: 0 },
   };
   const seats = new Map<string, Bucket>(), roles = new Map<string, Bucket>(), types = new Map<string, TypeStat>();
   const months = new Map<string, MonthRow>();
-  for (let i = 11; i >= 0; i--) { const d = new Date(today.getFullYear(), today.getMonth() - i, 1); const ym = ymOf(d); months.set(ym, { ym, hours: 0, dark: 0, rounds: 0, nvg: 0, night: 0, ropes: 0, formation: 0 }); }
+  for (let i = 11; i >= 0; i--) { const d = new Date(today.getFullYear(), today.getMonth() - i, 1); const ym = ymOf(d); months.set(ym, { ym, hours: 0, dark: 0, rounds: 0, nvg: 0, night: 0, ropes: 0, hoists: 0, formation: 0 }); }
   const prevYear = String(today.getFullYear() - 1);
   const prevEnd = `${prevYear}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const add = (m: Map<string, Bucket>, key: string, h: number) => {
@@ -58,8 +60,9 @@ export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats 
     const h = n(r.total_time), d = r.date || '';
     const ytd = d.startsWith(year);
     const rounds = n(r.marksman_rounds) + n(r.live_rounds);
+    const hoists = n(r.hoist_operator) + n(r.hoist_swimmer);
     s.total += h;
-    if (ytd) { s.ytd += h; s.nvgYtd += n(r.nvg); s.nightYtd += n(r.night); s.marksmanYtd += n(r.marksman_rounds); s.liveYtd += n(r.live_rounds); s.rappelsYtd += n(r.rappels); s.fastRopesYtd += n(r.fast_ropes); }
+    if (ytd) { s.ytd += h; s.nvgYtd += n(r.nvg); s.nightYtd += n(r.night); s.marksmanYtd += n(r.marksman_rounds); s.liveYtd += n(r.live_rounds); s.rappelsYtd += n(r.rappels); s.fastRopesYtd += n(r.fast_ropes); s.hoistOpYtd += n(r.hoist_operator); s.hoistSwimYtd += n(r.hoist_swimmer); }
     if (d >= c3) s.m3 += h;
     if (d >= c6) s.m6 += h;
     if (d >= c12) s.m12 += h;
@@ -67,22 +70,23 @@ export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats 
     if (n(r.training)) s.training += h; else s.operational += h;
     s.marksman += n(r.marksman_rounds); s.live += n(r.live_rounds);
     s.rappels += n(r.rappels); s.fastRopes += n(r.fast_ropes);
+    s.hoistOp += n(r.hoist_operator); s.hoistSwim += n(r.hoist_swimmer);
     if (n(r.formation)) {
       s.formationFlights++; s.formationHours += h;
       if (r.formation_pos === 'LEAD') s.lead++; else if (r.formation_pos === 'TRAIL' || r.formation_pos === 'WING') s.trail++; // WING = äldre namn
     }
     if (d.startsWith(prevYear) && d <= prevEnd) {
       s.prev.nvg += n(r.nvg); s.prev.night += n(r.night); s.prev.rounds += rounds;
-      s.prev.ropes += n(r.rappels) + n(r.fast_ropes); if (n(r.formation)) s.prev.formation++;
+      s.prev.ropes += n(r.rappels) + n(r.fast_ropes); s.prev.hoists += hoists; if (n(r.formation)) s.prev.formation++;
     }
     const seatKey = (r.seat || '').toUpperCase();
     add(seats, seatKey === 'CABIN' ? 'MIDDLE' : seatKey, h); // CABIN = äldre namn på mitten
     add(roles, (r.role || '').toUpperCase(), h);
     const tk = (r.aircraft_type || '').trim().toUpperCase();
     if (tk) {
-      const t = types.get(tk) ?? { type: tk, hours: 0, flights: 0, first: '', last: '', nvg: 0, rounds: 0, ropes: 0, formation: 0, regs: [] };
+      const t = types.get(tk) ?? { type: tk, hours: 0, flights: 0, first: '', last: '', nvg: 0, rounds: 0, ropes: 0, hoists: 0, formation: 0, regs: [] };
       t.hours += h; t.flights++; if (d > t.last) t.last = d; if (d && (!t.first || d < t.first)) t.first = d;
-      t.nvg += n(r.nvg); t.rounds += rounds; t.ropes += n(r.rappels) + n(r.fast_ropes); if (n(r.formation)) t.formation++;
+      t.nvg += n(r.nvg); t.rounds += rounds; t.ropes += n(r.rappels) + n(r.fast_ropes); t.hoists += hoists; if (n(r.formation)) t.formation++;
       const rk = (r.registration || '').trim().toUpperCase();
       if (rk) {
         let rg = t.regs.find((x) => x.reg === rk);
@@ -95,7 +99,7 @@ export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats 
     const mb = months.get(d.slice(0, 7));
     if (mb) {
       mb.hours += h; mb.dark += darkHours(r); mb.rounds += rounds; mb.nvg += n(r.nvg); mb.night += n(r.night);
-      mb.ropes += n(r.rappels) + n(r.fast_ropes); if (n(r.formation)) mb.formation++;
+      mb.ropes += n(r.rappels) + n(r.fast_ropes); mb.hoists += hoists; if (n(r.formation)) mb.formation++;
     }
   }
   const byHours = (a: { hours: number }, b: { hours: number }) => b.hours - a.hours;

@@ -40,16 +40,17 @@ const toMin = (h: number) => Math.round((h || 0) * 60);
 const PLACE_H = 34;
 const CARD_H = 104;
 
-type Key = 'marksman' | 'live' | 'rappels' | 'fastRopes';
+type Key = 'marksman' | 'live' | 'rappels' | 'fastRopes' | 'hoistOp' | 'hoistSwim';
+type Group = 'shoot' | 'rope' | 'winch';
 type Form = {
   date: string; type: string; reg: string; dep: string; arr: string; min: number; nightMin: number; nvgMin: number; training: boolean;
   formation: boolean; pos: 'LEAD' | 'TRAIL' | ''; fNo: number; fSize: number; role: string; seat: string; crew: CrewMember[];
-  marksman: number; live: number; rappels: number; fastRopes: number; on: Record<Key, boolean>; remarks: string;
+  marksman: number; live: number; rappels: number; fastRopes: number; hoistOp: number; hoistSwim: number; on: Record<Group, boolean>; remarks: string;
 };
 const EMPTY = (): Form => ({
   date: localIso(new Date()), type: '', reg: '', dep: '', arr: '', min: 0, nightMin: 0, nvgMin: 0, training: false, formation: false, pos: '', fNo: 0, fSize: 4,
-  role: 'CC', seat: '', crew: [{ name: '', seat: 'PIC' }], marksman: 0, live: 0, rappels: 0, fastRopes: 0,
-  on: { marksman: false, live: false, rappels: false, fastRopes: false }, remarks: '',
+  role: 'CC', seat: '', crew: [{ name: '', seat: 'PIC' }], marksman: 0, live: 0, rappels: 0, fastRopes: 0, hoistOp: 0, hoistSwim: 0,
+  on: { shoot: false, rope: false, winch: false }, remarks: '',
 });
 const fromFlight = (f: CrewFlight): Form => {
   const crew = parseCrew(f.crew);
@@ -58,16 +59,21 @@ const fromFlight = (f: CrewFlight): Form => {
     training: !!f.training, formation: !!f.formation, pos: (formationPos(f.formation_pos) as Form['pos']) || '',
     fNo: f.formation_no || (formationPos(f.formation_pos) === 'LEAD' ? 1 : 0), fSize: f.formation_size || 4, role: f.role || 'CC', seat: f.seat || '',
     crew: crew.length ? crew : [{ name: '', seat: 'PIC' }], marksman: f.marksman_rounds, live: f.live_rounds, rappels: f.rappels, fastRopes: f.fast_ropes,
-    on: { marksman: f.marksman_rounds > 0, live: f.live_rounds > 0, rappels: f.rappels > 0, fastRopes: f.fast_ropes > 0 },
+    hoistOp: f.hoist_operator || 0, hoistSwim: f.hoist_swimmer || 0,
+    on: { shoot: f.marksman_rounds > 0 || f.live_rounds > 0, rope: f.rappels > 0 || f.fast_ropes > 0, winch: (f.hoist_operator || 0) > 0 || (f.hoist_swimmer || 0) > 0 },
     remarks: f.remarks,
   };
 };
 
-const MISSIONS: { key: Key; title: string; sub: string; unit: string; color: string; quick?: number[] }[] = [
-  { key: 'marksman', title: 'Marksman', sub: 'Precision shooting from the aircraft', unit: 'Rounds', color: CREW_COLORS.marksman, quick: [5, 10, 50] },
-  { key: 'live', title: 'Live fire', sub: 'Door gun and live firing', unit: 'Rounds', color: CREW_COLORS.live, quick: [10, 50, 100] },
-  { key: 'rappels', title: 'Rappel', sub: 'Rappelling from the aircraft', unit: 'Descents', color: CREW_COLORS.rappel },
-  { key: 'fastRopes', title: 'Fast rope', sub: 'Fast-rope insertions', unit: 'Descents', color: CREW_COLORS.fastRope },
+// Mission i tre grupper (användarbeslut 2026-11-26): varje grupp slås på med Off/On och visar sina två delar
+// sida vid sida med var sin räknare. Shooting och Rope sparas i de gamla fälten, Winch i hoist_operator/hoist_swimmer.
+const MISSIONS: { key: Group; title: string; sub: string; unit: string; color: string; quick?: number[]; subs: [Key, string][] }[] = [
+  { key: 'shoot', title: 'Shooting', sub: 'Rounds fired from the aircraft', unit: 'Rounds', color: CREW_COLORS.marksman, quick: [10, 50, 100],
+    subs: [['marksman', 'Marksman'], ['live', 'Door gunnery']] },
+  { key: 'rope', title: 'Rope', sub: 'Rappel and fast-rope descents', unit: 'Descents', color: CREW_COLORS.rappel,
+    subs: [['rappels', 'Rappel'], ['fastRopes', 'Fast rope']] },
+  { key: 'winch', title: 'Winch', sub: 'Hoists as operator or swimmer', unit: 'Hoists', color: CREW_COLORS.winch,
+    subs: [['hoistOp', 'Operator'], ['hoistSwim', 'Swimmer']] },
 ];
 const SEAT_OPTS = CREW_MEMBER_SEATS.map((k) => ({ key: k, short: k, label: k }));
 
@@ -136,8 +142,9 @@ export default function CrewLogFlightScreen() {
       training: form.training ? 1 : 0, formation: form.formation ? 1 : 0, formation_pos: form.formation ? form.pos : '',
       formation_no: form.formation ? form.fNo : 0, formation_size: form.formation ? form.fSize : 0,
       role: form.role, seat: form.seat, crew: named.length ? JSON.stringify(named.map((c) => ({ name: c.name.trim(), seat: c.seat }))) : '',
-      marksman_rounds: form.on.marksman ? form.marksman : 0, live_rounds: form.on.live ? form.live : 0,
-      rappels: form.on.rappels ? form.rappels : 0, fast_ropes: form.on.fastRopes ? form.fastRopes : 0,
+      marksman_rounds: form.on.shoot ? form.marksman : 0, live_rounds: form.on.shoot ? form.live : 0,
+      rappels: form.on.rope ? form.rappels : 0, fast_ropes: form.on.rope ? form.fastRopes : 0,
+      hoist_operator: form.on.winch ? form.hoistOp : 0, hoist_swimmer: form.on.winch ? form.hoistSwim : 0,
       remarks: form.remarks.trim(), source: 'manual',
     };
     try {
@@ -313,15 +320,13 @@ export default function CrewLogFlightScreen() {
           )}
         </View>
 
-        {/* ── Mission: ett moment per rad, På/Av med SlideToggle, räknare med MiniStepper ── */}
+        {/* ── Mission: tre grupper (Shooting, Rope, Winch), Off/On med SlideToggle, två räknare sida vid sida ── */}
         <View style={[st.card, { gap: 10, marginBottom: 12 }]}>
           <Text style={st.cardFieldLabel}>Mission</Text>
           {MISSIONS.map((m, i) => {
             const on = form.on[m.key];
-            const v = form[m.key];
-            const setV = (n: number) => set(m.key, Math.max(0, Math.round(n)));
             return (
-              <View key={m.key} style={{ gap: 8, paddingTop: i ? 10 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: Colors.border }}>
+              <View key={m.key} style={{ gap: 9, paddingTop: i ? 10 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: Colors.border }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <View style={{ flex: 1 }}>
                     <Text style={[st.missionTitle, on && { color: Colors.textPrimary }]}>{m.title}</Text>
@@ -332,15 +337,27 @@ export default function CrewLogFlightScreen() {
                     activeColor={on ? m.color : Colors.textMuted} />
                 </View>
                 {on && (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <View style={{ flex: 1 }}>
-                      <MiniStepper label={m.unit.toUpperCase()} value={v} onChange={setV} tint={m.color} />
-                    </View>
-                    {m.quick?.map((q) => (
-                      <TouchableOpacity key={q} style={st.chip} onPress={() => setV(v + q)} activeOpacity={0.75}>
-                        <Text style={[st.chipText, { color: m.color }]}>+{q}</Text>
-                      </TouchableOpacity>
-                    ))}
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    {m.subs.map(([k, name]) => {
+                      const v = form[k];
+                      const setV = (n: number) => set(k, Math.max(0, Math.round(n)));
+                      return (
+                        <View key={k} style={st.missionSubCard}>
+                          <Text style={st.missionSubName} numberOfLines={1}>{name}</Text>
+                          <MiniStepper label="" value={v} onChange={setV} tint={m.color} />
+                          <Text style={st.missionUnit}>{m.unit.toUpperCase()}</Text>
+                          {m.quick ? (
+                            <View style={{ flexDirection: 'row', gap: 4 }}>
+                              {m.quick.map((q) => (
+                                <TouchableOpacity key={q} style={st.missionQuick} onPress={() => { Haptics.selectionAsync().catch(() => {}); setV(v + q); }} activeOpacity={0.75}>
+                                  <Text style={[st.missionQuickText, { color: m.color }]}>+{q}</Text>
+                                </TouchableOpacity>
+                              ))}
+                            </View>
+                          ) : null}
+                        </View>
+                      );
+                    })}
                   </View>
                 )}
               </View>
@@ -437,6 +454,11 @@ const styles = StyleSheet.create({
   roleBtnTextActive: { color: Colors.primary },
   missionTitle: { color: Colors.textSecondary, fontSize: 12, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase' },
   missionSub: { color: Colors.textMuted, fontSize: 11, marginTop: 2 },
+  missionSubCard: { flex: 1, minWidth: 0, gap: 6, padding: 9, borderRadius: 10, backgroundColor: Colors.elevated, borderWidth: 1, borderColor: Colors.border },
+  missionSubName: { fontFamily: MONO, fontSize: 9, fontWeight: '700', letterSpacing: 1, color: Colors.textSecondary, textTransform: 'uppercase' },
+  missionUnit: { fontFamily: MONO, fontSize: 7.5, fontWeight: '700', letterSpacing: 1, color: Colors.textMuted, textAlign: 'center' },
+  missionQuick: { flex: 1, alignItems: 'center', paddingVertical: 4, borderRadius: 20, backgroundColor: Colors.card, borderWidth: 1, borderColor: Colors.border },
+  missionQuickText: { fontSize: 11, fontWeight: '700' },
   remarks: { minHeight: 64, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.elevated, paddingHorizontal: 12, paddingTop: 10, color: Colors.textPrimary, fontSize: 14, textAlignVertical: 'top' },
   saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primary, borderRadius: 12, paddingVertical: 15, marginTop: 12, gap: 8 },
   saveBtnText: { color: Colors.textInverse, fontSize: 17, fontWeight: '700' },

@@ -2,6 +2,14 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 244,
+      "date": "2026-11-26",
+      "notes": [
+        "New: Winch in crew Log flight: count hoists as operator or as swimmer, with a Hoists row in Insights.",
+        "Improved: Crew missions are grouped as Shooting (Marksman and Door gunnery), Rope (Rappel and Fast rope) and Winch, side by side."
+      ]
+    },
+    {
       "id": 243,
       "date": "2026-11-26",
       "notes": [
