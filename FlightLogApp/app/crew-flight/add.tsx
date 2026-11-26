@@ -339,7 +339,7 @@ export default function CrewLogFlightScreen() {
                 <Text style={st.cardFieldLabel}>Wingman</Text>
                 <View style={{ gap: 6 }}>
                   {form.crew.map((m, i) => (
-                    <PersonPicker key={i} name={m.name} roleKey="" roleOptions={[]} hideRole saved={savedWingmen} placeholder="Callsign"
+                    <PersonPicker key={i} name={m.name} roleKey="" roleOptions={[]} hideRole saved={savedWingmen} placeholder="C/S"
                       onPick={(n) => setWing(i, n)} onChangeRole={() => {}}
                       onAddNew={() => setAddWing({ visible: true, idx: i })}
                       onAddMore={i === 0 ? () => setForm((p) => ({ ...p, crew: [...p.crew, { name: '', seat: 'WINGMAN' }] })) : undefined}

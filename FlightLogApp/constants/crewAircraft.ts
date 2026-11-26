@@ -34,10 +34,10 @@ export const CREW_AIRCRAFT: CrewAircraftPreset[] = [
     source: 'https://en.wikipedia.org/wiki/AgustaWestland_AW109',
     // Ändrat 2026-11-26 (användaren): marschfart 120 kt (användarens värde för hkp 15), MTOW 3175 kg och tak
     // 5600 m = 18 373 ft ur svenska Wikipedias faktaruta för hkp 15 (sv.wikipedia.org/wiki/AgustaWestland_AW109);
-    // räckvidd = ferry range 932 km = 503 NM (engelska Wikipedia, AW109 Power); uthållighet 4 h 51 min = maximal
-    // uthållighet enligt airforce-technology.com (AW109 Power). Övriga värden som förut (engelska Wikipedia).
+    // räckvidd = ferry range 932 km = 503 NM (engelska Wikipedia, AW109 Power); uthållighet 3 h (användarens värde
+    // för hkp 15; airforce-technology.com:s 4 h 51 min gäller civila AW109 Power). Övriga värden som förut (engelska Wikipedia).
     cruiseKt: 120, vneKt: 168, maxKt: 168, mtowKg: 3175, emptyKg: 1590, rotorM: 11.0,
-    engines: '2 × 418 kW', ceilingFt: 18373, rangeNm: 503, enduranceH: 4.85,
+    engines: '2 × 418 kW', ceilingFt: 18373, rangeNm: 503, enduranceH: 3,
   },
   {
     type: 'HKP 16', model: 'UH-60M', maker: 'Sikorsky',

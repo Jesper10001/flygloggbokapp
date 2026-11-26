@@ -10,12 +10,12 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '../../constants/colors';
-import { FONT_SERIF, FONT_MONO, NIGHT_BADGE, NVG_BADGE } from '../logbook-page/tokens';
+import { FONT_SERIF, FONT_MONO } from '../logbook-page/tokens';
 import { SegmentedToggle, type ToggleOption } from '../logbook-page/SegmentedToggle';
 import { ActivityCalendarView } from '../insights/ActivitySection';
+import { crewHighlight, crewPlace } from '../../utils/crewHighlight';
 import { YearMonthAccordion } from '../logbook-page/YearMonthAccordion';
 import { LogbookEmptyCTA } from '../logbook-page/LogbookEmptyCTA';
-import { Badge } from '../logbook-page/FlightCardRow';
 import { Stat } from '../logbook-page/FleetCard';
 import { dayOfMonth, weekdayShort } from '../logbook-page/flightDisplay';
 import { useTabBarSpace } from '../GlassTabBar';
@@ -24,8 +24,7 @@ import { useTimeFormat } from '../../hooks/useTimeFormat';
 import { useCrewFlightStore } from '../../store/crewFlightStore';
 import { parseCrew, type CrewFlight } from '../../db/crew';
 import { fmtHM, type TypeStat } from '../../utils/crewStats';
-import { seatShort, CREW_COLORS, formationPos } from '../../constants/crew';
-import { crewPreset, crewTypeLabel, type CrewAircraftPreset } from '../../constants/crewAircraft';
+import { crewPreset, type CrewAircraftPreset } from '../../constants/crewAircraft';
 import { PhotoCreditLabel } from '../PhotoCreditLabel';
 import { ensureAircraftCutout } from '../../services/aircraftCutout';
 import { cardTouchProps, fleetScrollProps, useFleetHoldOpacity } from '../logbook-page/fleetHold';
@@ -113,7 +112,7 @@ function CrewList({ headerRight }: { headerRight: React.ReactNode }) {
           )
         ) : (
           <YearMonthAccordion<CrewFlight> flights={filtered} accent={accent} filter={filter === 'rope' ? 'rope' : filter} photoMode={false}
-            forceOpen={forceOpen} onOpenFlight={open} expandYear={new Date().getFullYear()} expandMonthKey={`${new Date().getFullYear()}-${new Date().getMonth()}`}
+            forceOpen={forceOpen} onOpenFlight={open}
             renderRow={(f) => <CrewFlightRow flight={f} accent={accent} onPress={() => open(f)} />} />
         )}
         {/* Aktivitetskalendern längst ner (= pilotens loggbok), bara i ofiltrerad vy. Bara crew-flygningar. */}
@@ -127,50 +126,29 @@ function CrewList({ headerRight }: { headerRight: React.ReactNode }) {
   );
 }
 
-/** En crew-flygning i listan, byggd som pilotens FlightCardRow. Typ och registrering där piloten har rutten. */
+/** En crew-flygning i listan, byggd som pilotens FlightCardRow. Innehållet = förslag C (användarbeslut 2026-11-26):
+ *  tunn kant i huvudsakens färg, dag, typen och huvudsaken i klartext (+ förband/NVG), tiden till höger. */
 function CrewFlightRow({ flight: f, accent, onPress }: { flight: CrewFlight; accent: string; onPress: () => void }) {
   const { formatTime } = useTimeFormat();
-  const crew = parseCrew(f.crew);
-  const rounds = (f.marksman_rounds || 0) + (f.live_rounds || 0);
-  const ropes = (f.rappels || 0) + (f.fast_ropes || 0);
-  const hoists = (f.hoist_operator || 0) + (f.hoist_swimmer || 0);
-  const patients = (f.casevac || 0) + (f.medevac || 0);
-  const drops = (f.sling_loads || 0) + (f.bambi_drops || 0);
+  const { main, rest } = crewHighlight(f);
+  const type = crewPreset(f.aircraft_type)?.type ?? (f.aircraft_type || 'Helicopter');
+  const place = crewPlace(f);
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.7}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 13, paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: Colors.separator }}>
-      <View style={{ width: 34, alignItems: 'center' }}>
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingLeft: 10, paddingRight: 14, borderTopWidth: 1, borderTopColor: Colors.separator }}>
+      <View style={{ width: 3, alignSelf: 'stretch', borderRadius: 2, backgroundColor: main ? main.color : 'transparent' }} />
+      <View style={{ width: 30, alignItems: 'center' }}>
         <Text style={{ fontFamily: FONT_SERIF, fontSize: 20, fontWeight: '600', color: Colors.textPrimary, lineHeight: 22 }}>{dayOfMonth(f.date)}</Text>
         <Text style={{ fontFamily: FONT_MONO, fontSize: 8, fontWeight: '700', letterSpacing: 0.7, color: Colors.textMuted, textTransform: 'uppercase', marginTop: 2 }}>{weekdayShort(f.date)}</Text>
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-          <Text style={{ fontFamily: FONT_MONO, fontSize: 14, fontWeight: '700', color: Colors.textPrimary, letterSpacing: 0.3 }}>{f.aircraft_type ? crewTypeLabel(f.aircraft_type) : 'Helicopter'}</Text>
-          {f.night > 0 ? <Badge color={NIGHT_BADGE} ion="moon" /> : null}
-          {f.nvg > 0 ? <Badge color={NVG_BADGE} mci="binoculars" /> : null}
-          {f.formation ? <Badge color={CREW_COLORS.formation} label={formationPos(f.formation_pos) || 'FORM'} /> : null}
-          {rounds > 0 ? <Badge color={CREW_COLORS.marksman} mci="target" label={String(rounds)} /> : null}
-          {ropes > 0 ? <Badge color={CREW_COLORS.fastRope} mci="arrow-down-bold" label={String(ropes)} /> : null}
-          {hoists > 0 ? <Badge color={CREW_COLORS.winch} mci="hook" label={String(hoists)} /> : null}
-          {patients > 0 ? <Badge color={CREW_COLORS.dustoff} mci="medical-bag" label={String(patients)} /> : null}
-          {drops > 0 ? <Badge color={CREW_COLORS.cargo} mci="package-down" label={String(drops)} /> : null}
-          {f.training ? <Badge color={CREW_COLORS.training} label="TRN" /> : null}
-        </View>
-        <Text numberOfLines={1} style={{ fontFamily: FONT_MONO, fontSize: 10, color: Colors.textMuted, marginTop: 3 }}>
-          <Text style={{ color: accent, fontWeight: '700' }}>{f.role || '—'}</Text>
-          {f.seat ? ` · ${seatShort(f.seat)}` : ''}{f.registration ? ` · ${f.registration}` : ''}{crew.length ? ` · ${crew.map((m) => m.name).join(', ')}` : ''}
+        <Text numberOfLines={1} style={{ fontFamily: FONT_MONO, fontSize: 14, fontWeight: '700', color: Colors.textPrimary, letterSpacing: 0.3 }}>{type}{place ? <Text style={{ fontSize: 11, fontWeight: '600', color: Colors.textSecondary }}>{`  ${place}`}</Text> : null}</Text>
+        <Text numberOfLines={1} style={{ fontFamily: FONT_MONO, fontSize: 10.5, color: Colors.textSecondary, marginTop: 3 }}>
+          {main ? <Text style={{ color: main.color, fontWeight: '700' }}>{main.short}</Text> : <Text style={{ color: Colors.textMuted }}>Day</Text>}
+          {rest.slice(0, 2).map((r) => ` · ${r}`).join('')}
         </Text>
-        {/* Platsen (fritext) om den är ifylld */}
-        {f.dep_place || f.arr_place ? (
-          <Text numberOfLines={1} style={{ fontFamily: FONT_MONO, fontSize: 10, color: Colors.textSecondary, marginTop: 2 }}>
-            {f.dep_place && f.arr_place && f.dep_place !== f.arr_place ? `${f.dep_place} → ${f.arr_place}` : (f.dep_place || f.arr_place)}
-          </Text>
-        ) : null}
       </View>
-      <View style={{ alignItems: 'flex-end' }}>
-        <Text style={{ fontFamily: FONT_MONO, fontSize: 14, fontWeight: '700', color: Colors.textPrimary }}>{formatTime(f.total_time)}</Text>
-        <Text style={{ fontFamily: FONT_MONO, fontSize: 9, color: Colors.textMuted, marginTop: 2 }}>{f.nvg > 0 ? `NVG ${fmtHM(f.nvg)}` : f.night > 0 ? `NIGHT ${fmtHM(f.night)}` : 'DAY'}</Text>
-      </View>
+      <Text style={{ fontFamily: FONT_MONO, fontSize: 14, fontWeight: '700', color: Colors.textPrimary }}>{formatTime(f.total_time)}</Text>
       <Ionicons name="chevron-forward" size={15} color={Colors.textMuted} />
     </TouchableOpacity>
   );

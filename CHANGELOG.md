@@ -58,6 +58,13 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- Crew Insights: THIS YEAR ersatt av PROFILES (förslag C, artifact HNCLbbGcJPfaVfWZDggH2e): en rad per profiltyp man någon gång genomfört (NVG, natt, förband, marksman, door gunnery, rappel, fast rope, hoist operator, rescue swimmer, CASEVAC, MEDEVAC, sling load, Bambi bucket), senast genomförd överst, med årets total, årets månader som rutor (kommande streckade) och dagar sedan senast (grön ≤ 30, guld ≤ 90, röd äldre). Kurvorna och "vs last year" borttagna. crewProfiles/daysAgoLabel i utils/crewStats.ts, test i test-crew.cjs.
+- Drone Log flight: tiderna för 1st/2nd flight syns hela ("00:10" klipptes till "00:…"): kolumnen 160 bred i stället för 142, LED-siffrorna 17 i stället för 19, tätare etikett.
+- Crew: Latest flight-kortet och loggbokens rader enligt förslag C (artifact 8rwvJxGbGTkJciDLEPH1HT): typen utan modell, huvudsaken (patienter → vinsch → skott → rep → drops, annars NVG/natt/förband) stort i momentets färg på kortet och som färgad kant + klartext i raden, resten i en kort textrad; remsan, nattraden, roll/säte och alla badges borttagna. Logik i utils/crewHighlight.ts.
+- Crew 9-line: bilden som delas heter "9 liner 26 Nov 2026 21.53.png" (mottagningstiden) i stället för ett slumpnamn.
+- Crew Logbook: år och månad är stängda från början som i pilotens loggbok (expandYear/expandMonthKey borttagna); filter/sökning öppnar fortfarande allt.
+- Crew Log flight: Wingman-rutans platshållare är "C/S" (fick inte plats som "Callsign").
+- Crew Fleet, HKP 15: uthållighet 3 h (användarens värde, ersätter 4 h 51 min för civila AW109 Power).
 - Crew Fleet, HKP 15: marschfart 120 kt, MTOW 3175 kg och tak 18 373 ft (5600 m, svenska Wikipedia hkp 15), räckvidd 503 NM (ferry range 932 km, engelska Wikipedia AW109 Power), uthållighet 4 h 51 min (airforce-technology.com, AW109 Power); källorna i constants/crewAircraft.ts.
 - Crew: bild/video per flygning som i pilotläget: Photo / video i Log flight (Image/Video, video ≤ 50 MB, kopieras till dokumentmappen crew_media/), nya kolumner crew_flights.photo_uri/media_type; översikten visar bilden/videon; bildkarusell på crew-dashboarden under Log flight-raden (components/crew/CrewMediaCarousel.tsx, max 10, nyast först, syns först när en flygning har media, tryck → översikten), ingen album/sync/share-sida.
 - Crew Log flight: DEP/ARR är fritext "Place" (vanlig TextInput, ingen IcaoInput/flygplatssökning, ingen bock), sparas som skrivet (ingen versalisering, även CSV-import). Platsen visas på loggbokens flygkort (egen rad), på Latest flight-kortet och i översikten (kortet Place, rubriken) utan uppslag i flygplatsregistret.

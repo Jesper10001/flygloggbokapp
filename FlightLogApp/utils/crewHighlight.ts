@@ -1,0 +1,55 @@
+// Huvudsaken i en crew-flygning (förslag C, användarbeslut 2026-11-26): korten visar ETT moment stort/i färg och
+// resten i en kort textrad. Delas av Latest flight-kortet (dashboarden) och raden i loggboken.
+// Ordning när flera moment finns: patienter → vinsch → skott → rep → drops. Utan moment: NVG, natt, förband.
+import { CREW_COLORS, formationPos } from '../constants/crew';
+import { fmtHM } from './crewStats';
+
+type F = {
+  night: number; nvg: number; formation: number; formation_pos: string; formation_no?: number;
+  marksman_rounds: number; live_rounds: number; rappels: number; fast_ropes: number;
+  hoist_operator?: number; hoist_swimmer?: number; casevac?: number; medevac?: number; sling_loads?: number; bambi_drops?: number;
+};
+export type CrewHighlight = {
+  main: { value: string; label: string; short: string; color: string } | null;
+  rest: string[]; // förband, NVG/natt och övriga moment, i den ordningen
+};
+const n = (v: unknown) => Number(v) || 0;
+
+/** "Trail #3", "Lead", "Trail" eller '' (inte förband). */
+export function formationLabel(f: F): string {
+  if (!n(f.formation)) return '';
+  const no = n(f.formation_no);
+  if (no === 1) return 'Lead';
+  if (no > 1) return `Trail #${no}`;
+  const p = formationPos(f.formation_pos);
+  return p === 'LEAD' ? 'Lead' : p === 'TRAIL' ? 'Trail' : 'Formation';
+}
+
+export function crewHighlight(f: F): CrewHighlight {
+  const moments = [
+    { key: 'patients', v: n(f.casevac) + n(f.medevac), label: 'PATIENTS', short: (v: number) => `${v} patient${v > 1 ? 's' : ''}`, color: CREW_COLORS.dustoff },
+    { key: 'hoists', v: n(f.hoist_operator) + n(f.hoist_swimmer), label: 'HOISTS', short: (v: number) => `${v} hoist${v > 1 ? 's' : ''}`, color: CREW_COLORS.winch },
+    { key: 'rounds', v: n(f.marksman_rounds) + n(f.live_rounds), label: 'ROUNDS FIRED', short: (v: number) => `${v} rounds`, color: CREW_COLORS.marksman },
+    { key: 'ropes', v: n(f.rappels) + n(f.fast_ropes), label: 'DESCENTS', short: (v: number) => `${v} rope${v > 1 ? 's' : ''}`, color: CREW_COLORS.rappel },
+    { key: 'drops', v: n(f.sling_loads) + n(f.bambi_drops), label: 'CARGO DROPS', short: (v: number) => `${v} drop${v > 1 ? 's' : ''}`, color: CREW_COLORS.cargo },
+  ].filter((m) => m.v > 0);
+  const form = formationLabel(f);
+  const dark = n(f.nvg) > 0 ? `NVG ${fmtHM(f.nvg)}` : n(f.night) > 0 ? `Night ${fmtHM(f.night)}` : '';
+  if (moments.length) {
+    const [m, ...others] = moments;
+    return {
+      main: { value: String(m.v), label: m.label, short: m.short(m.v), color: m.color },
+      rest: [form, dark, ...others.map((o) => o.short(o.v))].filter(Boolean),
+    };
+  }
+  if (n(f.nvg) > 0) return { main: { value: fmtHM(f.nvg), label: 'ON NVG', short: `NVG ${fmtHM(f.nvg)}`, color: CREW_COLORS.nvg }, rest: [form].filter(Boolean) };
+  if (n(f.night) > 0) return { main: { value: fmtHM(f.night), label: 'AT NIGHT', short: `Night ${fmtHM(f.night)}`, color: CREW_COLORS.night }, rest: [form].filter(Boolean) };
+  if (form) return { main: { value: form.toUpperCase(), label: 'FORMATION', short: form, color: CREW_COLORS.formation }, rest: [] };
+  return { main: null, rest: [] };
+}
+
+/** Platsen som en rad: "Säve → FOB North", eller bara den ena om bara en är ifylld/de är lika. */
+export function crewPlace(f: { dep_place?: string; arr_place?: string }): string {
+  const d = (f.dep_place || '').trim(), a = (f.arr_place || '').trim();
+  return d && a && d !== a ? `${d} → ${a}` : d || a;
+}

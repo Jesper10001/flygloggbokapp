@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 248,
+      "date": "2026-11-26",
+      "notes": [
+        "Improved: Crew Insights shows every profile you have flown, newest first, with this year's months and how many days since you last flew it.",
+        "Improved: Simpler crew flight cards on the dashboard and in the logbook, showing the main thing that happened on each flight.",
+        "Fixed: Drone Log flight shows the full time for each flight, and the 9-line image is named with its date and time."
+      ]
+    },
+    {
       "id": 247,
       "date": "2026-11-26",
       "notes": [

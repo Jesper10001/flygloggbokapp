@@ -14,6 +14,7 @@ import * as Haptics from 'expo-haptics';
 import * as Location from 'expo-location';
 import * as MediaLibrary from 'expo-media-library';
 import ViewShot, { type ViewShotRef } from 'react-native-view-shot';
+import * as FileSystem from 'expo-file-system/legacy';
 import { Colors } from '../constants/colors';
 import { formatCoord } from '../utils/coords';
 import { shareFileAsync } from '../services/shareFile';
@@ -86,7 +87,15 @@ export default function NineLineScreen() {
   };
   const share = async () => {
     setBusy('share');
-    try { await shareFileAsync(await capture(), { mimeType: 'image/png', dialogTitle: '9-line MEDEVAC', UTI: 'public.png' }); }
+    try {
+      // Filnamnet syns i delningsrutan: "9 liner 26 Nov 2026 21.53.png" (tiden då 9-linen togs emot).
+      const d = received;
+      const name = `9 liner ${d.getDate()} ${d.toLocaleString('en-GB', { month: 'short' })} ${d.getFullYear()} ${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}.png`;
+      const to = `${FileSystem.cacheDirectory}${name}`;
+      await FileSystem.deleteAsync(to, { idempotent: true }).catch(() => {});
+      await FileSystem.copyAsync({ from: await capture(), to });
+      await shareFileAsync(to, { mimeType: 'image/png', dialogTitle: '9-line MEDEVAC', UTI: 'public.png' });
+    }
     catch (e: any) { Alert.alert('Could not share', e?.message ?? 'Try again.'); } finally { setBusy(''); }
   };
   const myPosition = async () => {

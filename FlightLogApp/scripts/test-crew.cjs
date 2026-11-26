@@ -10,7 +10,7 @@ const load = (file) => {
   new Function('module', 'exports', 'require', js)(M, M.exports, (m) => (m.startsWith('.') ? {} : stub()));
   return M.exports;
 };
-const { crewStats, darkHours, fmtHM } = load('utils/crewStats.ts');
+const { crewStats, darkHours, fmtHM, crewProfiles, daysAgoLabel } = load('utils/crewStats.ts');
 const { parseCrewCsv, crewCsvText, parseHours, parseDate } = load('services/crewCsv.ts');
 
 let fails = 0;
@@ -52,6 +52,9 @@ const W = crewStats([row({ date: '2026-11-02', total_time: 1, hoist_operator: 3,
 eq('vinsch: totalt, i år, förra året, månad', [W.hoistOp, W.hoistSwim, W.hoistOpYtd, W.prev.hoists, W.months[11].hoists, W.types.length], [5, 1, 3, 2, 4, 0]);
 const D = crewStats([row({ date: '2026-11-03', total_time: 1, casevac: 2, medevac: 1, sling_loads: 4, bambi_drops: 6 }), row({ date: '2025-01-05', total_time: 1, medevac: 3, bambi_drops: 1 })], today);
 eq('dust off och cargo: totalt, i år, förra året, månad', [D.casevac, D.medevac, D.patientsYtd, D.prev.patients, D.sling, D.bambi, D.dropsYtd, D.prev.drops, D.months[11].patients, D.months[11].drops], [2, 4, 3, 3, 4, 7, 10, 1, 3, 10]);
+const PR = crewProfiles([row({ date: '2026-11-20', total_time: 1, nvg: 1, rappels: 3 }), row({ date: '2026-03-02', total_time: 1, marksman_rounds: 50, nvg: 0.5 }), row({ date: '2025-06-01', total_time: 1, hoist_operator: 2 })], today);
+eq('profiler: bara genomförda, senast överst', PR.map((p) => p.key), ['nvg', 'rappel', 'marksman', 'hoist']);
+eq('profiler: årets total, månader, dagar sedan', [PR[0].ytd, PR[0].months[10], PR[0].months[2], PR[3].ytd, PR[0].daysAgo, daysAgoLabel(1)], [1.5, true, true, 0, 6, 'Yesterday']);
 eq('månadsserier', [P.months[0].ym, P.months[0].nvg], ['2025-12', 1]);
 eq('tom loggbok', [crewStats([], today).total, crewStats([], today).flights], [0, 0]);
 eq('fmtHM', [fmtHM(1.5), fmtHM(0), fmtHM(0.999)], ['1:30', '0:00', '1:00']);

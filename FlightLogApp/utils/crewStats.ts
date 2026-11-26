@@ -121,3 +121,52 @@ export function fmtHM(h: number): string {
   const total = Math.round(h * 60);
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
+
+// ── Profiler (Insights, förslag C, användarbeslut 2026-11-26) ─────────────────────────────────────────────
+// Varje typ av profil man någon gång genomfört (NVG, natt, förband, marksman, door gunnery, rappel, fast rope,
+// vinsch, rescue swimmer, CASEVAC, MEDEVAC, sling load, Bambi bucket): årets total, vilka av årets månader den
+// flögs, och hur många dagar sedan senaste gången. Sorterad med den senast genomförda överst. Nya typer i
+// crew_flights läggs till i PROFILES så växer listan.
+export type ProfileKey = 'nvg' | 'night' | 'formation' | 'marksman' | 'door' | 'rappel' | 'fastrope' | 'hoist' | 'swimmer' | 'casevac' | 'medevac' | 'sling' | 'bambi';
+type ProfileRow = CrewRow & { hoist_operator?: number; hoist_swimmer?: number; casevac?: number; medevac?: number; sling_loads?: number; bambi_drops?: number };
+export const PROFILES: { key: ProfileKey; name: string; unit: 'h' | 'fl' | ''; value: (r: ProfileRow) => number }[] = [
+  { key: 'nvg', name: 'NVG', unit: 'h', value: (r) => n(r.nvg) },
+  { key: 'night', name: 'Night', unit: 'h', value: (r) => n(r.night) },
+  { key: 'formation', name: 'Formation', unit: 'fl', value: (r) => (n(r.formation) ? 1 : 0) },
+  { key: 'marksman', name: 'Marksman', unit: '', value: (r) => n(r.marksman_rounds) },
+  { key: 'door', name: 'Door gunnery', unit: '', value: (r) => n(r.live_rounds) },
+  { key: 'rappel', name: 'Rappel', unit: '', value: (r) => n(r.rappels) },
+  { key: 'fastrope', name: 'Fast rope', unit: '', value: (r) => n(r.fast_ropes) },
+  { key: 'hoist', name: 'Hoist operator', unit: '', value: (r) => n(r.hoist_operator) },
+  { key: 'swimmer', name: 'Rescue swimmer', unit: '', value: (r) => n(r.hoist_swimmer) },
+  { key: 'casevac', name: 'CASEVAC', unit: '', value: (r) => n(r.casevac) },
+  { key: 'medevac', name: 'MEDEVAC', unit: '', value: (r) => n(r.medevac) },
+  { key: 'sling', name: 'Sling load', unit: '', value: (r) => n(r.sling_loads) },
+  { key: 'bambi', name: 'Bambi bucket', unit: '', value: (r) => n(r.bambi_drops) },
+];
+export type ProfileStat = { key: ProfileKey; name: string; unit: 'h' | 'fl' | ''; ytd: number; months: boolean[]; last: string; daysAgo: number };
+
+export function crewProfiles(rows: ProfileRow[], today: Date = new Date()): ProfileStat[] {
+  const year = String(today.getFullYear());
+  const t0 = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const out: ProfileStat[] = [];
+  for (const p of PROFILES) {
+    let ytd = 0, last = '';
+    const months = Array(12).fill(false) as boolean[];
+    for (const r of rows) {
+      const v = p.value(r);
+      if (!(v > 0) || !r.date) continue;
+      if (r.date > last) last = r.date;
+      if (r.date.startsWith(year)) { ytd += v; months[Number(r.date.slice(5, 7)) - 1] = true; }
+    }
+    if (!last) continue; // aldrig genomförd → visas inte
+    const [y, m, d] = last.split('-').map(Number);
+    const daysAgo = Math.max(0, Math.round((t0 - Date.UTC(y, m - 1, d)) / 86400000));
+    out.push({ key: p.key, name: p.name, unit: p.unit, ytd, months, last, daysAgo });
+  }
+  // Senast genomförd överst; samma dag → ordningen i PROFILES.
+  return out.sort((a, b) => b.last.localeCompare(a.last));
+}
+
+/** "Today", "Yesterday", "12 days ago". */
+export const daysAgoLabel = (d: number) => (d <= 0 ? 'Today' : d === 1 ? 'Yesterday' : `${d} days ago`);
