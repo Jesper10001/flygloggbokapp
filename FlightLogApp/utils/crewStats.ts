@@ -9,7 +9,7 @@ export type CrewRow = {
 
 export type Bucket = { key: string; hours: number; flights: number };
 export type MonthRow = { ym: string; hours: number; dark: number; rounds: number; nvg: number; night: number; ropes: number; formation: number };
-export type TypeStat = { type: string; hours: number; flights: number; last: string; nvg: number; rounds: number; formation: number; regs: { reg: string; hours: number; flights: number; last: string }[] };
+export type TypeStat = { type: string; hours: number; flights: number; first: string; last: string; nvg: number; rounds: number; ropes: number; formation: number; regs: { reg: string; hours: number; flights: number; last: string }[] };
 
 export type CrewStats = {
   flights: number;
@@ -80,9 +80,9 @@ export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats 
     add(roles, (r.role || '').toUpperCase(), h);
     const tk = (r.aircraft_type || '').trim().toUpperCase();
     if (tk) {
-      const t = types.get(tk) ?? { type: tk, hours: 0, flights: 0, last: '', nvg: 0, rounds: 0, formation: 0, regs: [] };
-      t.hours += h; t.flights++; if (d > t.last) t.last = d;
-      t.nvg += n(r.nvg); t.rounds += rounds; if (n(r.formation)) t.formation++;
+      const t = types.get(tk) ?? { type: tk, hours: 0, flights: 0, first: '', last: '', nvg: 0, rounds: 0, ropes: 0, formation: 0, regs: [] };
+      t.hours += h; t.flights++; if (d > t.last) t.last = d; if (d && (!t.first || d < t.first)) t.first = d;
+      t.nvg += n(r.nvg); t.rounds += rounds; t.ropes += n(r.rappels) + n(r.fast_ropes); if (n(r.formation)) t.formation++;
       const rk = (r.registration || '').trim().toUpperCase();
       if (rk) {
         let rg = t.regs.find((x) => x.reg === rk);

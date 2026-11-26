@@ -58,6 +58,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- Crew: procenten i sätets värmekarta står inne i fältet (en text i stället för två); raderna i THIS YEAR utan "this year" under namnet; Fleet visar bara typer med flygtid, har pilotens urklipp runt helikoptern (ensureAircraftCutout + fleetHold), ingen registreringslista, en Mission-grupp (skott, firning + fast rope) och First flight / Last flown längst ner som pilotens kort. Notes 242.
 - Crew Insights enligt förslag B "Kabinen i centrum": HeroTotals, YOUR SEAT som värmekarta av kabinen (SeatHeat, samma ritning som sätesväljaren), THIS YEAR med rad per moment (NVG, natt, skott, firning + fast rope, förband), 12-månaderskurva och ändring mot samma period förra året (crewStats: months med nvg/night/ropes/formation, prev), sedan roll och typer. Crew-dashboarden: årsraden (NVG/skott/förband) borttagen, typnamnet på Latest flight utan glöd. Notes 241.
 - Crew-dashboarden: korten och Log flight-raden ligger i lager över globen (zIndex 2, = pilot), så globens större canvas inte längre fångar trycken på Log flight. Latest flight-kortet för crew omgjort efter pilotens: typen i serif med mörkret tonat som NightRoute, modellen bredvid, nattrad med månen, roll och säte i klartext, remsan ROLE/SEAT/FORMATION/NVG/ROUNDS. Notes 240.
 - Crew Log flight: Your seat ritas som förslag A "Kabinplan" (bara kabinen ovanifrån, tryckbara SVG-fält Left/Middle/Right/Ramp); rutan Aircraft type visar bara huvudnamnet (HKP 16), listan visar modell och tillverkare. Notes 239.

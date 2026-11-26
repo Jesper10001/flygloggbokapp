@@ -128,9 +128,8 @@ export function CrewInsights() {
         <View style={{ paddingTop: 6 }}>
           {rows.map((r, i) => (
             <View key={r.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 14, borderTopWidth: i ? 1 : 0, borderTopColor: C.separator }}>
-              <View style={{ flex: 1, gap: 2 }}>
+              <View style={{ flex: 1 }}>
                 <Text style={{ color: C.text, fontSize: 14, fontWeight: '600' }}>{r.name}</Text>
-                <Text style={[st.cap8, { color: r.color }]}>THIS YEAR</Text>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
                 <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 3 }}>

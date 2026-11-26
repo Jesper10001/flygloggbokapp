@@ -70,12 +70,12 @@ export function SeatHeat({ pct }: { pct: Record<string, number> }) {
               {ramp ? (
                 <>
                   <SvgText x={z.lx} y={z.ly - 3} textAnchor="middle" fontFamily={FONT_MONO} fontSize={9} fontWeight="700" fill="#FFFFFF">{z.label}</SvgText>
-                  <SvgText x={z.lx} y={z.ly + 11} textAnchor="middle" fontFamily={FONT_MONO} fontSize={10} fontWeight="800" fill="#FFFFFF">{p}%</SvgText>
+                  <SvgText x={z.lx} y={z.ly + 11} textAnchor="middle" fontFamily={FONT_MONO} fontSize={10} fontWeight="800" fill="#FFFFFF">{`${p}%`}</SvgText>
                 </>
               ) : (
                 <>
                   <SvgText x={z.rect![0] + 10} y={z.ly + 3.5} fontFamily={FONT_MONO} fontSize={10} fontWeight="700" fill="#FFFFFF">{z.label}</SvgText>
-                  <SvgText x={z.rect![0] + z.rect![2] - 10} y={z.ly + 3.5} textAnchor="end" fontFamily={FONT_MONO} fontSize={11} fontWeight="800" fill="#FFFFFF">{p}%</SvgText>
+                  <SvgText x={z.rect![0] + z.rect![2] - 10} y={z.ly + 3.5} textAnchor="end" fontFamily={FONT_MONO} fontSize={11} fontWeight="800" fill="#FFFFFF">{`${p}%`}</SvgText>
                 </>
               )}
             </G>
