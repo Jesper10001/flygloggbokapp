@@ -8,10 +8,12 @@ import * as Haptics from 'expo-haptics';
 import { Colors } from '../../constants/colors';
 import { FONT_MONO } from '../logbook-page/tokens';
 
-const VW = 320, VH = 140;
-const HULL = '#2A4E74';
-type Zone = { key: string; label: string; rect?: [number, number, number, number]; path?: string; lx: number; ly: number };
-const ZONES: Zone[] = [
+export const VW = 320, VH = 140;
+export const HULL = '#2A4E74';
+export const HULL_PATH = 'M40 18 H250 Q306 18 306 70 Q306 122 250 122 H40 L14 104 V36 Z';
+export const WINDSCREEN_PATH = 'M262 26 Q296 34 296 70 Q296 106 262 114';
+export type Zone = { key: string; label: string; rect?: [number, number, number, number]; path?: string; lx: number; ly: number };
+export const ZONES: Zone[] = [
   { key: 'LEFT', label: 'LEFT', rect: [92, 26, 148, 28], lx: 166, ly: 40 },
   { key: 'MIDDLE', label: 'MIDDLE', rect: [92, 57, 148, 26], lx: 166, ly: 70 },
   { key: 'RIGHT', label: 'RIGHT', rect: [92, 86, 148, 28], lx: 166, ly: 100 },
@@ -23,9 +25,9 @@ export function SeatMap({ value, onChange }: { value: string; onChange: (seat: s
     <View style={{ width: '100%', aspectRatio: VW / VH, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.elevated, overflow: 'hidden' }}>
       <Svg width="100%" height="100%" viewBox={`0 0 ${VW} ${VH}`}>
         {/* skrovet: kabin, rundad nos, sned bakdel */}
-        <Path d="M40 18 H250 Q306 18 306 70 Q306 122 250 122 H40 L14 104 V36 Z" fill={Colors.card} stroke={HULL} strokeWidth={1.5} />
+        <Path d={HULL_PATH} fill={Colors.card} stroke={HULL} strokeWidth={1.5} />
         {/* vindrutan och skottet mot cockpit */}
-        <Path d="M262 26 Q296 34 296 70 Q296 106 262 114" fill="none" stroke={HULL} strokeWidth={1.2} />
+        <Path d={WINDSCREEN_PATH} fill="none" stroke={HULL} strokeWidth={1.2} />
         <Line x1={248} y1={26} x2={248} y2={114} stroke={HULL} strokeWidth={1} strokeDasharray="3 4" />
         {ZONES.map((z) => {
           const on = value === z.key;
@@ -43,6 +45,42 @@ export function SeatMap({ value, onChange }: { value: string; onChange: (seat: s
           );
         })}
         <SvgText x={300} y={12} textAnchor="end" fontFamily={FONT_MONO} fontSize={8} fontWeight="700" letterSpacing={1} fill={Colors.textMuted}>NOSE ▸</SvgText>
+      </Svg>
+    </View>
+  );
+}
+
+/** Insights: samma kabin som värmekarta. pct per säte (0–100) styr fyllnaden; texten visar säte och andel. */
+export function SeatHeat({ pct }: { pct: Record<string, number> }) {
+  return (
+    <View style={{ width: '100%', aspectRatio: VW / VH }}>
+      <Svg width="100%" height="100%" viewBox={`0 0 ${VW} ${VH}`}>
+        <Path d={HULL_PATH} fill={Colors.card} stroke={HULL} strokeWidth={1.5} />
+        <Path d={WINDSCREEN_PATH} fill="none" stroke={HULL} strokeWidth={1.2} />
+        {ZONES.map((z) => {
+          const p = Math.round(pct[z.key] || 0);
+          const fill = `rgba(0,200,232,${(0.08 + (p / 100) * 0.75).toFixed(3)})`;
+          const stroke = p >= 40 ? Colors.primary : Colors.border;
+          const ramp = !z.rect;
+          return (
+            <G key={z.key}>
+              {z.rect
+                ? <Rect x={z.rect[0]} y={z.rect[1]} width={z.rect[2]} height={z.rect[3]} rx={6} fill={fill} stroke={stroke} strokeWidth={1.2} />
+                : <Path d={z.path!} fill={fill} stroke={stroke} strokeWidth={1.2} />}
+              {ramp ? (
+                <>
+                  <SvgText x={z.lx} y={z.ly - 3} textAnchor="middle" fontFamily={FONT_MONO} fontSize={9} fontWeight="700" fill="#FFFFFF">{z.label}</SvgText>
+                  <SvgText x={z.lx} y={z.ly + 11} textAnchor="middle" fontFamily={FONT_MONO} fontSize={10} fontWeight="800" fill="#FFFFFF">{p}%</SvgText>
+                </>
+              ) : (
+                <>
+                  <SvgText x={z.rect![0] + 10} y={z.ly + 3.5} fontFamily={FONT_MONO} fontSize={10} fontWeight="700" fill="#FFFFFF">{z.label}</SvgText>
+                  <SvgText x={z.rect![0] + z.rect![2] - 10} y={z.ly + 3.5} textAnchor="end" fontFamily={FONT_MONO} fontSize={11} fontWeight="800" fill="#FFFFFF">{p}%</SvgText>
+                </>
+              )}
+            </G>
+          );
+        })}
       </Svg>
     </View>
   );

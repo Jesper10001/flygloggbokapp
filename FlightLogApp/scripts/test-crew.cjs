@@ -45,6 +45,10 @@ eq('säten sorterade efter timmar', S.seats.map((b) => b.key), ['LEFT', 'RIGHT',
 eq('12 månader, äldst först', [S.months.length, S.months[0].ym, S.months[11].ym], [12, '2025-12', '2026-11']);
 near('mörker i november = max(natt, NVG)', S.months[11].dark, 1.2);
 near('mörker kan inte bli mer än flygtiden', darkHours({ total_time: 1, night: 3, nvg: 2 }), 1);
+eq('förra året samma period (inget i datan)', [S.prev.nvg, S.prev.rounds], [0, 0]);
+const P = crewStats([row({ date: '2025-03-01', total_time: 1, nvg: 0.5, live_rounds: 100, formation: 1, rappels: 2 }), row({ date: '2025-12-01', total_time: 1, nvg: 1 })], today);
+eq('förra året till och med samma dag', [P.prev.nvg, P.prev.rounds, P.prev.formation, P.prev.ropes], [0.5, 100, 1, 2]);
+eq('månadsserier', [P.months[0].ym, P.months[0].nvg], ['2025-12', 1]);
 eq('tom loggbok', [crewStats([], today).total, crewStats([], today).flights], [0, 0]);
 eq('fmtHM', [fmtHM(1.5), fmtHM(0), fmtHM(0.999)], ['1:30', '0:00', '1:00']);
 

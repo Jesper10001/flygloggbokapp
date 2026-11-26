@@ -88,7 +88,6 @@ export default function CrewDashboardScreen() {
 
   const recent = flights.slice(0, 5);
   const zc = loadZoneColor(stress.zone);
-  const rounds = stats.marksmanYtd + stats.liveYtd;
 
   return (
     <View style={{ flex: 1 }}>
@@ -134,19 +133,6 @@ export default function CrewDashboardScreen() {
               </View>
             ))}
           </View>
-        </View>
-        {/* Årets nyckeltal för besättningen: NVG, skott, förband. */}
-        <View style={s.yearRow}>
-          {[
-            { l: 'NVG YTD', v: fmtHM(stats.nvgYtd), c: CREW_COLORS.nvg },
-            { l: 'ROUNDS YTD', v: String(rounds), c: CREW_COLORS.marksman },
-            { l: 'FORMATION', v: String(stats.formationFlights), c: CREW_COLORS.formation },
-          ].map((m, i) => (
-            <View key={m.l} style={[s.yearCell, i > 0 && { borderLeftWidth: 1, borderLeftColor: Colors.cardBorder }]}>
-              <Text style={[s.yearVal, { color: m.c }]}>{m.v}</Text>
-              <Text style={s.telReadoutLabel}>{m.l}</Text>
-            </View>
-          ))}
         </View>
       </View>
 
@@ -237,9 +223,6 @@ const s = StyleSheet.create({
   telReadout: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingVertical: 5, paddingHorizontal: 10, backgroundColor: Colors.background + 'CC', borderRadius: 8, borderWidth: 1, borderColor: Colors.cardBorder },
   telReadoutLabel: { fontSize: 10, fontWeight: '700', color: Colors.textMuted, letterSpacing: 1, fontFamily: 'Menlo' },
   telReadoutValue: { fontSize: 16, fontWeight: '800', fontFamily: FONT_LED7 },
-  yearRow: { flexDirection: 'row', backgroundColor: Colors.background + 'CC', borderRadius: 10, borderWidth: 1, borderColor: Colors.cardBorder },
-  yearCell: { flex: 1, alignItems: 'center', paddingVertical: 8, gap: 3 },
-  yearVal: { fontSize: 17, fontWeight: '800', fontFamily: FONT_LED7 },
   empty: { alignItems: 'center', gap: 6, paddingVertical: 22, paddingHorizontal: 30, borderRadius: 16, borderWidth: 1, borderStyle: 'dashed', borderColor: Colors.cardBorder },
   emptyTitle: { color: Colors.textPrimary, fontSize: 15, fontWeight: '700' },
   emptySub: { color: Colors.textSecondary, fontSize: 12.5, textAlign: 'center', lineHeight: 17 },

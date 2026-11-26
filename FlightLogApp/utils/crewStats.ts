@@ -8,6 +8,7 @@ export type CrewRow = {
 };
 
 export type Bucket = { key: string; hours: number; flights: number };
+export type MonthRow = { ym: string; hours: number; dark: number; rounds: number; nvg: number; night: number; ropes: number; formation: number };
 export type TypeStat = { type: string; hours: number; flights: number; last: string; nvg: number; rounds: number; formation: number; regs: { reg: string; hours: number; flights: number; last: string }[] };
 
 export type CrewStats = {
@@ -20,7 +21,9 @@ export type CrewStats = {
   formationFlights: number; formationHours: number; lead: number; trail: number;
   seats: Bucket[]; roles: Bucket[]; types: TypeStat[];
   // De senaste 12 månaderna, äldst först: timmar, mörker (natt + NVG utan dubbelräkning) och skott.
-  months: { ym: string; hours: number; dark: number; rounds: number }[];
+  months: MonthRow[];
+  // Samma period förra året (1 jan till samma dag): jämförelsen "vs last year" i Insights.
+  prev: { nvg: number; night: number; rounds: number; ropes: number; formation: number };
   monthly: Record<string, number>; // alla månader 'YYYY-MM' → timmar (Insights: pilotens HeroTotals med valbar period)
 };
 
@@ -38,11 +41,13 @@ export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats 
     flights: rows.length, total: 0, ytd: 0, m3: 0, m6: 0, m12: 0, night: 0, nvg: 0, nvgYtd: 0, nightYtd: 0,
     training: 0, operational: 0, marksman: 0, marksmanYtd: 0, live: 0, liveYtd: 0, rappels: 0, fastRopes: 0,
     rappelsYtd: 0, fastRopesYtd: 0, formationFlights: 0, formationHours: 0, lead: 0, trail: 0,
-    seats: [], roles: [], types: [], months: [], monthly: {},
+    seats: [], roles: [], types: [], months: [], monthly: {}, prev: { nvg: 0, night: 0, rounds: 0, ropes: 0, formation: 0 },
   };
   const seats = new Map<string, Bucket>(), roles = new Map<string, Bucket>(), types = new Map<string, TypeStat>();
-  const months = new Map<string, { ym: string; hours: number; dark: number; rounds: number }>();
-  for (let i = 11; i >= 0; i--) { const d = new Date(today.getFullYear(), today.getMonth() - i, 1); const ym = ymOf(d); months.set(ym, { ym, hours: 0, dark: 0, rounds: 0 }); }
+  const months = new Map<string, MonthRow>();
+  for (let i = 11; i >= 0; i--) { const d = new Date(today.getFullYear(), today.getMonth() - i, 1); const ym = ymOf(d); months.set(ym, { ym, hours: 0, dark: 0, rounds: 0, nvg: 0, night: 0, ropes: 0, formation: 0 }); }
+  const prevYear = String(today.getFullYear() - 1);
+  const prevEnd = `${prevYear}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const add = (m: Map<string, Bucket>, key: string, h: number) => {
     if (!key) return;
     const b = m.get(key) ?? { key, hours: 0, flights: 0 };
@@ -66,7 +71,12 @@ export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats 
       s.formationFlights++; s.formationHours += h;
       if (r.formation_pos === 'LEAD') s.lead++; else if (r.formation_pos === 'TRAIL' || r.formation_pos === 'WING') s.trail++; // WING = äldre namn
     }
-    add(seats, (r.seat || '').toUpperCase(), h);
+    if (d.startsWith(prevYear) && d <= prevEnd) {
+      s.prev.nvg += n(r.nvg); s.prev.night += n(r.night); s.prev.rounds += rounds;
+      s.prev.ropes += n(r.rappels) + n(r.fast_ropes); if (n(r.formation)) s.prev.formation++;
+    }
+    const seatKey = (r.seat || '').toUpperCase();
+    add(seats, seatKey === 'CABIN' ? 'MIDDLE' : seatKey, h); // CABIN = äldre namn på mitten
     add(roles, (r.role || '').toUpperCase(), h);
     const tk = (r.aircraft_type || '').trim().toUpperCase();
     if (tk) {
@@ -83,7 +93,10 @@ export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats 
     }
     if (d.length >= 7) s.monthly[d.slice(0, 7)] = (s.monthly[d.slice(0, 7)] || 0) + h;
     const mb = months.get(d.slice(0, 7));
-    if (mb) { mb.hours += h; mb.dark += darkHours(r); mb.rounds += rounds; }
+    if (mb) {
+      mb.hours += h; mb.dark += darkHours(r); mb.rounds += rounds; mb.nvg += n(r.nvg); mb.night += n(r.night);
+      mb.ropes += n(r.rappels) + n(r.fast_ropes); if (n(r.formation)) mb.formation++;
+    }
   }
   const byHours = (a: { hours: number }, b: { hours: number }) => b.hours - a.hours;
   s.seats = [...seats.values()].sort(byHours);

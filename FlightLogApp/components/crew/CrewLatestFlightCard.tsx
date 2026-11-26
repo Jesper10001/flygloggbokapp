@@ -1,8 +1,7 @@
 // "LATEST FLIGHT" för crew-dashboarden, byggt som pilotens LatestFlightCard: samma gradientkort, rubrikrad
 // (LATEST FLIGHT —— datum), stor serif-rad med flygtiden till höger, nattraden med månen, en klartextrad och
 // 5-cellsremsan med guldetiketter. Anpassat för crew:
-//   • serif-raden är helikoptertypen (där piloten har ICAO → ICAO). Den mörka delen av flygningen tonas i
-//     NIGHT_FILL från slutet av ordet, som pilotens NightRoute gör med rutten.
+//   • serif-raden är helikoptertypen i vitt (där piloten har ICAO → ICAO), utan nattoning eller glöd.
 //   • nattraden: andel i mörker, NVG-tid, förband och skott.
 //   • klartextraden: roll och säte, sedan besättningen.
 //   • remsan: ROLE · SEAT · FORMATION · NVG · ROUNDS.
@@ -23,25 +22,6 @@ export function crewDateLabel(iso: string): string {
   const [y, m, d] = (iso || '').split('-').map(Number);
   if (!y || !m || !d) return iso || '';
   return `${String(d).padStart(2, '0')} ${MON[m - 1]} ${String(y).slice(2)}`;
-}
-
-/** Typen i serif, där sista andelen (mörkret) lyser i NIGHT_FILL med glöd — samma uttryck som NightRoute. */
-function DarkWord({ word, darkFrac, size }: { word: string; darkFrac: number; size: number }) {
-  const chars = [...word];
-  const start = chars.length * (1 - Math.max(0, Math.min(1, darkFrac)));
-  return (
-    <Text numberOfLines={1} style={{ flexShrink: 1 }}>
-      {chars.map((ch, i) => {
-        const dark = darkFrac > 0 && i >= start - 0.0001 && ch !== ' ';
-        return (
-          <Text key={i} style={{
-            fontFamily: FONT_SERIF, fontSize: size, fontWeight: '600', color: dark ? NIGHT_FILL : Colors.textPrimary,
-            ...(dark ? { textShadowColor: NIGHT_FILL + '66', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 8 } : null),
-          }}>{ch}</Text>
-        );
-      })}
-    </Text>
-  );
 }
 
 export function CrewLatestFlightCard({ flight: f, accent, onPress, showLabel = true }: {
@@ -84,7 +64,7 @@ export function CrewLatestFlightCard({ flight: f, accent, onPress, showLabel = t
         {/* typ + tid (= rutt + block) */}
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingBottom: 6 }}>
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: 8, minWidth: 0 }}>
-            <DarkWord word={preset?.type ?? (f.aircraft_type || 'Helicopter')} darkFrac={f.total_time > 0 ? dark / f.total_time : 0} size={30} />
+            <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: FONT_SERIF, fontSize: 30, fontWeight: '600', color: Colors.textPrimary }}>{preset?.type ?? (f.aircraft_type || 'Helicopter')}</Text>
             {preset ? <Text numberOfLines={1} style={{ fontFamily: FONT_MONO, fontSize: 11, fontWeight: '700', color: accent }}>{preset.model}</Text> : null}
           </View>
           <View style={{ alignItems: 'flex-end' }}>

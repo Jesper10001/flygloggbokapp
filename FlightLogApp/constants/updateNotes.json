@@ -2,6 +2,14 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 241,
+      "date": "2026-11-26",
+      "notes": [
+        "New: Crew Insights show where you sit as a heat map of the cabin, and your NVG, night, rounds, rappels and formation this year with a 12-month curve and the change from last year.",
+        "Improved: The crew dashboard is cleaner. This year's NVG, rounds and formation moved to Insights, and the aircraft name on the latest flight no longer glows."
+      ]
+    },
+    {
       "id": 240,
       "date": "2026-11-26",
       "notes": [
