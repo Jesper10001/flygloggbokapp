@@ -7,7 +7,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '../../constants/colors';
 import type { CrewFlight } from '../../db/crew';
 import { parseCrew } from '../../db/crew';
-import { seatShort } from '../../constants/crew';
+import { seatShort, formationPos } from '../../constants/crew';
+import { crewPreset } from '../../constants/crewAircraft';
 import { FONT_SERIF, FONT_MONO, NIGHT_FILL } from '../logbook-page/tokens';
 import { useTimeFormat } from '../../hooks/useTimeFormat';
 import { fmtHM } from '../../utils/crewStats';
@@ -27,7 +28,7 @@ export function CrewLatestFlightCard({ flight: f, accent, onPress, showLabel = t
   const rounds = (f.marksman_rounds || 0) + (f.live_rounds || 0);
   const caption = [
     f.nvg > 0 ? `NVG ${fmtHM(f.nvg)}` : f.night > 0 ? `Night ${fmtHM(f.night)}` : '',
-    f.formation ? `Formation${f.formation_pos ? ` · ${f.formation_pos.toLowerCase()}` : ''}` : '',
+    f.formation ? `Formation${f.formation_pos ? ` · ${formationPos(f.formation_pos).toLowerCase()}` : ''}` : '',
     rounds > 0 ? `${rounds} rounds` : '',
     f.rappels > 0 ? `${f.rappels} rappel` : '',
     f.fast_ropes > 0 ? `${f.fast_ropes} fast rope` : '',
@@ -36,7 +37,7 @@ export function CrewLatestFlightCard({ flight: f, accent, onPress, showLabel = t
   const strip: [string, string][] = [
     ['Role', f.role || '—'],
     ['Seat', seatShort(f.seat)],
-    ['Aircraft', f.registration || '—'],
+    ['Model', crewPreset(f.aircraft_type)?.model || f.registration || '—'],
     ['NVG', f.nvg > 0 ? fmtHM(f.nvg) : '—'],
     ['Rounds', rounds ? String(rounds) : '—'],
   ];

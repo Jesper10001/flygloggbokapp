@@ -17,7 +17,8 @@ type SeedRow = [string, string, string, string, number, number, string?, (number
 const WORLD: ThumbRegion = { latitude: 20, longitude: 10, latitudeDelta: 150, longitudeDelta: 150 };
 
 // asButton: liten pill-knapp (öppnar samma modal) — används i globens övre högra hörn på dashboarden.
-export function GlobalMapButton({ asButton = false }: { asButton?: boolean } = {}) {
+// noLogbook: crew-loggboken — vyn och kartan utan pilotens besökta flygplatser.
+export function GlobalMapButton({ asButton = false, noLogbook = false }: { asButton?: boolean; noLogbook?: boolean } = {}) {
   const [open, setOpen] = useState(false);
   const [region, setRegion] = useState<ThumbRegion>(WORLD);
   const [flags, setFlags] = useState<{ cc: string; lat: number; lon: number; count: number }[]>([]);
@@ -29,7 +30,7 @@ export function GlobalMapButton({ asButton = false }: { asButton?: boolean } = {
 
       // Kontinent + region utifrån DINA besökta flygplatser (så vyn hamnar där du varit, t.ex.
       // Västeuropa — inte skevt österut mot Ryssland som annars ligger i Europa-listan).
-      const counts = await getAirportLandingCounts();
+      const counts = noLogbook ? {} : await getAirportLandingCounts();
       const byIcao = new Map(seed.map((r) => [r[0], r] as const));
       const visitedRows = Object.keys(counts).map((ic) => byIcao.get(ic)).filter(Boolean) as SeedRow[];
       const { region: vReg, rows: contRows } = topContinentThumb(visitedRows);
@@ -73,7 +74,7 @@ export function GlobalMapButton({ asButton = false }: { asButton?: boolean } = {
           </View>
           <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.5)" />
         </TouchableOpacity>
-        <GlobalMapModal visible={open} onClose={() => setOpen(false)} />
+        <GlobalMapModal visible={open} onClose={() => setOpen(false)} noLogbook={noLogbook} />
       </>
     );
   }
@@ -102,7 +103,7 @@ export function GlobalMapButton({ asButton = false }: { asButton?: boolean } = {
         <View style={styles.label}><Text style={styles.labelTxt}>Global map</Text></View>
         <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setOpen(true)} activeOpacity={0.85} />
       </View>
-      <GlobalMapModal visible={open} onClose={() => setOpen(false)} />
+      <GlobalMapModal visible={open} onClose={() => setOpen(false)} noLogbook={noLogbook} />
     </>
   );
 }

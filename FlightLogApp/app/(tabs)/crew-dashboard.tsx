@@ -1,8 +1,11 @@
 // Crew-dashboarden (helikopterbesättning): samma uppbyggnad som pilotens och drönarens dashboard. Väder vid dragning
 // nedåt (närmaste station från positionen, som drönaren), WORKLOAD-panelen med Flight load (samma beräkning,
 // crew-tid), senaste flygningarna som karusell och Log flight-raden: Import CSV · Log flight · Logbook.
-import { useCallback, useRef, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, RefreshControl } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, RefreshControl, Animated } from 'react-native';
+import { DashboardGlobe } from '../../components/DashboardGlobe';
+import { GlobalMapButton } from '../../components/GlobalMapButton';
+import { AirportQuickSearch } from '../../components/AirportQuickSearch';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
@@ -50,6 +53,15 @@ export default function CrewDashboardScreen() {
   const [wxPickerOpen, setWxPickerOpen] = useState(false);
   const tabSpace = useTabBarSpace();
   const scrollRef = useRef<ScrollView>(null);
+  // Globen och kartmenyn (= pilotens dashboard): enkel-tryck på globen fäller ut Global map + flygplatssökning.
+  // Ingen "Visited airports" och inga pilotdata (noLogbook): crew-loggboken har inga platser.
+  const [globeGrabbed, setGlobeGrabbed] = useState(false);
+  const [globeMenuOpen, setGlobeMenuOpen] = useState(false);
+  const globeMenuAnim = useRef(new Animated.Value(0)).current;
+  const kbShift = useRef(new Animated.Value(0)).current; // uppflytt när sökrutan fokuseras
+  useEffect(() => {
+    Animated.timing(globeMenuAnim, { toValue: globeMenuOpen ? 1 : 0, duration: globeMenuOpen ? 240 : 160, useNativeDriver: true }).start();
+  }, [globeMenuOpen, globeMenuAnim]);
 
   useFocusEffect(useCallback(() => {
     load();
@@ -79,7 +91,10 @@ export default function CrewDashboardScreen() {
   const rounds = stats.marksmanYtd + stats.liveYtd;
 
   return (
+    <View style={{ flex: 1 }}>
+    <Animated.View style={{ flex: 1, transform: [{ translateY: kbShift }] }}>
     <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 16, paddingBottom: tabSpace + 12 }}
+      scrollEnabled={!globeGrabbed}
       keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={false} tintColor="transparent" onRefresh={async () => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
@@ -174,12 +189,37 @@ export default function CrewDashboardScreen() {
         </TouchableOpacity>
       </View>
 
+      {/* ── Globen + kartmenyn (= pilot), utan Visited airports ── */}
+      <View style={{ marginTop: 8, marginHorizontal: -12, alignItems: 'center', zIndex: 1 }}>
+        <View style={{ width: '100%', alignItems: 'center' }}>
+          <DashboardGlobe noLogbook onGrab={setGlobeGrabbed} onTap={() => setGlobeMenuOpen((v) => !v)} />
+          <Animated.View pointerEvents={globeMenuOpen ? 'auto' : 'none'}
+            style={{
+              position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center',
+              opacity: globeMenuAnim,
+              transform: [{ translateY: globeMenuAnim.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
+            }}>
+            <View style={{ width: '82%', maxWidth: 320, gap: 10 }}>
+              <TouchableOpacity onPress={() => setGlobeMenuOpen(false)} activeOpacity={0.85} hitSlop={10}
+                style={{ alignSelf: 'flex-start', width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(6,11,22,0.85)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)' }}>
+                <Ionicons name="close" size={18} color="#fff" />
+              </TouchableOpacity>
+              <GlobalMapButton asButton noLogbook />
+              <AirportQuickSearch noLogbook onPick={() => setGlobeMenuOpen(false)}
+                onFocusShift={(dy) => Animated.timing(kbShift, { toValue: -dy, duration: 260, useNativeDriver: true }).start()} />
+            </View>
+          </Animated.View>
+        </View>
+      </View>
+
       {/* Uppdateringsrutorna (= pilot och drönare): "update available", "ready" och "applied". */}
       <UpdateAvailableModal />
       <UpdateReadyDialog />
       <UpdateAppliedModal />
       <AirportPickerModal visible={wxPickerOpen} onClose={() => setWxPickerOpen(false)} initialIcao={wx?.metarStation ?? wx?.tafStation ?? null} />
     </ScrollView>
+    </Animated.View>
+    </View>
   );
 }
 

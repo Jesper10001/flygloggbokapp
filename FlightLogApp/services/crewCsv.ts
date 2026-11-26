@@ -22,7 +22,7 @@ const ALIASES: [Field, string[]][] = [
   ['nvg', ['nvg', 'nvgtime', 'nvgtid', 'nightvision', 'mörkerglasögon', 'bv']],
   ['training', ['training', 'övning', 'ovning', 'utbildning', 'type of flight', 'flighttype']],
   ['formation', ['formation', 'förband', 'forband', 'förbandsflygning', 'forbandsflygning']],
-  ['formation_pos', ['position', 'formationposition', 'leadwing', 'plats i förband', 'förbandsplats']],
+  ['formation_pos', ['position', 'formationposition', 'leadwing', 'leadtrail', 'plats i förband', 'förbandsplats']],
   ['role', ['role', 'roll', 'function', 'funktion', 'crewrole', 'besättningsroll']],
   ['seat', ['seat', 'säte', 'sate', 'position i hkp', 'door', 'dörr']],
   ['marksman_rounds', ['marksman', 'marksmanrounds', 'marksmanshots', 'prickskytte', 'prickskytteskott', 'sniper', 'sniperrounds']],
@@ -108,12 +108,12 @@ export function parseCrewCsv(text: string): CrewCsvResult {
         case 'training': r.training = yes(v) ? 1 : 0; break;
         case 'formation': {
           const u = v.trim().toUpperCase();
-          if (u === 'LEAD' || u === 'WING') { r.formation = 1; r.formation_pos = u; } else r.formation = yes(v) ? 1 : 0;
+          if (u === 'LEAD' || u === 'WING' || u === 'TRAIL') { r.formation = 1; r.formation_pos = u === 'LEAD' ? 'LEAD' : 'TRAIL'; } else r.formation = yes(v) ? 1 : 0;
           break;
         }
-        case 'formation_pos': { const u = v.trim().toUpperCase(); if (u.startsWith('L')) r.formation_pos = 'LEAD'; else if (u.startsWith('W')) r.formation_pos = 'WING'; break; }
+        case 'formation_pos': { const u = v.trim().toUpperCase(); if (u.startsWith('L')) r.formation_pos = 'LEAD'; else if (u.startsWith('W') || u.startsWith('T')) r.formation_pos = 'TRAIL'; break; }
         case 'role': r.role = v.trim().toUpperCase(); break;
-        case 'seat': r.seat = v.trim().toUpperCase(); break;
+        case 'seat': { const u = v.trim().toUpperCase(); r.seat = /^(L|LEFT|VÄNSTER|VANSTER|L DOOR|LEFT DOOR)$/.test(u) ? 'LEFT' : /^(R|RIGHT|HÖGER|HOGER|R DOOR|RIGHT DOOR)$/.test(u) ? 'RIGHT' : /^(M|MIDDLE|MITTEN|MITT|CABIN|KABIN)$/.test(u) ? 'MIDDLE' : /^(RAMP|RAMPEN)$/.test(u) ? 'RAMP' : u; break; }
         case 'marksman_rounds': r.marksman_rounds = int(v); break;
         case 'live_rounds': r.live_rounds = int(v); break;
         case 'rappels': r.rappels = int(v); break;

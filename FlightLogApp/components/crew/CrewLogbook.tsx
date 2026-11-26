@@ -23,7 +23,10 @@ import { useTimeFormat } from '../../hooks/useTimeFormat';
 import { useCrewFlightStore } from '../../store/crewFlightStore';
 import { parseCrew, type CrewFlight } from '../../db/crew';
 import { fmtHM, type TypeStat } from '../../utils/crewStats';
-import { seatShort, CREW_COLORS } from '../../constants/crew';
+import { seatShort, CREW_COLORS, formationPos } from '../../constants/crew';
+import { CREW_AIRCRAFT, crewPreset, crewTypeLabel, type CrewAircraftPreset } from '../../constants/crewAircraft';
+import { PhotoCreditLabel } from '../PhotoCreditLabel';
+import { Image } from 'react-native';
 import { crewDateLabel } from './CrewLatestFlightCard';
 
 type LogView = 'list' | 'fleet';
@@ -128,10 +131,10 @@ function CrewFlightRow({ flight: f, accent, onPress }: { flight: CrewFlight; acc
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-          <Text style={{ fontFamily: FONT_MONO, fontSize: 14, fontWeight: '700', color: Colors.textPrimary, letterSpacing: 0.3 }}>{f.aircraft_type || 'Helicopter'}</Text>
+          <Text style={{ fontFamily: FONT_MONO, fontSize: 14, fontWeight: '700', color: Colors.textPrimary, letterSpacing: 0.3 }}>{f.aircraft_type ? crewTypeLabel(f.aircraft_type) : 'Helicopter'}</Text>
           {f.night > 0 ? <Badge color={NIGHT_BADGE} ion="moon" /> : null}
           {f.nvg > 0 ? <Badge color={NVG_BADGE} mci="binoculars" /> : null}
-          {f.formation ? <Badge color={CREW_COLORS.formation} label={f.formation_pos || 'FORM'} /> : null}
+          {f.formation ? <Badge color={CREW_COLORS.formation} label={formationPos(f.formation_pos) || 'FORM'} /> : null}
           {rounds > 0 ? <Badge color={CREW_COLORS.marksman} mci="target" label={String(rounds)} /> : null}
           {ropes > 0 ? <Badge color={CREW_COLORS.fastRope} mci="arrow-down-bold" label={String(ropes)} /> : null}
           {f.training ? <Badge color={CREW_COLORS.training} label="TRN" /> : null}
@@ -156,8 +159,24 @@ function CrewFleet({ headerRight }: { headerRight: React.ReactNode }) {
   const stats = useCrewFlightStore((s) => s.stats);
   const tabSpace = useTabBarSpace();
   const [page, setPage] = useState(0);
-  const types = [...stats.types].sort((a, b) => b.last.localeCompare(a.last));
-  const regs = types.reduce((n, t) => n + t.regs.length, 0);
+  // Förvalen (HKP 14/15/16) finns alltid i Fleet, med bild och spec; egna typer läggs till när de flugits.
+  // Flugna typer först (senast flugen först), sedan förval som inte flugits än.
+  const types = useMemo(() => {
+    const out: { t: TypeStat; preset: CrewAircraftPreset | null }[] = [];
+    const used = new Set<string>();
+    for (const p of CREW_AIRCRAFT) {
+      const hit = stats.types.filter((t) => crewPreset(t.type)?.type === p.type);
+      hit.forEach((h) => used.add(h.type));
+      const t: TypeStat = hit.reduce<TypeStat>((a, h) => ({
+        ...a, hours: a.hours + h.hours, flights: a.flights + h.flights, nvg: a.nvg + h.nvg, rounds: a.rounds + h.rounds,
+        formation: a.formation + h.formation, last: h.last > a.last ? h.last : a.last, regs: [...a.regs, ...h.regs],
+      }), { type: p.type, hours: 0, flights: 0, last: '', nvg: 0, rounds: 0, formation: 0, regs: [] });
+      out.push({ t, preset: p });
+    }
+    for (const t of stats.types) if (!used.has(t.type)) out.push({ t, preset: null });
+    return out.sort((a, b) => (b.t.last || '').localeCompare(a.t.last || ''));
+  }, [stats.types]);
+  const regs = types.reduce((n, x) => n + x.t.regs.length, 0);
   const pageW = width - 28;
 
   return (
@@ -177,15 +196,15 @@ function CrewFleet({ headerRight }: { headerRight: React.ReactNode }) {
             <Text style={{ fontSize: 13, color: Colors.textSecondary, textAlign: 'center', marginTop: 4 }}>Your fleet builds itself from your flights: log a flight with an aircraft type and it shows up here.</Text>
           </View>
         ) : types.length === 1 ? (
-          <TypeCard t={types[0]} accent={accent} />
+          <TypeCard t={types[0].t} preset={types[0].preset} accent={accent} />
         ) : (
           <>
             <AutoHeightPager pageWidth={pageW} pagingEnabled decelerationRate="fast"
               onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / pageW))}>
-              {types.map((t) => <TypeCard key={t.type} t={t} accent={accent} />)}
+              {types.map((x) => <TypeCard key={x.t.type} t={x.t} preset={x.preset} accent={accent} />)}
             </AutoHeightPager>
             <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 12 }}>
-              {types.map((t, i) => <View key={t.type} style={{ width: i === page ? 18 : 6, height: 6, borderRadius: 3, backgroundColor: i === page ? accent : Colors.border }} />)}
+              {types.map((x, i) => <View key={x.t.type} style={{ width: i === page ? 18 : 6, height: 6, borderRadius: 3, backgroundColor: i === page ? accent : Colors.border }} />)}
             </View>
           </>
         )}
@@ -194,9 +213,29 @@ function CrewFleet({ headerRight }: { headerRight: React.ReactNode }) {
   );
 }
 
-/** Typkort i FleetCards stil: banner, modell + timmar i serif, Stat-grupper och registreringar. */
-function TypeCard({ t, accent }: { t: TypeStat; accent: string }) {
+/** Typkort i FleetCards stil: banner (förvalens bild med kredit), modell + timmar i serif, Stat-grupper och
+ *  registreringar. Förvalen har Performance och Specs ur Wikipedia (constants/crewAircraft). */
+function TypeCard({ t, preset, accent }: { t: TypeStat; preset: CrewAircraftPreset | null; accent: string }) {
+  const n = (v: number, d = 0) => (v ? v.toLocaleString('en-US', { maximumFractionDigits: d }).replace(/,/g, ' ') : '');
+  const specGroups: { g: string; icon: keyof typeof Ionicons.glyphMap; items: { label: string; value: string; unit: string }[] }[] = preset ? [
+    { g: 'Performance', icon: 'speedometer-outline', items: [
+      { label: 'Cruise', value: n(preset.cruiseKt), unit: 'kt' },
+      { label: 'VNE', value: n(preset.vneKt), unit: 'kt' },
+      { label: 'Max', value: n(preset.maxKt), unit: 'kt' },
+    ] },
+    { g: 'Weights', icon: 'barbell-outline', items: [
+      { label: 'MTOW', value: n(preset.mtowKg), unit: 'kg' },
+      { label: 'Empty', value: n(preset.emptyKg), unit: 'kg' },
+      { label: 'Rotor', value: n(preset.rotorM, 1), unit: 'm' },
+    ] },
+    { g: 'Range & endurance', icon: 'navigate-outline', items: [
+      { label: 'Range', value: n(preset.rangeNm), unit: 'NM' },
+      { label: 'Endurance', value: n(preset.enduranceH, 1), unit: 'h' },
+      { label: 'Ceiling', value: n(preset.ceilingFt), unit: 'ft' },
+    ] },
+  ] : [];
   const groups: { g: string; icon: keyof typeof Ionicons.glyphMap; items: { label: string; value: string; unit: string }[] }[] = [
+    ...specGroups,
     { g: 'Crew time', icon: 'time-outline', items: [
       { label: 'Flights', value: String(t.flights), unit: '' },
       { label: 'NVG', value: fmtHM(t.nvg), unit: 'h' },
@@ -204,22 +243,31 @@ function TypeCard({ t, accent }: { t: TypeStat; accent: string }) {
     ] },
     { g: 'Rounds fired', icon: 'locate-outline', items: [
       { label: 'Rounds', value: String(t.rounds), unit: '' },
-      { label: 'Last flown', value: crewDateLabel(t.last), unit: '' },
+      { label: 'Last flown', value: t.last ? crewDateLabel(t.last) : '—', unit: '' },
     ] },
   ];
   return (
     <View style={{ backgroundColor: Colors.card, borderWidth: 1, borderColor: Colors.border, borderRadius: 18, overflow: 'hidden' }}>
-      <View style={{ height: 110, overflow: 'hidden', backgroundColor: Colors.elevated }}>
-        <LinearGradient colors={[Colors.card + '00', Colors.card + '88', Colors.card]} locations={[0.38, 0.78, 1]}
-          style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} pointerEvents="none" />
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <MaterialCommunityIcons name="helicopter" size={30} color={Colors.textMuted} />
+      <View style={{ position: 'relative' }}>
+        <View style={{ height: 110, overflow: 'hidden', backgroundColor: Colors.elevated }}>
+          {preset ? <Image source={{ uri: preset.image }} style={{ position: 'absolute', left: 0, right: 0, top: -20, height: 170 }} resizeMode="cover" /> : null}
+          <LinearGradient colors={[Colors.card + '00', Colors.card + '88', Colors.card]} locations={[0.38, 0.78, 1]}
+            style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} pointerEvents="none" />
+          {!preset ? (
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+              <MaterialCommunityIcons name="helicopter" size={30} color={Colors.textMuted} />
+            </View>
+          ) : null}
         </View>
+        {preset ? <PhotoCreditLabel credit={preset.credit} /> : null}
       </View>
       <View style={{ paddingHorizontal: 15, paddingBottom: 14, paddingTop: 13 }}>
         <View style={{ marginBottom: 3, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: Colors.separator }}>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10 }}>
-            <Text numberOfLines={1} style={{ flex: 1, fontFamily: FONT_SERIF, fontSize: 27, fontWeight: '600', color: Colors.textPrimary, letterSpacing: -0.3 }}>{t.type}</Text>
+            <View style={{ flex: 1 }}>
+              <Text numberOfLines={1} style={{ fontFamily: FONT_SERIF, fontSize: 27, fontWeight: '600', color: Colors.textPrimary, letterSpacing: -0.3 }}>{t.type}</Text>
+              {preset ? <Text numberOfLines={1} style={{ fontSize: 12, color: Colors.textMuted, marginTop: 3 }}>{preset.maker} {preset.model}</Text> : null}
+            </View>
             <Text style={{ fontFamily: FONT_SERIF, fontSize: 24, fontWeight: '600', color: Colors.textPrimary, letterSpacing: -0.3 }}>
               {fmtHM(t.hours)}<Text style={{ fontFamily: FONT_MONO, fontSize: 10.5, fontWeight: '700', color: accent }}> h</Text>
             </Text>

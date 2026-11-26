@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 239,
+      "date": "2026-11-26",
+      "notes": [
+        "New: Crew Log flight has HKP 14, HKP 15 and HKP 16 ready to pick, and you choose your seat on a top view of the cabin: left, middle, right or ramp.",
+        "Improved: Your role is a list with full names, Crew chief by default. Formation positions are Lead and Trail.",
+        "New: The crew dashboard has the globe and the Global map, without visited airports."
+      ]
+    },
+    {
       "id": 238,
       "date": "2026-11-26",
       "notes": [

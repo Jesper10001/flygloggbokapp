@@ -226,7 +226,8 @@ async function loadGlobeData(): Promise<{ rings: Ring[]; arcs: Arc[]; heat: Heat
   return { rings, arcs: arcs.slice(0, 500), heat };
 }
 
-export function DashboardGlobe({ onGrab, onMetrics, onTap, showHint = true, demoAirports }: { onGrab?: (grabbing: boolean) => void; onMetrics?: (radiusPx: number) => void; onTap?: () => void; showHint?: boolean; demoAirports?: { lat: number; lng: number }[] } = {}) {
+// noLogbook: globen utan pilotens flygdata (crew-loggboken) — bara jorden, inga ringar, rutter eller heatmap.
+export function DashboardGlobe({ onGrab, onMetrics, onTap, showHint = true, demoAirports, noLogbook = false }: { onGrab?: (grabbing: boolean) => void; onMetrics?: (radiusPx: number) => void; onTap?: () => void; showHint?: boolean; demoAirports?: { lat: number; lng: number }[]; noLogbook?: boolean } = {}) {
   const W = Dimensions.get('window').width;
   // Canvasen görs 50% bredare/högre än skärmen så globen kan bleeda ut över alla kanter (som en
   // bakgrund) — den hårda WebView-kanten hamnar utanför skärmen och klipper aldrig halon.
@@ -251,6 +252,7 @@ export function DashboardGlobe({ onGrab, onMetrics, onTap, showHint = true, demo
   // demoAirports (onboarding): visa en kurerad uppsättning ripple-ringar i stället för användarens
   // flygdata, och lås läget till 'rings' (inga arcs/heat att cykla till).
   useEffect(() => {
+    if (noLogbook) { setInitial({ rings: [], arcs: [], heat: [] }); return; }
     if (demoAirports && demoAirports.length) {
       const rings: Ring[] = demoAirports.map((a, i) => ({
         lat: a.lat, lng: a.lng, maxR: 3, propagationSpeed: 2, repeatPeriod: 1100 + (i % 7) * 90,
@@ -263,7 +265,7 @@ export function DashboardGlobe({ onGrab, onMetrics, onTap, showHint = true, demo
 
   // Pusha uppdaterad data in i den redan laddade globen (utan reload) när flighter ändras/fokus.
   const pushUpdate = useCallback(async () => {
-    if (demoAirports) return; // onboarding-demo → statiska ringar, ingen live-uppdatering
+    if (demoAirports || noLogbook) return; // onboarding-demo/crew → ingen live-uppdatering från pilotens flygningar
     if (!ready.current || !webRef.current) return;
     try {
       // Oförändrad databas → globen har redan rätt data (läste annars alla flygningar vid varje fokus)
@@ -274,13 +276,13 @@ export function DashboardGlobe({ onGrab, onMetrics, onTap, showHint = true, demo
       const js = `window.__updateGlobe && window.__updateGlobe(${JSON.stringify(JSON.stringify(rings))}, ${JSON.stringify(JSON.stringify(arcs))}, ${JSON.stringify(JSON.stringify(heat))}); true;`;
       webRef.current.injectJavaScript(js);
     } catch {}
-  }, [demoAirports]);
+  }, [demoAirports, noLogbook]);
 
   useEffect(() => { pushUpdate(); }, [flightCount, pushUpdate]);
   // HTML:en (med inbäddat bibliotek + texturer, några MB) byggs EN gång — samma sträng mellan renderingar
   // → WebViewn laddas aldrig om och strängen byggs inte om vid varje render.
   const html = useMemo(
-    () => (initial && assets ? buildHtml(assets, initial.rings, initial.arcs, initial.heat, VIEW, !!demoAirports) : null),
+    () => (initial && assets ? buildHtml(assets, initial.rings, initial.arcs, initial.heat, VIEW, !!demoAirports || noLogbook) : null),
     [initial, assets], // eslint-disable-line react-hooks/exhaustive-deps
   );
   useFocusEffect(useCallback(() => { pushUpdate(); }, [pushUpdate]));

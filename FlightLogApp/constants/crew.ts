@@ -10,20 +10,22 @@ export const CREW_ROLES: { key: string; label: string; long: string }[] = [
   { key: 'OTHER', label: 'OTHER', long: 'Other' },
 ];
 
-/** Ditt säte i helikoptern. */
+/** Ditt säte i helikoptern (sätesskissen ovanifrån i Log flight). Äldre värden (CABIN, COCKPIT) visas med egen text. */
 export const CREW_SEATS: { key: string; label: string; short: string }[] = [
-  { key: 'LEFT', label: 'Left door', short: 'L DOOR' },
-  { key: 'RIGHT', label: 'Right door', short: 'R DOOR' },
-  { key: 'CABIN', label: 'Cabin', short: 'CABIN' },
+  { key: 'LEFT', label: 'Left', short: 'LEFT' },
+  { key: 'RIGHT', label: 'Right', short: 'RIGHT' },
+  { key: 'MIDDLE', label: 'Middle', short: 'MIDDLE' },
   { key: 'RAMP', label: 'Ramp', short: 'RAMP' },
-  { key: 'COCKPIT', label: 'Cockpit', short: 'COCKPIT' },
 ];
+const OLD_SEATS: Record<string, string> = { CABIN: 'Middle', COCKPIT: 'Cockpit' };
 
 /** Övrig besättning: platsen/funktionen som växlas med ett tryck. */
 export const CREW_MEMBER_SEATS = ['PIC', 'CP', 'CC', 'DG', 'MKS', 'HOIST', 'MED'];
 
-export const seatLabel = (k: string) => CREW_SEATS.find((s) => s.key === k)?.label ?? (k || '—');
-export const seatShort = (k: string) => CREW_SEATS.find((s) => s.key === k)?.short ?? (k || '—');
+export const seatLabel = (k: string) => CREW_SEATS.find((s) => s.key === k)?.label ?? OLD_SEATS[k] ?? (k || '—');
+export const seatShort = (k: string) => CREW_SEATS.find((s) => s.key === k)?.short ?? (OLD_SEATS[k]?.toUpperCase()) ?? (k || '—');
+/** Förbandsplatsen: LEAD eller TRAIL (äldre WING visas som TRAIL). */
+export const formationPos = (p: string) => (p === 'WING' ? 'TRAIL' : p);
 export const roleLong = (k: string) => CREW_ROLES.find((r) => r.key === k)?.long ?? (k || '—');
 
 /** Färger per moment (samma i Log flight, loggboken, dashboarden och Insights). Hämtade ur appens befintliga

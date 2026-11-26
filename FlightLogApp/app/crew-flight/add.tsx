@@ -19,7 +19,9 @@ import { MiniStepper } from '../../components/logflight/MiniStepper';
 import { PersonPicker } from '../../components/logflight/PersonPicker';
 import { AddPilotModal } from '../../components/logflight/AddPilotModal';
 import { FONT_LED7, FONT_LED14 } from '../../components/logflight/tokens';
-import { CREW_ROLES, CREW_SEATS, CREW_MEMBER_SEATS, CREW_COLORS } from '../../constants/crew';
+import { CREW_ROLES, CREW_MEMBER_SEATS, CREW_COLORS, formationPos, roleLong } from '../../constants/crew';
+import { CREW_AIRCRAFT, crewPreset } from '../../constants/crewAircraft';
+import { SeatMap } from '../../components/crew/SeatMap';
 import {
   getCrewFlight, getCrewFlights, insertCrewFlight, updateCrewFlight, deleteCrewFlight, parseCrew,
   type CrewFlight, type CrewFlightInput, type CrewMember,
@@ -46,7 +48,7 @@ function parseHmInput(raw: string): number | null {
 type Key = 'marksman' | 'live' | 'rappels' | 'fastRopes';
 type Form = {
   date: string; type: string; reg: string; min: number; nightMin: number; nvgMin: number; training: boolean;
-  formation: boolean; pos: 'LEAD' | 'WING' | ''; role: string; seat: string; crew: CrewMember[];
+  formation: boolean; pos: 'LEAD' | 'TRAIL' | ''; role: string; seat: string; crew: CrewMember[];
   marksman: number; live: number; rappels: number; fastRopes: number; on: Record<Key, boolean>; remarks: string;
 };
 const EMPTY = (): Form => ({
@@ -58,7 +60,7 @@ const fromFlight = (f: CrewFlight): Form => {
   const crew = parseCrew(f.crew);
   return {
     date: f.date, type: f.aircraft_type, reg: f.registration, min: toMin(f.total_time), nightMin: toMin(f.night), nvgMin: toMin(f.nvg),
-    training: !!f.training, formation: !!f.formation, pos: (f.formation_pos as Form['pos']) || '', role: f.role || 'CC', seat: f.seat || '',
+    training: !!f.training, formation: !!f.formation, pos: (formationPos(f.formation_pos) as Form['pos']) || '', role: f.role || 'CC', seat: f.seat || '',
     crew: crew.length ? crew : [{ name: '', seat: 'PIC' }], marksman: f.marksman_rounds, live: f.live_rounds, rappels: f.rappels, fastRopes: f.fast_ropes,
     on: { marksman: f.marksman_rounds > 0, live: f.live_rounds > 0, rappels: f.rappels > 0, fastRopes: f.fast_ropes > 0 },
     remarks: f.remarks,
@@ -85,7 +87,8 @@ export default function CrewLogFlightScreen() {
   const [timeText, setTimeText] = useState<string | null>(null); // under inmatning av tiden
   const [scrollLocked, setScrollLocked] = useState(false);
   const [typeOpen, setTypeOpen] = useState(false);
-  const [regOpen, setRegOpen] = useState(false);
+  const [roleOpen, setRoleOpen] = useState(false);
+  const [otherType, setOtherType] = useState(''); // egen typ utanför förvalen
   const [personOpen, setPersonOpen] = useState(false);
   const [addPerson, setAddPerson] = useState<{ visible: boolean; idx: number }>({ visible: false, idx: 0 });
   const [saving, setSaving] = useState(false);
@@ -107,8 +110,8 @@ export default function CrewLogFlightScreen() {
     })();
   }, [editId]);
 
-  const recentTypes = useMemo(() => [...new Set(history.map((f) => f.aircraft_type).filter(Boolean))], [history]);
-  const recentRegs = useMemo(() => [...new Set(history.filter((f) => !form.type || f.aircraft_type === form.type).map((f) => f.registration).filter(Boolean))], [history, form.type]);
+  // Rullistan: förvalen (HKP 14/15/16) först, sedan egna typer som flugits tidigare.
+  const otherTypes = useMemo(() => [...new Set(history.map((f) => f.aircraft_type).filter((t) => t && !crewPreset(t)))], [history]);
   const savedPeople = useMemo(() => {
     const seen = new Map<string, string>();
     for (const f of history) for (const m of parseCrew(f.crew)) if (m.name && !seen.has(m.name)) seen.set(m.name, m.seat);
@@ -125,7 +128,7 @@ export default function CrewLogFlightScreen() {
     if (!last) return;
     Haptics.selectionAsync().catch(() => {});
     const crew = parseCrew(last.crew);
-    setForm((p) => ({ ...p, type: last.aircraft_type, reg: last.registration, role: last.role || p.role, seat: last.seat, crew: crew.length ? crew : p.crew }));
+    setForm((p) => ({ ...p, type: last.aircraft_type, role: last.role || p.role, seat: last.seat, crew: crew.length ? crew : p.crew }));
   };
 
   const save = async () => {
@@ -161,21 +164,23 @@ export default function CrewLogFlightScreen() {
   const dateLabel = new Date(form.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' });
   const rounds = (form.on.marksman ? form.marksman : 0) + (form.on.live ? form.live : 0);
 
-  // pickBox med rullista (= pilotens Aircraft type / Registration). Skriv direkt eller välj ur listan.
-  const pick = (label: string, value: string, ph: string, onChange: (v: string) => void, list: string[], open: boolean, setOpen: (v: boolean) => void, other: () => void) => (
+  // pickBox med rullista (= pilotens Aircraft type / Registration): tryck öppnar listan under rutan.
+  const pickBox = (label: string, value: string, ph: string, open: boolean, toggle: () => void) => (
     <View style={{ flex: 1 }}>
       <Text style={st.cardFieldLabel}>{label}</Text>
       <View style={st.pickBox}>
-        <TextInput value={value} onChangeText={(v) => onChange(v.toUpperCase())} placeholder={ph} placeholderTextColor={Colors.textMuted}
-          autoCapitalize="characters" autoCorrect={false} style={[st.pickBoxValue, { padding: 0 }]} onFocus={() => { other(); setOpen(false); }} />
-        {list.length > 0 && (<>
-          <View style={st.pickBoxDivider} />
-          <TouchableOpacity onPress={() => { other(); setOpen(!open); }} hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }} activeOpacity={0.7}>
-            <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={15} color={Colors.textSecondary} />
-          </TouchableOpacity>
-        </>)}
+        <TouchableOpacity style={st.pickBoxTap} onPress={toggle} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={`${label}: ${value || 'not set'}`}>
+          <Text style={[st.pickBoxValue, !value && { color: Colors.textMuted }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{value || ph}</Text>
+          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={15} color={Colors.textSecondary} />
+        </TouchableOpacity>
       </View>
     </View>
+  );
+  const ddRow = (key: string, text: string, active: boolean, onPress: () => void, sub?: string) => (
+    <TouchableOpacity key={key} style={[st.ddChip, { alignItems: 'flex-start' }, active && st.ddChipActive]} onPress={onPress} activeOpacity={0.75}>
+      <Text numberOfLines={1} style={[st.ddChipText, active && st.ddChipTextActive]}>{text}</Text>
+      {sub ? <Text numberOfLines={1} style={st.ddSub}>{sub}</Text> : null}
+    </TouchableOpacity>
   );
 
   return (
@@ -265,11 +270,11 @@ export default function CrewLogFlightScreen() {
         {/* ── Single ship / Formation (där piloten har VFR/IFR, samma växel) ── */}
         <View style={{ paddingHorizontal: 4, marginTop: 2, marginBottom: 6 }}>
           <SlideToggle block sans size="md" options={[{ value: 'single', label: 'Single ship' }, { value: 'form', label: 'Formation' }]}
-            value={form.formation ? 'form' : 'single'} onChange={(v) => setForm((p) => ({ ...p, formation: v === 'form', pos: v === 'form' ? (p.pos || 'WING') : '' }))}
+            value={form.formation ? 'form' : 'single'} onChange={(v) => setForm((p) => ({ ...p, formation: v === 'form', pos: v === 'form' ? (p.pos || 'TRAIL') : '' }))}
             activeColor={Colors.success} />
           {form.formation && (
             <View style={[st.roleRow, { marginTop: 6 }]}>
-              {(['LEAD', 'WING'] as const).map((p) => (
+              {(['LEAD', 'TRAIL'] as const).map((p) => (
                 <TouchableOpacity key={p} style={[st.roleBtn, form.pos === p && st.roleBtnActive]} onPress={() => set('pos', p)} activeOpacity={0.75}>
                   <Text style={[st.roleBtnText, form.pos === p && st.roleBtnTextActive]}>{p}</Text>
                 </TouchableOpacity>
@@ -279,55 +284,40 @@ export default function CrewLogFlightScreen() {
         </View>
 
         {/* ── Aircraft & crew (= pilotens kort) ── */}
-        <View style={[st.card, { gap: 12, marginBottom: 12 }, (typeOpen || regOpen || personOpen) ? { zIndex: 20 } : null]}>
-          <View style={{ position: 'relative', zIndex: (typeOpen || regOpen) ? 30 : undefined }}>
+        <View style={[st.card, { gap: 12, marginBottom: 12 }, (typeOpen || roleOpen || personOpen) ? { zIndex: 20 } : null]}>
+          {/* Aircraft type + Your role: rullistor där piloten har Aircraft type + Registration */}
+          <View style={{ position: 'relative', zIndex: (typeOpen || roleOpen) ? 30 : undefined }}>
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              {pick('Aircraft type', form.type, 'HKP16', (v) => set('type', v), recentTypes, typeOpen, setTypeOpen, () => setRegOpen(false))}
-              {pick('Registration', form.reg, '161236', (v) => set('reg', v), recentRegs, regOpen, setRegOpen, () => setTypeOpen(false))}
+              {pickBox('Aircraft type', crewPreset(form.type)?.type ?? form.type, 'Choose', typeOpen, () => { setRoleOpen(false); setTypeOpen((o) => !o); })}
+              {pickBox('Your role', roleLong(form.role), 'Crew chief', roleOpen, () => { setTypeOpen(false); setRoleOpen((o) => !o); })}
             </View>
-            {(typeOpen || regOpen) && (
-              <View style={[st.ddFlyout, typeOpen ? { left: 0, width: '55%' } : { left: 0, right: 0 }]}>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  {(typeOpen ? recentTypes : recentRegs).map((v) => {
-                    const active = (typeOpen ? form.type : form.reg) === v;
-                    return (
-                      <TouchableOpacity key={v} style={[st.ddChip, active && st.ddChipActive]} activeOpacity={0.75}
-                        onPress={() => { if (typeOpen) { set('type', v); setTypeOpen(false); } else { set('reg', v); setRegOpen(false); } }}>
-                        <Text numberOfLines={1} style={[st.ddChipText, active && st.ddChipTextActive]}>{v}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
+            {typeOpen && (
+              <View style={[st.ddFlyout, { left: 0, right: 0, gap: 6 }]}>
+                {CREW_AIRCRAFT.map((p) => ddRow(p.type, `${p.type} · ${p.model}`, crewPreset(form.type)?.type === p.type,
+                  () => { set('type', p.type); setTypeOpen(false); }, p.maker))}
+                {otherTypes.map((t) => ddRow(t, t, form.type === t, () => { set('type', t); setTypeOpen(false); }))}
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <TextInput value={otherType} onChangeText={(v) => setOtherType(v.toUpperCase())} placeholder="Other type" placeholderTextColor={Colors.textMuted}
+                    autoCapitalize="characters" autoCorrect={false} style={[st.ddChip, st.ddInput]} returnKeyType="done"
+                    onSubmitEditing={() => { const t = otherType.trim(); if (t) { set('type', t); setOtherType(''); setTypeOpen(false); } }} />
+                  <TouchableOpacity style={[st.ddChip, { paddingHorizontal: 12 }]} activeOpacity={0.75}
+                    onPress={() => { const t = otherType.trim(); if (t) { set('type', t); setOtherType(''); setTypeOpen(false); } }}>
+                    <Ionicons name="add" size={18} color={Colors.primary} />
+                  </TouchableOpacity>
                 </View>
+              </View>
+            )}
+            {roleOpen && (
+              <View style={[st.ddFlyout, { right: 0, width: '60%', gap: 6 }]}>
+                {CREW_ROLES.map((r) => ddRow(r.key, r.long, form.role === r.key, () => { set('role', r.key); setRoleOpen(false); }))}
               </View>
             )}
           </View>
 
-          {/* Your role */}
-          <View>
-            <Text style={st.cardFieldLabel}>Your role</Text>
-            <View style={st.roleGrid}>
-              {[CREW_ROLES.slice(0, 3), CREW_ROLES.slice(3)].map((row, i) => (
-                <View key={i} style={st.roleRow}>
-                  {row.map((r) => (
-                    <TouchableOpacity key={r.key} style={[st.roleBtn, form.role === r.key && st.roleBtnActive]} onPress={() => set('role', r.key)} activeOpacity={0.75} accessibilityLabel={r.long}>
-                      <Text style={[st.roleBtnText, form.role === r.key && st.roleBtnTextActive]}>{r.label}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              ))}
-            </View>
-          </View>
-
-          {/* Your seat */}
+          {/* Your seat: helikoptern ovanifrån, tryck där du satt */}
           <View>
             <Text style={st.cardFieldLabel}>Your seat</Text>
-            <View style={st.roleRow}>
-              {CREW_SEATS.map((s) => (
-                <TouchableOpacity key={s.key} style={[st.roleBtn, form.seat === s.key && st.roleBtnActive]} onPress={() => set('seat', form.seat === s.key ? '' : s.key)} activeOpacity={0.75} accessibilityLabel={s.label}>
-                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[st.roleBtnText, form.seat === s.key && st.roleBtnTextActive]}>{s.short}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+            <SeatMap value={form.seat} onChange={(k) => set('seat', k)} />
           </View>
 
           {/* Crew (Full): pilotens PersonPicker, samma som Cabin crew */}
@@ -461,6 +451,9 @@ const styles = StyleSheet.create({
   ddChipActive: { backgroundColor: Colors.primary + '24', borderColor: Colors.primary },
   ddChipText: { fontFamily: MONO, fontSize: 12, fontWeight: '800', letterSpacing: 0.5, color: Colors.textSecondary },
   ddChipTextActive: { color: Colors.primary },
+  ddSub: { fontSize: 10.5, color: Colors.textMuted, marginTop: 2 },
+  ddInput: { flex: 1, alignItems: 'stretch', color: Colors.textPrimary, fontFamily: MONO, fontSize: 12, fontWeight: '800', letterSpacing: 0.5, paddingVertical: 8 },
+  pickBoxTap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, height: '100%' },
   roleGrid: { gap: 4 },
   roleRow: { flexDirection: 'row', gap: 4 },
   roleBtn: { flex: 1, minWidth: 0, alignItems: 'center', paddingVertical: 10, borderRadius: 10, backgroundColor: Colors.elevated, borderWidth: 1, borderColor: Colors.border },

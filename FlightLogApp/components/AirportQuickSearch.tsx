@@ -115,8 +115,9 @@ function matchesWxFilter(cat: string | null | undefined, f: WxFilter): boolean {
 // Kartrutans höjd i popupen (väderraden i flygplatskortet är borta → kartan fick ~30 pt till)
 const MAP_H = 345;
 
-export function AirportQuickSearch({ accent = Colors.primary, onPick, onFocusShift }: {
+export function AirportQuickSearch({ accent = Colors.primary, onPick, onFocusShift, noLogbook = false }: {
   accent?: string;
+  noLogbook?: boolean; // crew-loggboken: ingen flygtid/bränsle från pilotens flygplan, bara avstånd och kurs
   onPick?: () => void;               // anropas när en flygplats valts (t.ex. stäng globmenyn)
   onFocusShift?: (dy: number) => void; // be dashboarden flytta upp sig så sökrutan syns över tangentbordet
 }) {
@@ -281,6 +282,7 @@ export function AirportQuickSearch({ accent = Colors.primary, onPick, onFocusShi
   // Prestanda för beräkningarna. Läses om vid VARJE uppslag så att ändringar i Fleet (t.ex. cruise)
   // slår igenom direkt — behåller användarens valda typ (annars senast flugna).
   const refreshPerf = async () => {
+    if (noLogbook) return;
     try {
       const type = perf?.type ?? (await getLastFlownAircraftType());
       if (!type) return;
@@ -292,6 +294,7 @@ export function AirportQuickSearch({ accent = Colors.primary, onPick, onFocusShi
   // Hela flottan → låter användaren byta vilken farkost beräkningen baseras på. Läses om varje gång
   // så väljaren visar färska specar efter Fleet-redigeringar.
   const openFleetPicker = async () => {
+    if (noLogbook) return;
     try {
       const all = await getAllAircraftTypes();
       setFleetList(all

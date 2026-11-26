@@ -1,6 +1,6 @@
 // Insights i crew-läget: samma kortstil som pilotens Insights (HeroTotals, mono-etiketter, LED-siffror), men med
 // det en helikopterbesättning vill följa: total tid, mörker (natt och NVG), skott (prickskytte och skarpskytte),
-// förbandsflygning (LEAD/WING), säte i helikoptern, firning och fast rope, roller, övning mot skarpt och typer.
+// förbandsflygning (LEAD/TRAIL), säte i helikoptern, firning och fast rope, roller, övning mot skarpt och typer.
 // Allt räknas i utils/crewStats.ts.
 import { useCallback } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
@@ -13,6 +13,7 @@ import { useTabBarSpace } from '../GlassTabBar';
 import { useCrewFlightStore } from '../../store/crewFlightStore';
 import { fmtHM, type Bucket } from '../../utils/crewStats';
 import { CREW_COLORS, seatLabel, roleLong } from '../../constants/crew';
+import { crewTypeLabel } from '../../constants/crewAircraft';
 
 const MONO = 'JetBrainsMono';
 const MON1 = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
@@ -103,7 +104,7 @@ export function CrewInsights() {
 
   const dark = S.months.reduce((n, m) => n + m.dark, 0);
   const rounds = S.marksman + S.live;
-  const formTotal = S.lead + S.wing;
+  const formTotal = S.lead + S.trail;
 
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, paddingBottom: tabSpace + 40, gap: 16 }}>
@@ -146,7 +147,7 @@ export function CrewInsights() {
           <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 6 }}>
             <View style={{ height: 22, borderRadius: 11, flexDirection: 'row', overflow: 'hidden', backgroundColor: C.elevated }}>
               {S.lead > 0 && <View style={{ flex: S.lead, backgroundColor: CREW_COLORS.formation, justifyContent: 'center', paddingLeft: 10 }}><Text style={st.barText}>LEAD {S.lead}</Text></View>}
-              {S.wing > 0 && <View style={{ flex: S.wing, backgroundColor: CREW_COLORS.formation + '66', justifyContent: 'center', alignItems: 'flex-end', paddingRight: 10 }}><Text style={[st.barText, { color: C.text }]}>WING {S.wing}</Text></View>}
+              {S.trail > 0 && <View style={{ flex: S.trail, backgroundColor: CREW_COLORS.formation + '66', justifyContent: 'center', alignItems: 'flex-end', paddingRight: 10 }}><Text style={[st.barText, { color: C.text }]}>TRAIL {S.trail}</Text></View>}
             </View>
           </View>
         )}
@@ -174,7 +175,7 @@ export function CrewInsights() {
 
       {/* Typer */}
       <Card title="AIRCRAFT TYPES">
-        <Split buckets={S.types.map((t) => ({ key: t.type, hours: t.hours, flights: t.flights }))} label={(k) => k} color={C.primary} />
+        <Split buckets={S.types.map((t) => ({ key: t.type, hours: t.hours, flights: t.flights }))} label={crewTypeLabel} color={C.primary} />
       </Card>
     </ScrollView>
   );

@@ -133,7 +133,8 @@ const ALT_STEPS: { label: string; min: number | null; max: number | null }[] = [
   { label: 'Above 5,000 ft', min: 5000, max: null },
 ];
 
-export function GlobalMapModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+// noLogbook: kartan utan pilotens flygdata (crew-loggboken): inga landningar, ingen senaste flygning, ingen Play.
+export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visible: boolean; onClose: () => void; noLogbook?: boolean }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [seedData, setSeedData] = useState<SeedRow[]>([]);
@@ -201,7 +202,7 @@ export function GlobalMapModal({ visible, onClose }: { visible: boolean; onClose
   const [playFlightH, setPlayFlightH] = useState(150);
   useEffect(() => {
     setPlayCand(null);
-    if (!focusAirport) return;
+    if (!focusAirport || noLogbook) return;
     let alive = true;
     (async () => {
       const f = await getLastFlightAt(focusAirport[0], 'from');
@@ -304,8 +305,10 @@ export function GlobalMapModal({ visible, onClose }: { visible: boolean; onClose
   useEffect(() => {
     if (!visible || seedData.length) return;
     getSeedAirports().then((d) => setSeedData(d as SeedRow[]));
-    getAirportLandingCounts().then(setLandingCounts);
-    getAirportLastFlight().then(setLastFlightMap);
+    if (!noLogbook) {
+      getAirportLandingCounts().then(setLandingCounts);
+      getAirportLastFlight().then(setLastFlightMap);
+    }
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (visible) getFavoriteIcaos().then((ids) => setFavorites(new Set(ids))); }, [visible]);

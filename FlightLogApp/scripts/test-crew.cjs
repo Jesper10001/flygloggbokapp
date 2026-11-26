@@ -28,20 +28,20 @@ console.log('1. Statistiken');
 const today = new Date(2026, 10, 26);
 const S = crewStats([
   row({ date: '2026-11-20', aircraft_type: 'HKP16', registration: '161236', total_time: 1.5, nvg: 1, night: 1.2, formation: 1, formation_pos: 'LEAD', role: 'DG', seat: 'RIGHT', live_rounds: 300, fast_ropes: 6 }),
-  row({ date: '2026-10-02', aircraft_type: 'hkp16', registration: '161240', total_time: 2, formation: 1, formation_pos: 'WING', role: 'DG', seat: 'LEFT', marksman_rounds: 40, training: 1 }),
-  row({ date: '2025-06-10', aircraft_type: 'HKP14', total_time: 1, role: 'CC', seat: 'CABIN', rappels: 4 }),
+  row({ date: '2026-10-02', aircraft_type: 'hkp16', registration: '161240', total_time: 2, formation: 1, formation_pos: 'TRAIL', role: 'DG', seat: 'LEFT', marksman_rounds: 40, training: 1 }),
+  row({ date: '2025-06-10', aircraft_type: 'HKP14', total_time: 1, role: 'CC', seat: 'MIDDLE', rappels: 4 }),
 ], today);
 near('total', S.total, 4.5);
 near('i år', S.ytd, 3.5);
 near('senaste 3 mån', S.m3, 3.5);
 near('NVG', S.nvg, 1);
 eq('skott', [S.marksman, S.live, S.marksmanYtd, S.liveYtd], [40, 300, 40, 300]);
-eq('förband', [S.formationFlights, S.lead, S.wing], [2, 1, 1]);
+eq('förband', [S.formationFlights, S.lead, S.trail], [2, 1, 1]);
 near('förbandstimmar', S.formationHours, 3.5);
 eq('firning / fast rope', [S.rappels, S.fastRopes, S.rappelsYtd], [4, 6, 0]);
 near('övning', S.training, 2);
 eq('typer slås ihop oavsett versaler', S.types.map((t) => [t.type, t.flights, t.regs.length]), [['HKP16', 2, 2], ['HKP14', 1, 0]]);
-eq('säten sorterade efter timmar', S.seats.map((b) => b.key), ['LEFT', 'RIGHT', 'CABIN']);
+eq('säten sorterade efter timmar', S.seats.map((b) => b.key), ['LEFT', 'RIGHT', 'MIDDLE']);
 eq('12 månader, äldst först', [S.months.length, S.months[0].ym, S.months[11].ym], [12, '2025-12', '2026-11']);
 near('mörker i november = max(natt, NVG)', S.months[11].dark, 1.2);
 near('mörker kan inte bli mer än flygtiden', darkHours({ total_time: 1, night: 3, nvg: 2 }), 1);
@@ -72,11 +72,11 @@ eq('fält', [en.rows[0].date, en.rows[0].aircraft_type, en.rows[0].total_time, e
 eq('okänd kolumn i remarks', en.rows[0].remarks, 'Mission: CSAR');
 
 console.log('5. Export → import ger samma flygning');
-const flight = { id: 1, ...row({ date: '2026-11-20', aircraft_type: 'HKP16', registration: '161236', total_time: 1.5, nvg: 1, night: 1, formation: 1, formation_pos: 'WING', role: 'MKS', seat: 'LEFT', marksman_rounds: 40, live_rounds: 0, rappels: 2, fast_ropes: 0 }), crew: JSON.stringify([{ name: 'A. Berg', seat: 'PIC' }, { name: 'C. Holm', seat: 'CP' }]), remarks: 'Night, "range" 3', source: 'manual' };
+const flight = { id: 1, ...row({ date: '2026-11-20', aircraft_type: 'HKP16', registration: '161236', total_time: 1.5, nvg: 1, night: 1, formation: 1, formation_pos: 'TRAIL', role: 'MKS', seat: 'LEFT', marksman_rounds: 40, live_rounds: 0, rappels: 2, fast_ropes: 0 }), crew: JSON.stringify([{ name: 'A. Berg', seat: 'PIC' }, { name: 'C. Holm', seat: 'CP' }]), remarks: 'Night, "range" 3', source: 'manual' };
 const parseCrew = (j) => (j ? JSON.parse(j) : []);
 const back = parseCrewCsv(crewCsvText([flight], parseCrew)).rows[0];
 eq('tur och retur', [back.date, back.aircraft_type, back.total_time, back.nvg, back.formation_pos, back.role, back.seat, back.marksman_rounds, back.rappels, back.remarks, JSON.parse(back.crew)],
-  ['2026-11-20', 'HKP16', 1.5, 1, 'WING', 'MKS', 'LEFT', 40, 2, 'Night, "range" 3', [{ name: 'A. Berg', seat: 'PIC' }, { name: 'C. Holm', seat: 'CP' }]]);
+  ['2026-11-20', 'HKP16', 1.5, 1, 'TRAIL', 'MKS', 'LEFT', 40, 2, 'Night, "range" 3', [{ name: 'A. Berg', seat: 'PIC' }, { name: 'C. Holm', seat: 'CP' }]]);
 
 console.log(fails ? `\n${fails} FEL` : '\nAlla tester gick igenom');
 process.exit(fails ? 1 : 0);

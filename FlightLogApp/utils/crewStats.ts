@@ -17,7 +17,7 @@ export type CrewStats = {
   training: number; operational: number;
   marksman: number; marksmanYtd: number; live: number; liveYtd: number;
   rappels: number; fastRopes: number; rappelsYtd: number; fastRopesYtd: number;
-  formationFlights: number; formationHours: number; lead: number; wing: number;
+  formationFlights: number; formationHours: number; lead: number; trail: number;
   seats: Bucket[]; roles: Bucket[]; types: TypeStat[];
   // De senaste 12 månaderna, äldst först: timmar, mörker (natt + NVG utan dubbelräkning) och skott.
   months: { ym: string; hours: number; dark: number; rounds: number }[];
@@ -37,7 +37,7 @@ export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats 
   const s: CrewStats = {
     flights: rows.length, total: 0, ytd: 0, m3: 0, m6: 0, m12: 0, night: 0, nvg: 0, nvgYtd: 0, nightYtd: 0,
     training: 0, operational: 0, marksman: 0, marksmanYtd: 0, live: 0, liveYtd: 0, rappels: 0, fastRopes: 0,
-    rappelsYtd: 0, fastRopesYtd: 0, formationFlights: 0, formationHours: 0, lead: 0, wing: 0,
+    rappelsYtd: 0, fastRopesYtd: 0, formationFlights: 0, formationHours: 0, lead: 0, trail: 0,
     seats: [], roles: [], types: [], months: [], monthly: {},
   };
   const seats = new Map<string, Bucket>(), roles = new Map<string, Bucket>(), types = new Map<string, TypeStat>();
@@ -64,7 +64,7 @@ export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats 
     s.rappels += n(r.rappels); s.fastRopes += n(r.fast_ropes);
     if (n(r.formation)) {
       s.formationFlights++; s.formationHours += h;
-      if (r.formation_pos === 'LEAD') s.lead++; else if (r.formation_pos === 'WING') s.wing++;
+      if (r.formation_pos === 'LEAD') s.lead++; else if (r.formation_pos === 'TRAIL' || r.formation_pos === 'WING') s.trail++; // WING = äldre namn
     }
     add(seats, (r.seat || '').toUpperCase(), h);
     add(roles, (r.role || '').toUpperCase(), h);
