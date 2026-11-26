@@ -2,13 +2,13 @@
 // (app/flight/add.tsx) så att den ser likadan ut: samma rubrik, tidskortet (placeBlock + total-rutan), dragstaplar
 // (CondBar), stora växeln (SlideToggle block), pickBox med rullista för typ, Wingman med pilotens PersonPicker
 // (utan roll, + för fler, ny = bara callsign; lagras i crew med seat WINGMAN) och centrerade räknare (CenterStepper) i Mission.
-// Avgång/ankomst frivilligt (pilotens IcaoInput, mindre), tiden med tidshjul (components/crew/TimeWheel).
+// Avgång/ankomst frivilligt som fritext "Place" (ingen flygplatssökning, ingen kontroll mot registret), tiden med tidshjul (components/crew/TimeWheel).
 // Ingen Quicklog/Full- eller Operational/Training-rad och ingen roll-väljare (användarbeslut 2026-11-26):
 // en redigerad flygning behåller sina gamla värden för övning och roll; nya får rollen från senaste flygningen.
 // Förslagen (typer, registreringar, namn) kommer bara ur crew-loggboken: inget lånas från pilot eller drönare.
 import { useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Platform, Modal, Pressable, KeyboardAvoidingView, Alert,
+  View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Platform, Modal, Pressable, KeyboardAvoidingView, Alert, LayoutAnimation, Image,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -25,7 +25,9 @@ import { FormationPicker } from '../../components/crew/FormationPicker';
 import { PersonPicker } from '../../components/logflight/PersonPicker';
 import { AddPilotModal } from '../../components/logflight/AddPilotModal';
 import { TimeWheel } from '../../components/crew/TimeWheel';
-import { IcaoInput } from '../../components/IcaoInput';
+import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system/legacy';
+import { FlightVideo } from '../../components/FlightVideo';
 import {
   getCrewFlight, getCrewFlights, insertCrewFlight, updateCrewFlight, deleteCrewFlight, parseCrew,
   type CrewFlight, type CrewFlightInput, type CrewMember,
@@ -36,26 +38,26 @@ import { fmtHM } from '../../utils/crewStats';
 const MONO = 'JetBrainsMono';
 const localIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const toMin = (h: number) => Math.round((h || 0) * 60);
-// Tidskortets höjd: två ICAO-rutor (PLACE_H) med etikett ryms i samma höjd som tidsrutan.
+// Tidskortets höjd: två platsrutor (PLACE_H) med etikett ryms i samma höjd som tidsrutan.
 const PLACE_H = 34;
 const CARD_H = 104;
 
 type Key = 'marksman' | 'live' | 'rappels' | 'fastRopes' | 'hoistOp' | 'hoistSwim' | 'casevac' | 'medevac' | 'sling' | 'bambi';
 type Group = 'shoot' | 'rope' | 'winch' | 'dustoff' | 'cargo';
 type Form = {
-  date: string; type: string; reg: string; dep: string; arr: string; min: number; nightMin: number; nvgMin: number; training: boolean;
+  date: string; type: string; reg: string; dep: string; arr: string; media: string; mediaType: 'image' | 'video'; min: number; nightMin: number; nvgMin: number; training: boolean;
   formation: boolean; pos: 'LEAD' | 'TRAIL' | ''; fNo: number; fSize: number; role: string; seat: string; crew: CrewMember[];
   marksman: number; live: number; rappels: number; fastRopes: number; hoistOp: number; hoistSwim: number; casevac: number; medevac: number; sling: number; bambi: number; on: Record<Group, boolean>; remarks: string;
 };
 const EMPTY = (): Form => ({
-  date: localIso(new Date()), type: '', reg: '', dep: '', arr: '', min: 0, nightMin: 0, nvgMin: 0, training: false, formation: false, pos: '', fNo: 0, fSize: 0,
+  date: localIso(new Date()), type: '', reg: '', dep: '', arr: '', media: '', mediaType: 'image', min: 0, nightMin: 0, nvgMin: 0, training: false, formation: false, pos: '', fNo: 0, fSize: 0,
   role: 'CC', seat: '', crew: [{ name: '', seat: 'WINGMAN' }], marksman: 0, live: 0, rappels: 0, fastRopes: 0, hoistOp: 0, hoistSwim: 0, casevac: 0, medevac: 0, sling: 0, bambi: 0,
   on: { shoot: false, rope: false, winch: false, dustoff: false, cargo: false }, remarks: '',
 });
 const fromFlight = (f: CrewFlight): Form => {
   const crew = parseCrew(f.crew);
   return {
-    date: f.date, type: f.aircraft_type, reg: f.registration, dep: f.dep_place || '', arr: f.arr_place || '', min: toMin(f.total_time), nightMin: toMin(f.night), nvgMin: toMin(f.nvg),
+    date: f.date, type: f.aircraft_type, reg: f.registration, dep: f.dep_place || '', arr: f.arr_place || '', media: f.photo_uri || '', mediaType: f.media_type === 'video' ? 'video' : 'image', min: toMin(f.total_time), nightMin: toMin(f.night), nvgMin: toMin(f.nvg),
     training: !!f.training, formation: !!f.formation, pos: (formationPos(f.formation_pos) as Form['pos']) || '',
     fNo: f.formation_no || (formationPos(f.formation_pos) === 'LEAD' ? 1 : 0), fSize: f.formation_size || 0, role: f.role || 'CC', seat: f.seat || '',
     crew: crew.length ? crew : [{ name: '', seat: 'WINGMAN' }], marksman: f.marksman_rounds, live: f.live_rounds, rappels: f.rappels, fastRopes: f.fast_ropes,
@@ -109,6 +111,9 @@ export default function CrewLogFlightScreen() {
   const [history, setHistory] = useState<CrewFlight[]>([]);
   const [showDate, setShowDate] = useState(false);
   const [scrollLocked, setScrollLocked] = useState(false);
+  // Night ops: Night- och NVG-staplarna rullas ut med knappen; öppen direkt om flygningen redan har natt/NVG.
+  const [nightOpen, setNightOpen] = useState(false);
+  const nightShown = nightOpen || form.nightMin > 0 || form.nvgMin > 0;
   const [typeOpen, setTypeOpen] = useState(false);
   const [wingOpen, setWingOpen] = useState(false);
   const [addWing, setAddWing] = useState<{ visible: boolean; idx: number }>({ visible: false, idx: 0 });
@@ -154,12 +159,38 @@ export default function CrewLogFlightScreen() {
     setForm((p) => ({ ...p, type: last.aircraft_type, role: last.role || p.role, seat: last.seat }));
   };
 
+  // Bild/video ur biblioteket (= pilotens pickMedia, videor högst 50 MB).
+  const pickMedia = async (type: 'image' | 'video') => {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: type === 'video' ? ['videos'] : ['images'], quality: 1 });
+    const a = !r.canceled ? r.assets[0] : null;
+    if (!a) return;
+    if (type === 'video') {
+      const info = await FileSystem.getInfoAsync(a.uri).catch(() => null);
+      const mb = (info && info.exists ? info.size : 0) / (1024 * 1024);
+      if (mb > 50) { Alert.alert('Video too large', `Maximum file size is 50 MB (your video is ${mb.toFixed(1)} MB).`); return; }
+    }
+    setForm((p) => ({ ...p, media: a.uri, mediaType: type }));
+  };
+
   const save = async () => {
     if (!(form.min > 0)) { Alert.alert('Flight time missing', 'Enter how long the flight was.'); return; }
     setSaving(true);
+    // Vald bild/video kopieras in i appens dokumentmapp (= pilotens flight_photos/flight_videos), annars försvinner
+    // den när bildväljarens tillfälliga fil städas bort.
+    let media = form.media;
+    try {
+      if (media && !media.startsWith(FileSystem.documentDirectory ?? '___')) {
+        const dir = FileSystem.documentDirectory + 'crew_media/';
+        await FileSystem.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
+        const ext = media.split('?')[0].split('.').pop() || (form.mediaType === 'video' ? 'mp4' : 'jpg');
+        const to = `${dir}${Date.now()}.${ext}`;
+        await FileSystem.copyAsync({ from: media, to });
+        media = to;
+      }
+    } catch (e: any) { setSaving(false); Alert.alert('Could not save the photo', e?.message ?? 'Try again.'); return; }
     const input: CrewFlightInput = {
       date: form.date, aircraft_type: form.type.trim().toUpperCase(), registration: form.reg.trim().toUpperCase(),
-      dep_place: form.dep.trim().toUpperCase(), arr_place: form.arr.trim().toUpperCase(),
+      dep_place: form.dep.trim(), arr_place: form.arr.trim(),
       total_time: form.min / 60, night: Math.min(form.nightMin, form.min) / 60, nvg: Math.min(form.nvgMin, form.min) / 60,
       training: form.training ? 1 : 0, formation: form.formation ? 1 : 0, formation_pos: form.formation ? form.pos : '',
       formation_no: form.formation ? form.fNo : 0, formation_size: form.formation ? form.fSize : 0,
@@ -169,6 +200,7 @@ export default function CrewLogFlightScreen() {
       hoist_operator: form.on.winch ? form.hoistOp : 0, hoist_swimmer: form.on.winch ? form.hoistSwim : 0,
       casevac: form.on.dustoff ? form.casevac : 0, medevac: form.on.dustoff ? form.medevac : 0,
       sling_loads: form.on.cargo ? form.sling : 0, bambi_drops: form.on.cargo ? form.bambi : 0,
+      photo_uri: media, media_type: media ? form.mediaType : 'image',
       remarks: form.remarks.trim(), source: 'manual',
     };
     try {
@@ -242,7 +274,7 @@ export default function CrewLogFlightScreen() {
         ) : null}
 
         {/* ── Tidskortet: två lika stora rutor, total flygtid (tidshjul) till vänster och Dep/Arr till höger
-            (pilotens IcaoInput i fritextläge, mindre). Night alltid ovanför NVG. ── */}
+            (fritext Place, användarbeslut: jämförs inte mot flygplatsregistret). Night alltid ovanför NVG. ── */}
         <View style={st.placeBlock}>
           <View style={{ flexDirection: 'row', gap: 10, height: CARD_H }}>
             <View style={[st.totalBox, { flex: 1, justifyContent: 'center', paddingHorizontal: 6 }]}>
@@ -253,20 +285,34 @@ export default function CrewLogFlightScreen() {
               {([['DEP', 'dep'], ['ARR', 'arr']] as const).map(([lbl, k]) => (
                 <View key={k} style={{ gap: 3, zIndex: k === 'dep' ? 2 : 1 }}>
                   <Text style={st.legLbl}>{lbl}</Text>
-                  <IcaoInput label="" freeText hideHere boxHeight={PLACE_H} inputFontFamily={FONT_LED14}
-                    placeholder="ICAO" value={form[k]}
-                    onChangeText={(v) => set(k, v)}
-                    onResolve={(raw) => set(k, raw)} />
+                  <TextInput value={form[k]} onChangeText={(v) => set(k, v)} placeholder="Place" placeholderTextColor={Colors.textMuted}
+                    autoCapitalize="words" autoCorrect={false} returnKeyType="done" maxLength={40}
+                    style={st.placeIn} accessibilityLabel={k === 'dep' ? 'Departure place' : 'Arrival place'} />
                 </View>
               ))}
             </View>
           </View>
-          <View style={{ gap: 4, marginTop: 12 }}>
+          <TouchableOpacity onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+              if (nightShown && (form.nightMin > 0 || form.nvgMin > 0)) setForm((p) => ({ ...p, nightMin: 0, nvgMin: 0 }));
+              setNightOpen(!nightShown);
+            }} activeOpacity={0.8} accessibilityRole="button" accessibilityState={{ expanded: nightShown }}
+            style={[st.nightBtn, nightShown && { borderColor: Colors.info + '88' }]}>
+            <Ionicons name="moon" size={13} color={nightShown ? Colors.info : Colors.textSecondary} />
+            <Text style={[st.nightBtnT, nightShown && { color: Colors.textPrimary }]}>Night ops</Text>
+            <View style={{ flex: 1 }} />
+            {!nightShown ? null : <Text style={st.nightBtnSub}>{form.nightMin || form.nvgMin ? `N ${fmtHM(form.nightMin / 60)} · NVG ${fmtHM(form.nvgMin / 60)}` : ''}</Text>}
+            <Ionicons name={nightShown ? 'chevron-up' : 'chevron-down'} size={15} color={Colors.textSecondary} />
+          </TouchableOpacity>
+          {nightShown && (
+          <View style={{ gap: 4, marginTop: 8 }}>
             <CondBar label="Night" pct={pctOf(form.nightMin)} onPct={(p) => set('nightMin', Math.round(form.min * p / 100))} tint={Colors.info}
               totalMin={form.min} onGrab={() => setScrollLocked(true)} onRelease={() => setScrollLocked(false)} readOnly={!form.min} />
             <CondBar label="NVG" pct={pctOf(form.nvgMin)} onPct={(p) => set('nvgMin', Math.round(form.min * p / 100))} tint="#9B8CFF"
               totalMin={form.min} onGrab={() => setScrollLocked(true)} onRelease={() => setScrollLocked(false)} readOnly={!form.min} />
           </View>
+          )}
         </View>
 
         {/* ── Single ship / Formation (där piloten har VFR/IFR, samma växel) ── */}
@@ -377,6 +423,30 @@ export default function CrewLogFlightScreen() {
             <TextInput value={form.remarks} onChangeText={(v) => set('remarks', v)} placeholder="Optional" placeholderTextColor={Colors.textMuted}
               multiline style={st.remarks} />
           </View>
+          {/* Bild / video (= pilotens Media): förhandsvisning med ✕, annars två knappar */}
+          <View style={{ marginTop: 4 }}>
+            <Text style={st.cardFieldLabel}>Photo / video</Text>
+            {form.media ? (
+              <View>
+                {form.mediaType === 'video'
+                  ? <FlightVideo uri={form.media} style={{ width: '100%', height: 180, borderRadius: 12 }} contentFit="cover" loop muted autoPlay />
+                  : <Image source={{ uri: form.media }} style={{ width: '100%', height: 180, borderRadius: 12 }} resizeMode="cover" />}
+                <TouchableOpacity onPress={() => setForm((p) => ({ ...p, media: '', mediaType: 'image' }))} accessibilityLabel="Remove photo"
+                  style={{ position: 'absolute', top: 8, right: 8, width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name="close" size={16} color="#fff" />
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {(['image', 'video'] as const).map((t) => (
+                  <TouchableOpacity key={t} style={st.mediaBtn} onPress={() => pickMedia(t)} activeOpacity={0.75}>
+                    <Ionicons name={t === 'video' ? 'videocam-outline' : 'image-outline'} size={16} color={Colors.textMuted} />
+                    <Text style={{ color: Colors.textMuted, fontSize: 13, fontWeight: '600' }}>{t === 'video' ? 'Video' : 'Image'}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+          </View>
         </View>
 
         <TouchableOpacity style={[st.saveBtn, (!form.min || saving) && { opacity: 0.45 }]} onPress={save} disabled={saving} activeOpacity={0.85}>
@@ -428,6 +498,11 @@ const styles = StyleSheet.create({
   totalBox: { alignItems: 'center', paddingHorizontal: 18, paddingVertical: 8, borderRadius: 14, borderWidth: 1, borderColor: Colors.primary + '88', backgroundColor: Colors.gold + '0D' },
   totalVal: { fontFamily: FONT_LED7, fontSize: 28, fontWeight: '800', color: '#FFFFFF', textAlign: 'center', minWidth: 130, padding: 0 },
   totalLbl: { marginTop: 5, fontFamily: MONO, fontSize: 9, fontWeight: '800', letterSpacing: 1.4, color: '#FFFFFF', textTransform: 'uppercase' },
+  nightBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 12, height: 36, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.elevated },
+  nightBtnT: { fontFamily: MONO, fontSize: 10.5, fontWeight: '800', letterSpacing: 1.2, textTransform: 'uppercase', color: Colors.textSecondary },
+  nightBtnSub: { fontFamily: MONO, fontSize: 10, fontWeight: '700', color: Colors.info, marginRight: 4 },
+  placeIn: { height: PLACE_H, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.card, paddingHorizontal: 12, color: Colors.textPrimary, fontFamily: MONO, fontSize: 14, fontWeight: '700' },
+  mediaBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, borderRadius: 10, backgroundColor: Colors.elevated, borderWidth: 1, borderColor: Colors.border },
   legLbl: { fontFamily: MONO, fontSize: 8.5, fontWeight: '800', letterSpacing: 1.4, color: Colors.textSecondary },
   totalSub: { fontFamily: MONO, fontSize: 8, fontWeight: '700', letterSpacing: 0.5, color: '#FFFFFF', textTransform: 'uppercase' },
   stepRow: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 12 },

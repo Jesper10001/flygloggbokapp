@@ -12,6 +12,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '../../constants/colors';
 import { FONT_SERIF, FONT_MONO, NIGHT_BADGE, NVG_BADGE } from '../logbook-page/tokens';
 import { SegmentedToggle, type ToggleOption } from '../logbook-page/SegmentedToggle';
+import { ActivityCalendarView } from '../insights/ActivitySection';
 import { YearMonthAccordion } from '../logbook-page/YearMonthAccordion';
 import { LogbookEmptyCTA } from '../logbook-page/LogbookEmptyCTA';
 import { Badge } from '../logbook-page/FlightCardRow';
@@ -115,6 +116,12 @@ function CrewList({ headerRight }: { headerRight: React.ReactNode }) {
             forceOpen={forceOpen} onOpenFlight={open} expandYear={new Date().getFullYear()} expandMonthKey={`${new Date().getFullYear()}-${new Date().getMonth()}`}
             renderRow={(f) => <CrewFlightRow flight={f} accent={accent} onPress={() => open(f)} />} />
         )}
+        {/* Aktivitetskalendern längst ner (= pilotens loggbok), bara i ofiltrerad vy. Bara crew-flygningar. */}
+        {filter === 'all' && !q.trim() && flights.length > 0 && (
+          <View style={{ paddingHorizontal: 14, marginTop: 14 }}>
+            <ActivityCalendarView items={flights} onOpenFlight={(id) => router.push(`/crew-flight/detail/${id}` as any)} />
+          </View>
+        )}
       </ScrollView>
     </View>
   );
@@ -153,6 +160,12 @@ function CrewFlightRow({ flight: f, accent, onPress }: { flight: CrewFlight; acc
           <Text style={{ color: accent, fontWeight: '700' }}>{f.role || '—'}</Text>
           {f.seat ? ` · ${seatShort(f.seat)}` : ''}{f.registration ? ` · ${f.registration}` : ''}{crew.length ? ` · ${crew.map((m) => m.name).join(', ')}` : ''}
         </Text>
+        {/* Platsen (fritext) om den är ifylld */}
+        {f.dep_place || f.arr_place ? (
+          <Text numberOfLines={1} style={{ fontFamily: FONT_MONO, fontSize: 10, color: Colors.textSecondary, marginTop: 2 }}>
+            {f.dep_place && f.arr_place && f.dep_place !== f.arr_place ? `${f.dep_place} → ${f.arr_place}` : (f.dep_place || f.arr_place)}
+          </Text>
+        ) : null}
       </View>
       <View style={{ alignItems: 'flex-end' }}>
         <Text style={{ fontFamily: FONT_MONO, fontSize: 14, fontWeight: '700', color: Colors.textPrimary }}>{formatTime(f.total_time)}</Text>

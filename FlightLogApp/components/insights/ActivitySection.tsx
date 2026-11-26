@@ -193,6 +193,45 @@ export function HeatmapCalendar({ onOpenDay }: { onOpenDay?: (date: string) => v
   );
 }
 
+/** En flygning i almanackans dagsruta. Crew-loggboken skickar sina egna (items) → inga pilotdata läses in. */
+export type CalendarItem = { id: number; date: string; aircraft_type: string; dep_place: string; arr_place: string; total_time: number; dep_utc?: string };
+
+/** Samma kalender som pilotens (årsheatmap + iso-almanacka) men med data utifrån: timmar per månad och per dag,
+ *  flygningarna (items) och vad ett tryck öppnar. Används av crew-loggboken (2026-11-26). */
+export function ActivityCalendarView({ items, onOpenFlight }: { items: CalendarItem[]; onOpenFlight: (id: number) => void }) {
+  const C = useInsightsTheme();
+  const now = new Date();
+  const [sel, setSel] = useState<{ y: number; m: number }>({ y: now.getFullYear(), m: now.getMonth() });
+  const { monthly, dailyAll, dayIds, records } = useMemo(() => {
+    const monthly: Record<string, number> = {};
+    const hours = new Map<string, number>();
+    const ids = new Map<string, number[]>();
+    for (const f of items) {
+      if (!f.date || f.date.length < 10) continue;
+      const h = Number(f.total_time) || 0;
+      monthly[f.date.slice(0, 7)] = (monthly[f.date.slice(0, 7)] || 0) + h;
+      hours.set(f.date, (hours.get(f.date) || 0) + h);
+      ids.set(f.date, [...(ids.get(f.date) || []), f.id]);
+    }
+    const dailyAll = [...hours.entries()].map(([date, h]) => ({ date, hours: h })).sort((a, b) => a.date.localeCompare(b.date));
+    let allTime: { date: string; hours: number } | null = null;
+    let yearBest: { date: string; hours: number } | null = null;
+    for (const r of dailyAll) {
+      if (!allTime || r.hours > allTime.hours) allTime = r;
+      if (r.date.startsWith(String(now.getFullYear())) && (!yearBest || r.hours > yearBest.hours)) yearBest = r;
+    }
+    return { monthly, dailyAll, dayIds: ids, records: { allTime, yearBest } };
+  }, [items]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <View>
+      <Text style={[st.head, { color: C.text2, marginBottom: 10 }]}>ACTIVITY CALENDAR</Text>
+      <MonthYearHeatmap C={C} monthly={monthly} curY={now.getFullYear()} curM={now.getMonth()} sel={sel} setSel={setSel} records={records} />
+      <View style={{ height: 1, backgroundColor: C.separator, marginVertical: 5 }} />
+      <IsoMonth C={C} sel={sel} setSel={setSel} dailyAll={dailyAll} dayIds={dayIds} records={records} items={items} onOpenFlight={onOpenFlight} />
+    </View>
+  );
+}
+
 // ── Month × year heatmap grid ──
 function MonthYearHeatmap({ C, monthly, curY, curM, sel, setSel, records }: {
   C: InsightsTheme; monthly: Record<string, number>; curY: number; curM: number;
@@ -255,12 +294,14 @@ function MonthYearHeatmap({ C, monthly, curY, curM, sel, setSel, records }: {
 }
 
 // ── Isometric 3D month view ──
-function IsoMonth({ C, sel, setSel, dailyAll, dayIds, records, onOpenDay }: {
+function IsoMonth({ C, sel, setSel, dailyAll, dayIds, records, onOpenDay, items, onOpenFlight }: {
   C: InsightsTheme; sel: { y: number; m: number }; setSel: (s: { y: number; m: number }) => void;
   dailyAll: { date: string; hours: number }[];
   dayIds: Map<string, number[]>;
   records: { allTime: { date: string; hours: number } | null; yearBest: { date: string; hours: number } | null };
   onOpenDay?: (date: string) => void;
+  items?: CalendarItem[];                 // crew: egna flygningar i stället för pilotens
+  onOpenFlight?: (id: number) => void;    // crew: öppnar flygningens översikt
 }) {
   const router = useRouter();
   const flights = useFlightStore((s) => s.flights);
@@ -361,8 +402,9 @@ function IsoMonth({ C, sel, setSel, dailyAll, dayIds, records, onOpenDay }: {
   const vbH = Math.max((maxY - minY) + pad * 2, 100);
 
   const dayIdList = day ? (dayIds.get(dateStr(day)) ?? []) : [];
-  const dayFlights = flights.filter((f) => dayIdList.includes(f.id));
+  const dayFlights: CalendarItem[] = (items ?? flights).filter((f) => dayIdList.includes(f.id));
   const openDay = () => {
+    if (onOpenFlight) { if (dayFlights[0]) onOpenFlight(dayFlights[0].id); return; }
     if (dayFlights.length === 1) { router.push(`/flight/detail/${dayFlights[0].id}`); return; }
     const sorted = [...dayFlights].sort((a, b) => (a.dep_utc || '').localeCompare(b.dep_utc || '') || a.id - b.id);
     const last = sorted[sorted.length - 1];
@@ -408,13 +450,15 @@ function IsoMonth({ C, sel, setSel, dailyAll, dayIds, records, onOpenDay }: {
           </View>
           {tier && <Text style={{ fontFamily: MONO, fontSize: 9.5, fontWeight: '700', color: HL[tier], marginBottom: 6 }}>● {NOTE[tier]}</Text>}
           {dayFlights.slice(0, 6).map((f) => (
-            <View key={f.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 2 }}>
+            <TouchableOpacity key={f.id} disabled={!onOpenFlight} onPress={() => onOpenFlight?.(f.id)} activeOpacity={0.7}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: onOpenFlight ? 5 : 2 }}>
               <Text style={{ fontFamily: MONO, fontSize: 10, fontWeight: '700', color: C.primary, width: 48 }}>{f.aircraft_type || '—'}</Text>
-              <Text style={{ flex: 1, fontFamily: MONO, fontSize: 10.5, color: C.text2 }}>{displayCode(f.dep_place)} → {displayCode(f.arr_place)}</Text>
+              <Text style={{ flex: 1, fontFamily: MONO, fontSize: 10.5, color: C.text2 }}>{f.dep_place || f.arr_place ? `${displayCode(f.dep_place) || '—'} → ${displayCode(f.arr_place) || '—'}` : ''}</Text>
               <Text style={{ fontFamily: MONO, fontSize: 10.5, fontWeight: '700', color: C.text }}>{(f.total_time || 0).toFixed(1)}h</Text>
-            </View>
+              {onOpenFlight ? <Ionicons name="chevron-forward" size={13} color={C.muted} /> : null}
+            </TouchableOpacity>
           ))}
-          {dayFlights.length > 0 && (
+          {dayFlights.length > 0 && !(onOpenFlight && dayFlights.length > 1) && (
             <TouchableOpacity onPress={openDay} style={{ marginTop: 10, paddingVertical: 8, borderRadius: 9, borderWidth: 1, borderColor: C.border, backgroundColor: C.elevated, alignItems: 'center' }}>
               <Text style={{ fontFamily: MONO, fontSize: 11, fontWeight: '700', color: C.primary }}>{dayFlights.length === 1 ? 'Open this flight →' : 'Open this day in logbook →'}</Text>
             </TouchableOpacity>

@@ -99,7 +99,7 @@ export function parseCrewCsv(text: string): CrewCsvResult {
     const cells = splitCsvLine(line, delim);
     const r: CrewFlightInput = {
       date: '', aircraft_type: '', registration: '', dep_place: '', arr_place: '', total_time: 0, night: 0, nvg: 0, training: 0, formation: 0, formation_pos: '', formation_no: 0, formation_size: 0,
-      role: '', seat: '', crew: '', marksman_rounds: 0, live_rounds: 0, rappels: 0, fast_ropes: 0, hoist_operator: 0, hoist_swimmer: 0, casevac: 0, medevac: 0, sling_loads: 0, bambi_drops: 0, remarks: '', source: 'import',
+      role: '', seat: '', crew: '', marksman_rounds: 0, live_rounds: 0, rappels: 0, fast_ropes: 0, hoist_operator: 0, hoist_swimmer: 0, casevac: 0, medevac: 0, sling_loads: 0, bambi_drops: 0, photo_uri: '', media_type: 'image', remarks: '', source: 'import',
     };
     const extra: string[] = [];
     headers.forEach((h, i) => {
@@ -110,8 +110,8 @@ export function parseCrewCsv(text: string): CrewCsvResult {
         case 'date': r.date = parseDate(v); break;
         case 'aircraft_type': r.aircraft_type = v.toUpperCase(); break;
         case 'registration': r.registration = v.toUpperCase(); break;
-        case 'dep_place': r.dep_place = v.trim().toUpperCase(); break;
-        case 'arr_place': r.arr_place = v.trim().toUpperCase(); break;
+        case 'dep_place': r.dep_place = v.trim(); break;
+        case 'arr_place': r.arr_place = v.trim(); break;
         case 'total_time': r.total_time = parseHours(v); break;
         case 'night': r.night = parseHours(v); break;
         case 'nvg': r.nvg = parseHours(v); break;

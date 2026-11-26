@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 247,
+      "date": "2026-11-26",
+      "notes": [
+        "New: Add a photo or video to a crew flight; your photos show in a carousel on the crew dashboard.",
+        "New: Activity calendar in the crew logbook, and Night ops folds the Night and NVG bars away until you need them.",
+        "Improved: Crew places are free text, the formation picker only scrolls sideways, and HKP 15 has updated specs."
+      ]
+    },
+    {
       "id": 246,
       "date": "2026-11-26",
       "notes": [

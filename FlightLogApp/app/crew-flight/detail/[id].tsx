@@ -1,16 +1,16 @@
 // Översikt över en crew-flygning (2026-11-26) — samma sida som pilotens FlightDetail (app/flight/detail/[id].tsx):
 // rubrik med rutt/typ, datum och total tid, Edit uppe till höger (öppnar app/crew-flight/add?id=), sedan fälten
 // grupperade i kort. Bara fält med data visas. Läser bara crew_flights (ingen pilot- eller drönardata);
-// flygplatsnamnet hämtas ur flygplatsregistret (icao_airports), samma som Log flight.
+// platsen är fritext och visas som den skrevs.
 import { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Alert, Image } from 'react-native';
+import { FlightVideo } from '../../../components/FlightVideo';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../../constants/colors';
 import { FONT_SERIF, FONT_MONO, NIGHT_BADGE, NVG_BADGE } from '../../../components/logbook-page/tokens';
 import { getCrewFlight, deleteCrewFlight, parseCrew, type CrewFlight } from '../../../db/crew';
-import { getAirportByIcaoOrIata } from '../../../db/icao';
 import { useCrewFlightStore } from '../../../store/crewFlightStore';
 import { CREW_COLORS, formationPos, roleLong, seatLabel } from '../../../constants/crew';
 import { crewPreset } from '../../../constants/crewAircraft';
@@ -29,7 +29,6 @@ export default function CrewFlightDetailScreen() {
   // Listan byts ut när något sparas (Edit) → läs om flygningen så att sidan visar det sparade.
   const rev = useCrewFlightStore((s) => s.flights);
   const [f, setF] = useState<CrewFlight | null>(null);
-  const [names, setNames] = useState<{ dep: string; arr: string }>({ dep: '', arr: '' });
 
   useEffect(() => {
     if (!id) return;
@@ -37,8 +36,6 @@ export default function CrewFlightDetailScreen() {
       // Raderad (t.ex. med papperskorgen i Edit) → stäng översikten också.
       if (!x) { if (f) router.back(); return; }
       setF(x);
-      Promise.all([x.dep_place ? getAirportByIcaoOrIata(x.dep_place) : null, x.arr_place ? getAirportByIcaoOrIata(x.arr_place) : null])
-        .then(([d, a]) => setNames({ dep: d?.name || '', arr: a?.name || '' })).catch(() => {});
     }).catch(() => {});
   }, [id, rev]);
 
@@ -54,7 +51,8 @@ export default function CrewFlightDetailScreen() {
   const dateLong = new Date(f.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
   const preset = crewPreset(f.aircraft_type);
   const type = preset?.type ?? (f.aircraft_type || 'Helicopter');
-  const route = f.dep_place || f.arr_place ? `${f.dep_place || DASH} → ${f.arr_place || DASH}` : '';
+  // Platsen är fritext (jämförs inte mot flygplatsregistret).
+  const route = f.dep_place || f.arr_place ? (f.dep_place && f.arr_place && f.dep_place !== f.arr_place ? `${f.dep_place} → ${f.arr_place}` : (f.dep_place || f.arr_place)) : '';
   const pos = formationPos(f.formation_pos);
   const formation = !num(f.formation) ? 'Single ship'
     : f.formation_no > 0 ? (f.formation_no === 1 ? 'Lead' : `Trail #${f.formation_no}`) + (f.formation_size > 0 ? ` of ${f.formation_size}` : '')
@@ -65,9 +63,9 @@ export default function CrewFlightDetailScreen() {
 
   const sections: { title: string; color?: string; rows: [string, string][] }[] = [
     { title: 'Aircraft', rows: [['Type', type], ['Model', preset ? `${preset.maker} ${preset.model}` : DASH], ['Registration', f.registration || DASH]] },
-    ...(route ? [{ title: 'Route', rows: [
-      ['Departure', f.dep_place ? `${f.dep_place}${names.dep ? ` · ${names.dep}` : ''}` : DASH],
-      ['Arrival', f.arr_place ? `${f.arr_place}${names.arr ? ` · ${names.arr}` : ''}` : DASH],
+    ...(route ? [{ title: 'Place', rows: [
+      ['Departure', f.dep_place || DASH],
+      ['Arrival', f.arr_place || DASH],
     ] as [string, string][] }] : []),
     { title: 'You', rows: [['Role', f.role ? roleLong(f.role) : DASH], ['Seat', f.seat ? seatLabel(f.seat) : DASH], ['Flight', num(f.training) ? 'Training' : DASH]] },
     { title: 'Time', rows: [['Total', t(f.total_time)], ['Night', t(f.night)], ['NVG', t(f.nvg)]] },
@@ -148,6 +146,15 @@ export default function CrewFlightDetailScreen() {
             <Text style={{ fontFamily: FONT_MONO, fontSize: 13, lineHeight: 19, color: f.remarks ? Colors.textPrimary : Colors.textMuted }}>{f.remarks || DASH}</Text>
           </View>
         </View>
+
+        {/* Bild/video (= pilotens översikt) */}
+        {f.photo_uri ? (
+          <View style={{ borderRadius: 14, overflow: 'hidden', marginBottom: 12 }}>
+            {f.media_type === 'video'
+              ? <FlightVideo uri={f.photo_uri} style={{ width: '100%', height: 220 }} contentFit="cover" loop muted autoPlay />
+              : <Image source={{ uri: f.photo_uri }} style={{ width: '100%', height: 220 }} resizeMode="cover" />}
+          </View>
+        ) : null}
 
         <TouchableOpacity onPress={remove} activeOpacity={0.8}
           style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 13, borderWidth: 1.5, borderColor: Colors.danger + '66', backgroundColor: Colors.danger + '12', marginTop: 20 }}>

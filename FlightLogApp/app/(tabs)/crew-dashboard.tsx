@@ -21,6 +21,7 @@ import { useTabBarSpace } from '../../components/GlassTabBar';
 import { AutoHeightPager } from '../../components/AutoHeightPager';
 import { workloadIndex } from '../../utils/workload';
 import { useCrewFlightStore } from '../../store/crewFlightStore';
+import { CrewMediaCarousel } from '../../components/crew/CrewMediaCarousel';
 import { getCrewStressHours } from '../../db/crew';
 import { CrewLatestFlightCard } from '../../components/crew/CrewLatestFlightCard';
 import { fmtHM } from '../../utils/crewStats';
@@ -178,6 +179,11 @@ export default function CrewDashboardScreen() {
           accessibilityRole="button" accessibilityLabel="Logbook">
           <Ionicons name="book" size={22} color="#FFFFFF" />
         </TouchableOpacity>
+      </View>
+
+      {/* ── Bildkarusellen: syns först när en crew-flygning har bild/video (bara bilder, ingen delningssida) ── */}
+      <View style={{ marginTop: 14 }}>
+        <CrewMediaCarousel flights={flights} accent={accent} onOpen={(id) => router.push(`/crew-flight/detail/${id}` as any)} />
       </View>
 
       </View>

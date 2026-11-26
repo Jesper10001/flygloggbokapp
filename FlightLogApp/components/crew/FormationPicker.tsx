@@ -14,17 +14,19 @@ import { FONT_MONO } from '../logbook-page/tokens';
 
 export const FORMATION_MAX = 20;
 const GLYPH = require('../../assets/Pilot-helicopter.PNG');
-const ASPECT = 120 / 320; // rutans höjd / bredd
+const ASPECT = 0.30;      // rutans höjd / bredd (lägre än förut; helikoptrarna är lika stora, mätta i bredd)
+const ROW_GAP = 0.0975;   // höjdskillnad mellan de två raderna i rutans bredd
 const STEP = 0.21;        // avstånd mellan helikoptrarna i rutans bredd
 const FRONT = 0.20;       // nummer 1 sitter 20 % från högerkanten
 const SIZE = 0.19;        // tryckytans storlek i rutans bredd
 
 export function FormationPicker({ no, onChange }: { no: number; onChange: (no: number) => void }) {
   const [w, setW] = useState(0);
+  const [boxH, setBoxH] = useState(0);
   const [atBack, setAtBack] = useState(false);
   const ref = useRef<ScrollView>(null);
   const sel = no >= 1 && no <= FORMATION_MAX ? no : 0;
-  const h = w * ASPECT;
+  const h = boxH || w * ASPECT; // innerhöjden (utan ramen) så att innehållet aldrig blir högre än rutan
   const step = w * STEP;
   const contentW = w + (FORMATION_MAX - 4) * step;
   // Startläge: längst fram (nummer 1–4 syns). Vald plats längre bak → rulla så att den syns.
@@ -51,10 +53,12 @@ export function FormationPicker({ no, onChange }: { no: number; onChange: (no: n
           }}>{sel === 1 ? 'LEAD' : `TRAIL #${sel}`}</Text>
         ) : null}
       </View>
-      <View onLayout={(e) => setW(e.nativeEvent.layout.width)}
-        style={{ width: '100%', aspectRatio: 320 / 120, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.elevated, overflow: 'hidden' }}>
+      <View onLayout={(e) => { setW(e.nativeEvent.layout.width); setBoxH(e.nativeEvent.layout.height - 2); }}
+        style={{ width: '100%', aspectRatio: 1 / ASPECT, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.elevated, overflow: 'hidden' }}>
         {w ? (
-          <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled
+          // Bara i sidled: ingen höjd att rulla i, ingen studs uppåt/nedåt.
+          <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false} nestedScrollEnabled
+            alwaysBounceVertical={false} directionalLockEnabled bounces={false} style={{ height: h }}
             scrollEventThrottle={32} decelerationRate="fast"
             onScroll={(e) => { scrollX.current = e.nativeEvent.contentOffset.x; const b = scrollX.current < 4; if (b !== atBack) setAtBack(b); }}
             contentContainerStyle={{ width: contentW, height: h }}>
@@ -62,7 +66,7 @@ export function FormationPicker({ no, onChange }: { no: number; onChange: (no: n
               const on = sel === k;
               const tint = on ? Colors.primary : Colors.textMuted;
               const cx = contentW - FRONT * w - (k - 1) * step;
-              const cy = (k % 2 ? 0.58 : 0.32) * h;
+              const cy = h / 2 + (k % 2 ? 0.5 : -0.5) * ROW_GAP * w - 0.01 * w; // nummer 1, 3 … nedre raden
               const s = SIZE * w;
               return (
                 <TouchableOpacity key={k} onPress={() => pick(k)} activeOpacity={0.75}

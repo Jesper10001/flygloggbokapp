@@ -7,7 +7,6 @@ import { HoursBankView, rangeCut, type BankGroup } from '../insights/HoursBank';
 import type { BankRange } from '../insights/insightsData';
 import { useCrewFlightStore } from '../../store/crewFlightStore';
 import { CREW_ROLES, CREW_SEATS, formationPos } from '../../constants/crew';
-import { crewTypeLabel } from '../../constants/crewAircraft';
 
 const n = (v: unknown) => Number(v) || 0;
 
@@ -23,12 +22,6 @@ export function CrewHoursBank() {
     const hoursWhere = (p: (f: (typeof rows)[number]) => boolean) => sum((f) => (p(f) ? n(f.total_time) : 0));
     const total = sum((f) => n(f.total_time));
 
-    // Typer i den ordning man flugit mest; HKP16 och "HKP 16" räknas ihop via crewTypeLabel.
-    const types = new Map<string, number>();
-    for (const f of rows) {
-      const k = f.aircraft_type ? crewTypeLabel(f.aircraft_type) : '';
-      if (k) types.set(k, (types.get(k) || 0) + n(f.total_time));
-    }
     const seatOf = (f: (typeof rows)[number]) => ((f.seat || '').toUpperCase() === 'CABIN' ? 'MIDDLE' : (f.seat || '').toUpperCase());
 
     const groups: BankGroup[] = [
@@ -38,14 +31,13 @@ export function CrewHoursBank() {
         { label: 'Night', v: sum((f) => n(f.night)) }, { label: 'NVG', v: sum((f) => n(f.nvg)) },
         { label: 'Formation', v: hoursWhere((f) => !!n(f.formation)) }, { label: 'Training', v: hoursWhere((f) => !!n(f.training)) },
       ] },
-      { title: 'Aircraft', unit: 'h', items: [...types.entries()].sort((a, b) => b[1] - a[1]).map(([label, v]) => ({ label, v })) },
       { title: 'Flights', unit: '', items: [
         { label: 'All', v: rows.length }, { label: 'Night', v: rows.filter((f) => n(f.night) > 0).length },
         { label: 'NVG', v: rows.filter((f) => n(f.nvg) > 0).length },
         { label: 'Lead', v: rows.filter((f) => n(f.formation) && formationPos(f.formation_pos) === 'LEAD').length },
         { label: 'Trail', v: rows.filter((f) => n(f.formation) && formationPos(f.formation_pos) === 'TRAIL').length },
       ] },
-      { title: 'Fire', unit: '', items: [
+      { title: 'Rounds fired', unit: '', items: [
         { label: 'Marksman', v: sum((f) => n(f.marksman_rounds)) }, { label: 'Door gunnery', v: sum((f) => n(f.live_rounds)) },
       ] },
       { title: 'Rope', unit: '', items: [
