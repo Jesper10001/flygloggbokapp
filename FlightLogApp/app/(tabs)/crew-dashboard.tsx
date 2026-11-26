@@ -150,6 +150,9 @@ export default function CrewDashboardScreen() {
         </View>
       </View>
 
+      {/* Allt ovanför globen ligger i ett högre lager (= pilotens zIndex 2): globens canvas är större än sin plats
+          och bleeder uppåt, och skulle annars fånga trycken på Log flight-raden. */}
+      <View style={{ zIndex: 2 }}>
       {/* ── Senaste flygningarna ── */}
       {recent.length > 0 ? (
         // Karusellen: samma mått som pilotens LatestFlightCarousel (helbredd, AutoHeightPager, prickar).
@@ -187,6 +190,8 @@ export default function CrewDashboardScreen() {
           accessibilityRole="button" accessibilityLabel="Logbook">
           <Ionicons name="book" size={22} color="#FFFFFF" />
         </TouchableOpacity>
+      </View>
+
       </View>
 
       {/* ── Globen + kartmenyn (= pilot), utan Visited airports ── */}
