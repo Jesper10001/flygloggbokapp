@@ -138,9 +138,9 @@ export function fmtHM(h: number): string {
 // vinsch, rescue swimmer, CASEVAC, MEDEVAC, sling load, Bambi bucket): årets total, vilka av årets månader den
 // flögs, och hur många dagar sedan senaste gången. Sorterad med den senast genomförda överst. Nya typer i
 // crew_flights läggs till i PROFILES så växer listan.
-export type ProfileKey = 'nvg' | 'night' | 'imc' | 'ropeTime' | 'pax' | 'troop' | 'patrol' | 'police' | 'medical' | 'doorBlank' | 'mksBlank' | 'formation' | 'marksman' | 'door' | 'rappel' | 'fastrope' | 'ladder' | 'fries' | 'ldDay' | 'ldNight' | 'snowDay' | 'snowNight' | 'pinDay' | 'pinNight' | 'hoist' | 'swimmer' | 'casevac' | 'medevac' | 'sling' | 'bambi';
+export type ProfileKey = 'nvg' | 'night' | 'imc' | 'ropeTime' | 'pax' | 'troop' | 'patrol' | 'police' | 'medical' | 'formation' | 'marksman' | 'door' | 'rappel' | 'fastrope' | 'ladder' | 'fries' | 'ldDay' | 'ldNight' | 'snowDay' | 'snowNight' | 'pinDay' | 'pinNight' | 'hoist' | 'swimmer' | 'casevac' | 'medevac' | 'sling' | 'bambi';
 type ProfileRow = CrewRow & { hoist_operator?: number; hoist_swimmer?: number; casevac?: number; medevac?: number; sling_loads?: number; bambi_drops?: number };
-export const PROFILES: { key: ProfileKey; name: string; unit: 'h' | 'fl' | ''; value: (r: ProfileRow) => number }[] = [
+export const PROFILES: { key: ProfileKey; name: string; unit: 'h' | 'fl' | 'rounds' | ''; value: (r: ProfileRow) => number; blank?: (r: ProfileRow) => number }[] = [
   { key: 'nvg', name: 'NVG', unit: 'h', value: (r) => n(r.nvg) },
   { key: 'night', name: 'Night', unit: 'h', value: (r) => n(r.night) },
   { key: 'imc', name: 'Instrument', unit: 'h', value: (r) => n(r.imc) },
@@ -153,10 +153,9 @@ export const PROFILES: { key: ProfileKey; name: string; unit: 'h' | 'fl' | ''; v
   { key: 'ropeTime', name: 'Rope', unit: 'h', value: (r) => n(r.t_rope) },
   { key: 'formation', name: 'Formation', unit: 'fl', value: (r) => (n(r.formation) ? 1 : 0) },
   // Skott: skarpa och lösa var för sig (door_blank/mks_blank = lös ammunition).
-  { key: 'marksman', name: 'Marksman', unit: '', value: (r) => (n(r.mks_blank) ? 0 : n(r.marksman_rounds)) },
-  { key: 'door', name: 'Door gunnery', unit: '', value: (r) => (n(r.door_blank) ? 0 : n(r.live_rounds)) },
-  { key: 'mksBlank', name: 'Marksman · blank', unit: '', value: (r) => (n(r.mks_blank) ? n(r.marksman_rounds) : 0) },
-  { key: 'doorBlank', name: 'Door gunnery · blank', unit: '', value: (r) => (n(r.door_blank) ? n(r.live_rounds) : 0) },
+  // Ett kort per vapen (2026-11-27): alla skott, varav lösa i blank (door_blank/mks_blank = lös ammunition).
+  { key: 'marksman', name: 'Marksman', unit: 'rounds', value: (r) => n(r.marksman_rounds), blank: (r) => (n(r.mks_blank) ? n(r.marksman_rounds) : 0) },
+  { key: 'door', name: 'Door gunnery', unit: 'rounds', value: (r) => n(r.live_rounds), blank: (r) => (n(r.door_blank) ? n(r.live_rounds) : 0) },
   { key: 'rappel', name: 'Rappel', unit: '', value: (r) => n(r.rappels) },
   { key: 'fastrope', name: 'Fast rope', unit: '', value: (r) => n(r.fast_ropes) },
   { key: 'ladder', name: 'Ladder', unit: '', value: (r) => n(r.ladders) },
@@ -174,26 +173,34 @@ export const PROFILES: { key: ProfileKey; name: string; unit: 'h' | 'fl' | ''; v
   { key: 'pinDay', name: 'Pinnacle day', unit: '', value: (r) => n(r.ld_pin_day) },
   { key: 'pinNight', name: 'Pinnacle night', unit: '', value: (r) => n(r.ld_pin_night) },
 ];
-export type ProfileStat = { key: ProfileKey; name: string; unit: 'h' | 'fl' | ''; ytd: number; months: boolean[]; last: string; daysAgo: number };
+export type ProfileStat = { key: ProfileKey; name: string; unit: 'h' | 'fl' | 'rounds' | ''; ytd: number; y1: number; total: number; months: boolean[]; last: string; daysAgo: number;
+  blank?: { ytd: number; y1: number; total: number } }; // skytte: varav lösa skott per period
 
 export function crewProfiles(rows: ProfileRow[], today: Date = new Date()): ProfileStat[] {
   const year = String(today.getFullYear());
   const t0 = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  // Senaste året (1Y i Profiles): från samma dag förra året.
+  const y1Start = `${today.getFullYear() - 1}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const out: ProfileStat[] = [];
   for (const p of PROFILES) {
-    let ytd = 0, last = '';
+    let ytd = 0, y1 = 0, last = '', total = 0;
+    const bl = { ytd: 0, y1: 0, total: 0 };
     const months = Array(12).fill(false) as boolean[];
     for (const r of rows) {
-      if (r.source === 'backfill') continue; // tidigare erfarenhet har inget "senast"
       const v = p.value(r);
-      if (!(v > 0) || !r.date) continue;
+      if (!(v > 0)) continue;
+      total += v; // alla år, även tidigare erfarenhet (backfill)
+      const b = p.blank ? p.blank(r) : 0;
+      bl.total += b;
+      if (r.source === 'backfill' || !r.date) continue; // backfill har inget "senast" och räknas aldrig i år
       if (r.date > last) last = r.date;
-      if (r.date.startsWith(year)) { ytd += v; months[Number(r.date.slice(5, 7)) - 1] = true; }
+      if (r.date > y1Start) { y1 += v; bl.y1 += b; }
+      if (r.date.startsWith(year)) { ytd += v; bl.ytd += b; months[Number(r.date.slice(5, 7)) - 1] = true; }
     }
     if (!last) continue; // aldrig genomförd → visas inte
     const [y, m, d] = last.split('-').map(Number);
     const daysAgo = Math.max(0, Math.round((t0 - Date.UTC(y, m - 1, d)) / 86400000));
-    out.push({ key: p.key, name: p.name, unit: p.unit, ytd, months, last, daysAgo });
+    out.push({ key: p.key, name: p.name, unit: p.unit, ytd, y1, total, months, last, daysAgo, ...(p.blank ? { blank: bl } : {}) });
   }
   // Senast genomförd överst; samma dag → ordningen i PROFILES.
   return out.sort((a, b) => b.last.localeCompare(a.last));

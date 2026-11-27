@@ -7,9 +7,9 @@
 //   3. PROFILES (förslag C, 2026-11-26): alla typer av profiler man genomfört, senast genomförd överst, med årets
 //      total, årets månader som rutor och hur många dagar sedan senast (utils/crewStats crewProfiles).
 // Allt räknas i utils/crewStats.ts.
-import { useCallback } from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { useCallback, useState } from 'react';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useInsightsTheme } from '../insights/insightsTheme';
 import { HeroTotals } from '../insights/HeroTotals';
@@ -42,6 +42,7 @@ export function CrewInsights() {
   const sv = useCrewSv(); // profilernas namn, gruppernas rubriker och sätena följer crew-språket
   const load = useCrewFlightStore((s) => s.load);
   const tabSpace = useTabBarSpace();
+  const [range, setRange] = useState<'ytd' | '1y' | 'all'>('all');
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   if (S.flights === 0) {
@@ -55,20 +56,26 @@ export function CrewInsights() {
   }
 
   const seatHours = (k: string) => S.seats.find((b) => b.key === k)?.hours ?? 0;
-  const seatPct = Object.fromEntries(['LEFT', 'MIDDLE', 'RIGHT', 'RAMP'].map((k) => [k, pct(seatHours(k), S.total)]));
+  // Andelen räknas bland timmarna som HAR ett säte (2026-11-27): backfill och importerade pass utan säte skulle
+  // annars dra ner summan under 100 %. Hur mycket som saknar säte står under kortet.
+  const seatTotal = ['LEFT', 'MIDDLE', 'RIGHT', 'RAMP'].reduce((a, k) => a + seatHours(k), 0);
+  const seatPct = Object.fromEntries(['LEFT', 'MIDDLE', 'RIGHT', 'RAMP'].map((k) => [k, pct(seatHours(k), seatTotal)]));
   // Profilerna: alla typer man genomfört, senast genomförd överst (utils/crewStats crewProfiles).
   const profiles = crewProfiles(flights);
+  // Profilernas period (2026-11-27): I år, senaste året eller alla år (backfill räknas bara i alla år).
+  const valueOf = (p: { ytd: number; y1: number; total: number }) => (range === 'ytd' ? p.ytd : range === '1y' ? p.y1 : p.total);
+  const RANGES: { k: 'ytd' | '1y' | 'all'; en: string; sv: string }[] = [{ k: 'ytd', en: 'YTD', sv: 'I ÅR' }, { k: '1y', en: '1Y', sv: '1 ÅR' }, { k: 'all', en: 'ALL', sv: 'TOTALT' }];
   const curM = new Date().getMonth();
   // Pass (2026-11-27): timmar per passets syfte, en färg i olika styrka (som Profiles). Visas när något pass har ett syfte.
   const kinds = passHours(flights).filter((k) => k.key);
   const kindsTotal = kinds.reduce((a, k) => a + k.hours, 0);
   const KIND_O = [1, 0.75, 0.55, 0.4, 0.3, 0.22, 0.15];
 
-  const Card = ({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) => (
+  const Card = ({ title, sub, right, children }: { title: string; sub?: string; right?: React.ReactNode; children: React.ReactNode }) => (
     <View style={[st.card, { backgroundColor: C.card, borderColor: C.border }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingTop: 13 }}>
         <Text style={[st.head, { color: C.text2 }]}>{title}</Text>
-        {sub ? <Text style={[st.cap, { color: C.muted }]}>{sub}</Text> : null}
+        {right ?? (sub ? <Text style={[st.cap, { color: C.muted }]}>{sub}</Text> : null)}
       </View>
       {children}
     </View>
@@ -80,7 +87,7 @@ export function CrewInsights() {
       <CrewHoursBank />
 
       {/* Sätet: kabinen som värmekarta */}
-      <Card title="YOUR SEAT" sub="SHARE OF HOURS">
+      <Card title="YOUR SEAT" sub={seatTotal < S.total - 0.05 ? `SHARE OF ${fmtHM(seatTotal)} H WITH A SEAT` : 'SHARE OF HOURS'}>
         <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 6 }}>
           <SeatHeat pct={seatPct} />
         </View>
@@ -96,7 +103,20 @@ export function CrewInsights() {
 
       {/* Profiles (design B): tidslinje med en punkt per profil, sedan tre grupper med två rutor per rad. */}
       {profiles.length ? (
-        <Card title={sv ? 'PROFILER' : 'PROFILES'} sub={sv ? 'I ÅR' : 'THIS YEAR'}>
+        <Card title={sv ? 'PROFILER' : 'PROFILES'} right={
+          <View style={{ flexDirection: 'row', borderRadius: 8, borderWidth: 1, borderColor: C.border, padding: 2, gap: 2 }}>
+            {RANGES.map((r) => {
+              const on = range === r.k;
+              return (
+                <TouchableOpacity key={r.k} onPress={() => setRange(r.k)} activeOpacity={0.8} hitSlop={{ top: 8, bottom: 8 }}
+                  accessibilityRole="radio" accessibilityState={{ selected: on }}
+                  style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: on ? C.primary + '26' : 'transparent' }}>
+                  <Text style={[st.cap, { color: on ? C.primary : C.muted }]}>{sv ? r.sv : r.en}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        }>
           <View style={{ paddingHorizontal: 14, paddingTop: 14, paddingBottom: 14, gap: 16 }}>
             <View>
               <View style={{ height: 18 }}>
@@ -133,11 +153,16 @@ export function CrewInsights() {
                         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
                           <Text numberOfLines={1} style={{ flex: 1, color: C.text, fontSize: 12.5, fontWeight: '700' }}>{ct(p.name)}</Text>
                           <Text style={{ fontFamily: MONO, fontSize: 16, fontWeight: '800', color: C.text }}>
-                            {p.unit === 'h' ? fmtHM(p.ytd) : String(p.ytd)}
-                            {p.unit ? <Text style={{ fontSize: 9, fontWeight: '700', color: C.text2 }}> {p.unit}</Text> : null}
+                            {p.unit === 'h' ? fmtHM(valueOf(p)) : valueOf(p).toLocaleString('sv-SE')}
+                            {p.unit && p.unit !== 'rounds' ? <Text style={{ fontSize: 9, fontWeight: '700', color: C.text2 }}> {p.unit}</Text> : null}
                           </Text>
+                          {/* Skott: en stående kula efter siffran (2026-11-27) */}
+                          {p.unit === 'rounds' ? <MaterialCommunityIcons name="bullet" size={14} color={C.text2} accessibilityLabel={sv ? 'skott' : 'rounds'} /> : null}
                         </View>
-                        <Text style={[st.cap8, { color: p.daysAgo <= 30 ? C.primary : C.text2, letterSpacing: 0.5 }]}>{(sv ? agoSv(p.daysAgo) : daysAgoLabel(p.daysAgo)).toUpperCase()}</Text>
+                        {/* Siffran ovan följer växeln I år / 1 år / Totalt; här när profilen senast flögs. */}
+                        <Text numberOfLines={1} style={[st.cap8, { color: p.daysAgo <= 30 ? C.primary : C.text2, letterSpacing: 0.5 }]}>
+                          {(sv ? agoSv(p.daysAgo) : daysAgoLabel(p.daysAgo)).toUpperCase()}{p.blank && valueOf(p.blank) > 0 ? ` · ${valueOf(p.blank).toLocaleString('sv-SE')} ${sv ? 'LÖSA' : 'BLANK'}` : ''}
+                        </Text>
                       </View>
                     ))}
                   </View>

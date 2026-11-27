@@ -172,7 +172,7 @@ console.log('10. Uppdragstid, Pass och Skarp/Lös (CSV tur och retur)');
   const back = parseCrewCsv(crewCsvText([full], () => [])).rows[0];
   eq('tur och retur', [back.pass_kind, back.door_blank, Math.round(back.t_pax * 60), Math.round(back.t_door * 60), Math.round(back.imc * 60)], ['TASKING', 1, 45, 60, 20]);
   const P = crewProfiles([row({ date: '2026-11-20', live_rounds: 300, door_blank: 1, marksman_rounds: 40, t_pax: 0.5 })], new Date(2026, 10, 26));
-  eq('profiler skarp/lös', P.filter((p) => ['door', 'doorBlank', 'marksman', 'pax'].includes(p.key)).map((p) => [p.key, p.ytd]), [['pax', 0.5], ['marksman', 40], ['doorBlank', 300]]);
+  eq('ett kort per vapen, varav lösa', P.filter((p) => ['door', 'marksman', 'pax'].includes(p.key)).map((p) => [p.key, p.ytd, p.blank ? p.blank.ytd : null]), [['pax', 0.5, null], ['marksman', 40, 0], ['door', 300, 300]]);
   eq('timmar per pass', passHours([row({ total_time: 1, pass_kind: 'EXERCISE' }), row({ total_time: 2, pass_kind: 'TRAINING' }), row({ total_time: 0.5, pass_kind: 'EXERCISE' })]),
     [{ key: 'TRAINING', hours: 2 }, { key: 'EXERCISE', hours: 1.5 }]);
 }
@@ -220,7 +220,10 @@ console.log('12. Backfill (tidigare erfarenhet)');
   eq('månader utan backfill', Object.values(S.monthly), [2]);
   near('farkosttypen får timmarna', S.types[0].hours, 402);
   eq('typens flygningar utan backfill', S.types[0].flights, 1);
-  eq('profiler hoppar över backfill', crewProfiles([real, bfMain], today).find((p) => p.key === 'door').ytd, 100);
+  eq('profiler hoppar över backfill i år', crewProfiles([real, bfMain], today).find((p) => p.key === 'door').ytd, 100);
+  eq('profilens total för alla år tar med backfill', (() => { const p = crewProfiles([real, bfMain, row({ date: '2024-03-01', live_rounds: 40 })], today).find((x) => x.key === 'door'); return [p.total, p.ytd, p.last]; })(), [5140, 100, '2026-11-20']);
+  eq('1Y = senaste året', (() => { const p = crewProfiles([row({ date: '2026-02-01', t_pax: 1 }), row({ date: '2025-12-01', t_pax: 2 }), row({ date: '2025-11-20', t_pax: 4 })], today).find((x) => x.key === 'pax'); return [p.ytd, p.y1, p.total]; })(), [1, 3, 7]);
+  eq('profil som inte flugits i år har total men 0 i år', (() => { const p = crewProfiles([row({ date: '2023-05-01', imc: 1.5 })], today).find((x) => x.key === 'imc'); return [p.total, p.ytd]; })(), [1.5, 0]);
   const v = sumCrewFields([bfMain, bfBlank]);
   eq('backfillens fält', [v.total, v.nvg, v.door_live, v.door_blank], [400, 50, 5000, 300]);
   // Filens "Från <år>"-rad blir värden för backfillen
