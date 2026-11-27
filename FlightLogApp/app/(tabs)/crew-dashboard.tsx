@@ -2,7 +2,9 @@
 // nedåt (närmaste station från positionen, som drönaren), WORKLOAD-panelen med Flight load (samma beräkning,
 // crew-tid), senaste flygningarna som karusell och Log flight-raden: 9-line · Log flight · Logbook.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, RefreshControl, Animated } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, RefreshControl, Animated, Alert } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system/legacy';
 import { DashboardGlobe } from '../../components/DashboardGlobe';
 import { GlobalMapButton } from '../../components/GlobalMapButton';
 import { AirportQuickSearch } from '../../components/AirportQuickSearch';
@@ -22,7 +24,8 @@ import { AutoHeightPager } from '../../components/AutoHeightPager';
 import { workloadIndex } from '../../utils/workload';
 import { useCrewFlightStore } from '../../store/crewFlightStore';
 import { CrewMediaCarousel } from '../../components/crew/CrewMediaCarousel';
-import { getCrewStressHours } from '../../db/crew';
+import { getCrewStressHours, updateCrewFlight, type CrewFlight } from '../../db/crew';
+import { useToastStore } from '../../components/Toast';
 import { CrewLatestFlightCard } from '../../components/crew/CrewLatestFlightCard';
 import { fmtHM } from '../../utils/crewStats';
 import { CREW_COLORS } from '../../constants/crew';
@@ -47,6 +50,33 @@ export default function CrewDashboardScreen() {
   const flights = useCrewFlightStore((s) => s.flights);
   const stats = useCrewFlightStore((s) => s.stats);
   const load = useCrewFlightStore((s) => s.load);
+  // Kameran på Latest flight-kortet (design A, = pilotens): bild eller video ur biblioteket direkt på passet. Kopieras in
+  // i crew_media (som Log flight gör), annars försvinner den när bildväljarens tillfälliga fil städas bort.
+  const addMedia = useCallback(async (f: CrewFlight) => {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], quality: 1 }).catch(() => null);
+    const a = r && !r.canceled ? r.assets[0] : null;
+    if (!a) return;
+    const video = a.type === 'video';
+    try {
+      if (video) {
+        const info = await FileSystem.getInfoAsync(a.uri).catch(() => null);
+        const mb = (info && info.exists ? info.size : 0) / (1024 * 1024);
+        if (mb > 50) { Alert.alert('Video too large', `Maximum file size is 50 MB (your video is ${mb.toFixed(1)} MB).`); return; }
+      }
+      const dir = FileSystem.documentDirectory + 'crew_media/';
+      await FileSystem.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
+      const ext = a.uri.split('?')[0].split('.').pop() || (video ? 'mp4' : 'jpg');
+      const to = `${dir}${Date.now()}.${ext}`;
+      await FileSystem.copyAsync({ from: a.uri, to });
+      const { id, created_at, updated_at, ...rest } = f as CrewFlight & { created_at?: string; updated_at?: string };
+      await updateCrewFlight(id, { ...rest, photo_uri: to, media_type: video ? 'video' : 'image' } as any);
+      await load();
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      useToastStore.getState().show(video ? 'Video added' : 'Photo added');
+    } catch (e: any) {
+      Alert.alert('Could not add the media', e?.message ?? 'Try again.');
+    }
+  }, [load]);
   const [stress, setStress] = useState({ index: 100, zone: 'normal' as Zone, h14: 0, avg14: 0 });
   const [page, setPage] = useState(0);
   const [wx, setWx] = useState<DecodedWx | null>(null);
@@ -148,7 +178,7 @@ export default function CrewDashboardScreen() {
           <AutoHeightPager pageWidth={width} snapToInterval={width} decelerationRate="fast"
             onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}>
             {recent.map((f, i) => (
-              <CrewLatestFlightCard key={f.id} flight={f} accent={accent} showLabel={i === 0} onPress={() => router.push(`/crew-flight/detail/${f.id}` as any)} />
+              <CrewLatestFlightCard key={f.id} flight={f} accent={accent} showLabel={i === 0} onAddPhoto={addMedia} onPress={() => router.push(`/crew-flight/detail/${f.id}` as any)} />
             ))}
           </AutoHeightPager>
           {recent.length > 1 && (

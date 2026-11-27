@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 267,
+      "date": "2026-11-27",
+      "notes": [
+        "New: A fuller Latest flight card in crew mode, with the name of the flight, NVG and kind of flight, the parts of the flight and your crew.",
+        "New: Your profile has a callsign instead of initials, and you choose name or callsign when you share a flight.",
+        "Fixed: In crew import, the totals include your hours from before the file once you add them as previous experience."
+      ]
+    },
+    {
       "id": 266,
       "date": "2026-11-27",
       "notes": [

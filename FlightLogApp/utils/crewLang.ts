@@ -31,6 +31,9 @@ const SV: Record<string, string> = {
   'transport': 'Transport', 'pax': 'Pax', 'troops': 'Trupp', 'patrol': 'Patrull', 'police': 'Polis',
   'live': 'Skarp', 'blank': 'Lös', 'bambi bucket': 'Brandbalja', 'instrument': 'Instrument',
   'part of flight': 'del av pass', 'pass': 'Pass', 'medical': 'Sjuktransport',
+  // Latest flight-kortet (design A, 2026-11-27)
+  'aircraft': 'Farkost', 'rounds': 'Skott', 'hoists': 'Vinsch', 'patients': 'Patienter', 'descents': 'Firningar', 'cycles': 'Cykler',
+  'flight time': 'Flygtid', 'crew flight': 'Crew-pass', 'seat': 'Plats',
   'marksman · blank': 'Prickskytte · lös', 'door gunnery · blank': 'Dörrskytte · lös',
 };
 const DAY_SV: Record<string, string> = { MORNING: 'Morgon', FORENOON: 'Förmiddag', AFTERNOON: 'Eftermiddag', NIGHT: 'Natt' };

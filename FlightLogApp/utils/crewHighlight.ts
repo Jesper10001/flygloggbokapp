@@ -78,3 +78,69 @@ export function crewMissionTitle(f: F, tr: (s: string) => string = (s) => s): st
   if (subCount === 1) return tr(hits[0].subs[0]);
   return hits.map((g) => tr(g.name)).join(' / ');
 }
+
+// ── Latest flight-kortet, design A (användarbeslut 2026-11-27, artifact 5eQFd1NsoH1reVyMuy4HeE) ───────────────────
+// Kortet lyfter fram passet, inte helikoptern: passets namn överst, mörker och slag bredvid besättningen, passets delar
+// som en tunn kant och remsan Farkost · Pass · det viktigaste momentet (· Plats · Förband).
+type CardF = F & { total_time: number; remarks?: string; source?: string; pass_kind?: string; training?: number; imc?: number };
+
+// Passets delar (del av pass) och deras färger, samma som i Log flight. Rep och transport delar färg med Log flight.
+const PART_COLS = (): { key: string; label: string; color: string }[] => [
+  { key: 't_pax', label: 'Pax', color: '#00C8E8' }, { key: 't_troop', label: 'Troops', color: '#00C8E8' },
+  { key: 't_patrol', label: 'Patrol', color: '#00C8E8' }, { key: 't_police', label: 'Police', color: '#00C8E8' },
+  { key: 't_door', label: 'Door gunnery', color: CREW_COLORS.live }, { key: 't_mks', label: 'Marksman', color: CREW_COLORS.marksman },
+  { key: 't_rope', label: 'Rope', color: CREW_COLORS.rappel }, { key: 't_medical', label: 'Medical', color: CREW_COLORS.dustoff },
+  { key: 't_sling', label: 'Sling load', color: CREW_COLORS.cargo }, { key: 't_bambi', label: 'Bambi bucket', color: CREW_COLORS.cargo },
+];
+
+/** Första delen av anteckningen ("NVG instruction · lessons learned" → "NVG instruction"). */
+const firstRemark = (r?: string) => (r || '').split(/\n| · | \| /)[0].trim();
+
+/** Passets namn: importerade pass har namnet först i anteckningen (Flygtidsuppföljningens passnamn); annars momentet,
+ *  en kort anteckning, passets slag eller "Crew flight". */
+export function crewPassName(f: CardF, tr: (s: string) => string = (s) => s, kindLabel: (k: string) => string = (k) => k): string {
+  const first = firstRemark(f.remarks);
+  if (f.source === 'import' && first && first.length <= 40) return first;
+  const mission = crewMissionTitle(f, tr);
+  if (mission) return mission;
+  if (first && first.length <= 28) return first;
+  if (f.pass_kind) return kindLabel(f.pass_kind) || tr('Crew flight');
+  return tr('Crew flight');
+}
+
+/** Kortets kant: passets delar som andelar av passet. Överlappar delarna (summan längre än passet) skalas de så att de
+ *  fyller kanten. Utan delar: mörkret (NVG, annars natt). Tom lista = ingen färg i kanten. */
+export function crewPassParts(f: CardF): { key: string; frac: number; color: string }[] {
+  const total = n(f.total_time);
+  if (!(total > 0)) return [];
+  const parts = PART_COLS().map((p) => ({ key: p.key, frac: n((f as any)[p.key]) / total, color: p.color })).filter((p) => p.frac > 0);
+  if (parts.length) {
+    const sum = parts.reduce((a, p) => a + p.frac, 0);
+    return sum > 1 ? parts.map((p) => ({ ...p, frac: p.frac / sum })) : parts;
+  }
+  if (n(f.nvg) > 0) return [{ key: 'nvg', frac: Math.min(1, n(f.nvg) / total), color: CREW_COLORS.nvg }];
+  if (n(f.night) > 0) return [{ key: 'night', frac: Math.min(1, n(f.night) / total), color: CREW_COLORS.night }];
+  return [];
+}
+
+/** Remsans moment-ruta: antal först (skott, vinsch, patienter, rep, cykler), sedan den längsta delen av passet, sedan
+ *  NVG/natt och förband. Färgen är samma som delens färg i kanten. */
+export function crewCardMain(f: CardF, tr: (s: string) => string = (s) => s): { label: string; value: string; color: string } | null {
+  const rounds = n(f.marksman_rounds) + n(f.live_rounds);
+  if (rounds > 0) return { label: tr('ROUNDS'), value: String(rounds), color: n(f.marksman_rounds) > n(f.live_rounds) ? CREW_COLORS.marksman : CREW_COLORS.live };
+  const counts: [number, string, string][] = [
+    [n(f.hoist_operator) + n(f.hoist_swimmer), 'HOISTS', CREW_COLORS.winch],
+    [n(f.casevac) + n(f.medevac), 'PATIENTS', CREW_COLORS.dustoff],
+    [n(f.rappels) + n(f.fast_ropes) + n(f.ladders) + n(f.fries), 'DESCENTS', CREW_COLORS.rappel],
+    [n(f.sling_loads) + n(f.bambi_drops), 'CYCLES', CREW_COLORS.cargo],
+  ];
+  const c = counts.find(([v]) => v > 0);
+  if (c) return { label: tr(c[1]), value: String(c[0]), color: c[2] };
+  const part = PART_COLS().map((p) => ({ ...p, v: n((f as any)[p.key]) })).filter((p) => p.v > 0).sort((a, b) => b.v - a.v)[0];
+  if (part) return { label: tr(part.label).toUpperCase(), value: fmtHM(part.v), color: part.color };
+  if (n(f.nvg) > 0) return { label: 'NVG', value: fmtHM(n(f.nvg)), color: CREW_COLORS.nvg };
+  if (n(f.night) > 0) return { label: tr('NIGHT'), value: fmtHM(n(f.night)), color: CREW_COLORS.night };
+  const form = formationLabel(f);
+  if (form) return { label: tr('FORMATION'), value: form.toUpperCase(), color: CREW_COLORS.formation };
+  return null;
+}

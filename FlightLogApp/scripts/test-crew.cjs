@@ -23,7 +23,7 @@ const load = (file) => {
   loaded.set(abs, M.exports);
   return M.exports;
 };
-const PURE = new Set(['services/crewImportEngine.ts']);
+const PURE = new Set(['services/crewImportEngine.ts', 'utils/crewStats.ts', 'constants/crew.ts']);
 const { crewStats, darkHours, fmtHM, crewProfiles, daysAgoLabel, passHours } = load('utils/crewStats.ts');
 const { parseCrewCsv, crewCsvText, parseHours, parseDate, parseFtuWorkbook } = load('services/crewCsv.ts');
 
@@ -321,6 +321,25 @@ console.log('13. Smart import: tolkningsmotorn med en layout från AI:n (påhitt
   const ftu = [{ name: '2025', rows: [ftuH, [45000, 'Pass', 1, 1, 1, 7, 1]] }];
   const fs2 = E.localCrewSpec(ftu);
   eq('okända kolumner i en känd mall', E.unmappedDataColumns(ftu, fs2, E.FTU_IGNORED), ['Ny kolumn']);
+}
+
+console.log('14. Latest flight-kortet, design A: passets namn, delar och moment');
+{
+  const H = load('utils/crewHighlight.ts');
+  const base = { total_time: 1, night: 0, nvg: 0, formation: 0, formation_pos: '', marksman_rounds: 0, live_rounds: 0, rappels: 0, fast_ropes: 0 };
+  eq('importerat pass: namnet ur anteckningen', H.crewPassName({ ...base, source: 'import', remarks: 'NVG instruction · lessons learned här' }), 'NVG instruction');
+  eq('manuellt pass med moment: momentet', H.crewPassName({ ...base, source: 'manual', remarks: 'Lång anteckning om allt som hände på passet idag', marksman_rounds: 40 }), 'Marksman');
+  eq('kort anteckning utan moment', H.crewPassName({ ...base, remarks: 'Hoist trg, deck' }), 'Hoist trg, deck');
+  eq('bara passets slag', H.crewPassName({ ...base, remarks: '', pass_kind: 'TRAINING' }, (s) => s, (k) => (k === 'TRAINING' ? 'Training' : k)), 'Training');
+  eq('inget alls', H.crewPassName({ ...base }), 'Crew flight');
+  eq('delar: trupp hela passet', H.crewPassParts({ ...base, total_time: 1.4, t_troop: 1.4 }).map((p) => [p.key, Math.round(p.frac * 100)]), [['t_troop', 100]]);
+  eq('delar som överlappar skalas till hela kanten', H.crewPassParts({ ...base, total_time: 1, t_pax: 0.8, t_door: 0.6 }).map((p) => Math.round(p.frac * 100)), [57, 43]);
+  eq('delar utan moment: NVG-andelen', H.crewPassParts({ ...base, total_time: 1.5, nvg: 1.4 }).map((p) => [p.key, Math.round(p.frac * 100)]), [['nvg', 93]]);
+  eq('ingen del', H.crewPassParts({ ...base }), []);
+  eq('moment: skott först, i prickskyttets färg', (({ label, value, color }) => [label, value, color])(H.crewCardMain({ ...base, marksman_rounds: 220, t_mks: 1.1 })), ['ROUNDS', '220', '#FF4D6A']);
+  eq('moment: längsta delen av passet', (({ label, value }) => [label, value])(H.crewCardMain({ ...base, total_time: 1.4, t_troop: 1.4, t_pax: 0.5 })), ['TROOPS', '1:24']);
+  eq('moment: NVG när inget annat finns', (({ label, value }) => [label, value])(H.crewCardMain({ ...base, nvg: 1 })), ['NVG', '1:00']);
+  eq('delens färg = momentets färg', H.crewPassParts({ ...base, total_time: 1.4, t_troop: 1.4 })[0].color, H.crewCardMain({ ...base, total_time: 1.4, t_troop: 1.4 }).color);
 }
 
 console.log(fails ? `\n${fails} FEL` : '\nAlla tester gick igenom');
