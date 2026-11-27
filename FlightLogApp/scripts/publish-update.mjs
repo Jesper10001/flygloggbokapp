@@ -5,7 +5,10 @@
 //       → testkanalen. Bara din TestFlight-app (byggd med --profile testflight) får den.
 //   node scripts/publish-update.mjs production
 //       → flyttar den senast publicerade preview-uppdateringen, exakt som du testade den, till alla användare.
-//         Bygger inget nytt. Körs bara när du sagt "publicera".
+//         Bygger inget nytt för iPhone. Körs bara när du sagt "publicera".
+//         Android-filen (crew, kanal android-crew) får samma kod i samma steg: scripts/publish-android.mjs bygger
+//         Android-paketet från preview-gruppens commit och kontrollerar kod, fingeravtryck och paket INNAN något
+//         publiceras. --no-android = bara iPhone. --dry-run = kontrollera allt, publicera inget.
 //   node scripts/publish-update.mjs preview "…" --dry-run
 //       → exporterar och kontrollerar paketet, men laddar inte upp.
 //   Vad som är nytt ("Blades was updated"-popupen, UpdateAppliedModal) står i constants/updateNotes.json: en ny
@@ -29,11 +32,12 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dryRun = process.argv.includes('--dry-run'); // exportera och kontrollera, men ladda inte upp
 const noNotes = process.argv.includes('--no-notes');
+const noAndroid = process.argv.includes('--no-android'); // production: bara iPhone
 if (process.argv.includes('--notes')) {
   console.error('--notes används inte längre: lägg raderna som en ny post överst i constants/updateNotes.json (id +1) och committa.');
   process.exit(2);
 }
-const args = process.argv.slice(2).filter((a) => a !== '--dry-run' && a !== '--no-notes');
+const args = process.argv.slice(2).filter((a) => a !== '--dry-run' && a !== '--no-notes' && a !== '--no-android');
 const [target, ...rest] = args;
 const message = rest.join(' ').trim();
 const usage = () => {
@@ -51,10 +55,37 @@ if (target === 'production') {
   const latest = spawnSync('npx', ['eas-cli', 'update:list', '--branch', 'preview', '--limit', '1', '--json', '--non-interactive'], { cwd: root, encoding: 'utf8' });
   const group = (latest.stdout ?? '').match(/"group":\s*"([0-9a-f-]{36})"/)?.[1];
   if (!group) { console.error('Hittade ingen uppdatering på preview att publicera om.'); process.exit(1); }
+  // Android-filen (crew) får samma kod: byggs från preview-gruppens commit och kontrolleras helt innan
+  // något publiceras. Stämmer något inte avbryts allt, så iPhone och Android aldrig glider isär i tysthet.
+  const { prepareAndroid, groupInfo } = await import('./publish-android.mjs');
+  const info = groupInfo(group);
+  const notesId = Number(info.message.match(/\[notes (\d+)\]/)?.[1] ?? NaN);
+  const notesTag = Number.isFinite(notesId) ? ` [notes ${notesId}]` : '';
+  let android = null;
+  if (!noAndroid) {
+    console.log(`Förbereder Android-filen (crew) med samma kod, commit ${info.commit?.slice(0, 7) ?? '?'} …`);
+    try { android = prepareAndroid(info.commit, { notesId: notesTag ? notesId : null }); }
+    catch (e) {
+      console.error(`\nAvbrutet, inget publicerat: Android ${e.message}\nRätta det, eller kör med --no-android för att bara publicera iPhone.`);
+      process.exit(1);
+    }
+  }
+  if (dryRun) {
+    console.log(`\nTorrkörning: preview-gruppen ${group} hade publicerats om på production${android ? ' och Android-paketet laddats upp' : ''}. Inget laddades upp.`);
+    process.exit(0);
+  }
   console.log(`Publicerar om preview-gruppen ${group} på production.`);
   run(['eas-cli', 'update:republish', '--group', group, '--destination-branch', 'production',
-    '--message', message || 'Testad på preview', '--non-interactive']);
-  console.log('\nKlart: uppdateringen går nu till alla användare. De får den nästa gång de startar appen med nät.');
+    '--message', `${message || 'Testad på preview'}${notesTag}`, '--non-interactive']);
+  console.log('\nKlart: iPhone-uppdateringen går nu till alla användare. De får den nästa gång de startar appen med nät.');
+  if (android) {
+    try { android.upload(`Android: ${info.message || 'samma som production'} (${group.slice(0, 8)})`); }
+    catch (e) {
+      console.error(`\nVarning: iPhone-uppdateringen är ute, men Android-uppladdningen misslyckades (${e.message}).\nFörsök igen med: node scripts/publish-android.mjs`);
+      process.exit(1);
+    }
+    console.log(`Klart: Android-filen får samma uppdatering (runtime ${android.runtime.slice(0, 8)}) nästa gång appen startar med nät.`);
+  }
   process.exit(0);
 }
 if (target !== 'preview' || !message) usage();
@@ -83,7 +114,7 @@ if (!noNotes && (!newest || newest.id <= lastNotes)) {
   process.exit(1);
 }
 const notes = !noNotes && newest ? newest.notes : [];
-const publishMessage = newest ? `${message} [notes ${newest.id}]` : message;
+const publishMessage = newest && !message.includes(`[notes ${newest.id}]`) ? `${message} [notes ${newest.id}]` : message;
 console.log(notes.length ? `Popupen visar (post ${newest.id}):\n  ${notes.join('\n  ')}` : 'Ingen ny post: popupen visar bara rubriken.');
 
 const out = path.join(root, 'dist-update');
