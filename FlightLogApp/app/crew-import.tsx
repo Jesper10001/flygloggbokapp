@@ -441,19 +441,24 @@ export default function CrewImportScreen() {
   }
 
   const types = [...new Set(keptRows.map((r) => (r.aircraft_type || '').toUpperCase()).filter(Boolean))].sort();
+  // Summorna under "In this file": flygningarna, plus timmarna och momenten från före filen när användaren valt att
+  // lägga till dem som tidigare erfarenhet (2026-11-27: rutnätet följer valet direkt).
+  const bfVals = addBf && res?.broughtForward ? res.broughtForward.values : null;
+  const bv = (...ks: string[]) => (bfVals ? ks.reduce((n, k) => n + (Number(bfVals[k]) || 0), 0) : 0);
+  const tot = (ks: (keyof CrewFlightInput)[], bfKeys: string[] = ks as string[]) => ks.reduce((n, k) => n + sum(k), 0) + bv(...bfKeys);
   const cats: { label: string; value: string; show: boolean }[] = [
-    { label: 'Flight time', value: fmtHM(sum('total_time')), show: true },
-    { label: 'Night', value: fmtHM(sum('night')), show: sum('night') > 0 },
-    { label: 'NVG', value: fmtHM(sum('nvg')), show: sum('nvg') > 0 },
-    { label: 'Instrument', value: fmtHM(sum('imc')), show: sum('imc') > 0 },
-    { label: 'Transport', value: fmtHM(sum('t_pax') + sum('t_troop') + sum('t_patrol') + sum('t_police')), show: sum('t_pax') + sum('t_troop') + sum('t_patrol') + sum('t_police') > 0 },
-    { label: 'Rounds fired', value: String(sum('marksman_rounds') + sum('live_rounds')), show: sum('marksman_rounds') + sum('live_rounds') > 0 },
-    { label: 'Hoists', value: String(sum('hoist_operator') + sum('hoist_swimmer')), show: sum('hoist_operator') + sum('hoist_swimmer') > 0 },
-    { label: 'Descents', value: String(sum('rappels') + sum('fast_ropes')), show: sum('rappels') + sum('fast_ropes') > 0 },
-    { label: 'Pickups', value: String(sum('ladders') + sum('fries')), show: sum('ladders') + sum('fries') > 0 },
-    { label: 'Patients', value: String(sum('casevac') + sum('medevac')), show: sum('casevac') + sum('medevac') > 0 },
-    { label: 'Cargo cycles', value: String(sum('sling_loads') + sum('bambi_drops')), show: sum('sling_loads') + sum('bambi_drops') > 0 },
-    { label: 'Landings', value: String(sum('ld_day') + sum('ld_night')), show: sum('ld_day') + sum('ld_night') > 0 },
+    { label: 'Flight time', value: fmtHM(tot(['total_time'], ['total'])), show: true },
+    { label: 'Night', value: fmtHM(tot(['night'])), show: tot(['night']) > 0 },
+    { label: 'NVG', value: fmtHM(tot(['nvg'])), show: tot(['nvg']) > 0 },
+    { label: 'Instrument', value: fmtHM(tot(['imc'])), show: tot(['imc']) > 0 },
+    { label: 'Transport', value: fmtHM(tot(['t_pax', 't_troop', 't_patrol', 't_police'])), show: tot(['t_pax', 't_troop', 't_patrol', 't_police']) > 0 },
+    { label: 'Rounds fired', value: String(tot(['marksman_rounds', 'live_rounds'], ['door_live', 'door_blank', 'mks_live', 'mks_blank'])), show: tot(['marksman_rounds', 'live_rounds'], ['door_live', 'door_blank', 'mks_live', 'mks_blank']) > 0 },
+    { label: 'Hoists', value: String(tot(['hoist_operator', 'hoist_swimmer'])), show: tot(['hoist_operator', 'hoist_swimmer']) > 0 },
+    { label: 'Descents', value: String(tot(['rappels', 'fast_ropes'])), show: tot(['rappels', 'fast_ropes']) > 0 },
+    { label: 'Pickups', value: String(tot(['ladders', 'fries'])), show: tot(['ladders', 'fries']) > 0 },
+    { label: 'Patients', value: String(tot(['casevac', 'medevac'])), show: tot(['casevac', 'medevac']) > 0 },
+    { label: 'Cargo cycles', value: String(tot(['sling_loads', 'bambi_drops'])), show: tot(['sling_loads', 'bambi_drops']) > 0 },
+    { label: 'Landings', value: String(tot(['ld_day', 'ld_night'])), show: tot(['ld_day', 'ld_night']) > 0 },
     { label: 'Formation', value: String(sum('formation')), show: sum('formation') > 0 },
   ];
   const showReport = !!res && rows.length > 0 && done == null;
@@ -562,6 +567,14 @@ export default function CrewImportScreen() {
             <SectionLabel T={T}>IN THIS FILE</SectionLabel>
             <View style={{ backgroundColor: T.card, borderRadius: 14, borderWidth: 1, borderColor: T.border, overflow: 'hidden' }}>
               <TotalsGrid T={T} items={cats.filter((c) => c.show).map(({ label, value }) => ({ label, value }))} />
+              {bfVals ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 12, marginTop: -4 }}>
+                  <Ionicons name="time-outline" size={13} color={Colors.success} />
+                  <Text style={{ flex: 1, color: Colors.textSecondary, fontSize: 12, lineHeight: 16 }}>
+                    Includes <Text style={{ color: Colors.textPrimary, fontWeight: '700' }}>{fmtHM(res!.broughtForward!.hours)} h</Text> and the counts from before the file, added as previous experience.
+                  </Text>
+                </View>
+              ) : null}
               <ListRow T={T} icon="airplane-outline" label="Aircraft types" count={types.length}>
                 {() => types.map((a) => (
                   <View key={a} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
