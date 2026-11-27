@@ -2,8 +2,8 @@
 // Insights (HeroTotals, mono-rubriker som HoursBank, LED-siffror, hårlinjer):
 //   1. TOTAL CREW TIME: pilotens HeroTotals med crew-siffrorna (inkl. valbar period).
 //   1b. HOURS BANK: pilotens kort (HoursBankView) med crew-fälten och intervallen All/3M/6M/1Y/This yr (CrewHoursBank).
-//   2. YOUR SEAT: kabinen ovanifrån (samma ritning som sätesväljaren, components/crew/SeatMap) som värmekarta,
-//      andel av timmarna per säte, och timmarna per säte i remsan under.
+//   2. Din plats och Pass bredvid varandra (2026-11-27, artifact WvNmUxVR9RQ4jNt2DN1fpP, utan rubriker): helikoptern
+//      stående med andelen per säte och tiderna under, passens fördelning i en stående oval (components/crew/SeatPassCards).
 //   3. PROFILES (förslag C, 2026-11-26): alla typer av profiler man genomfört, senast genomförd överst, med årets
 //      total, årets månader som rutor och hur många dagar sedan senast (utils/crewStats crewProfiles).
 // Allt räknas i utils/crewStats.ts.
@@ -17,7 +17,7 @@ import { useTabBarSpace } from '../GlassTabBar';
 import { useCrewFlightStore } from '../../store/crewFlightStore';
 import { fmtHM, crewProfiles, daysAgoLabel, passHours } from '../../utils/crewStats';
 import { passKindLabel } from '../../constants/crew';
-import { SeatHeat } from './SeatMap';
+import { SeatUpright, PassOval } from './SeatPassCards';
 import { CrewHoursBank } from './CrewHoursBank';
 import { ct, useCrewSv } from '../../utils/crewLang';
 
@@ -68,8 +68,6 @@ export function CrewInsights() {
   const curM = new Date().getMonth();
   // Pass (2026-11-27): timmar per passets syfte, en färg i olika styrka (som Profiles). Visas när något pass har ett syfte.
   const kinds = passHours(flights).filter((k) => k.key);
-  const kindsTotal = kinds.reduce((a, k) => a + k.hours, 0);
-  const KIND_O = [1, 0.75, 0.55, 0.4, 0.3, 0.22, 0.15];
 
   const Card = ({ title, sub, right, children }: { title: string; sub?: string; right?: React.ReactNode; children: React.ReactNode }) => (
     <View style={[st.card, { backgroundColor: C.card, borderColor: C.border }]}>
@@ -86,20 +84,21 @@ export function CrewInsights() {
       <HeroTotals data={S} title="TOTAL CREW TIME" />
       <CrewHoursBank />
 
-      {/* Sätet: kabinen som värmekarta */}
-      <Card title="YOUR SEAT" sub={seatTotal < S.total - 0.05 ? `SHARE OF ${fmtHM(seatTotal)} H WITH A SEAT` : 'SHARE OF HOURS'}>
-        <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 6 }}>
-          <SeatHeat pct={seatPct} />
-        </View>
-        <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: C.separator }}>
-          {['RIGHT', 'LEFT', 'MIDDLE', 'RAMP'].map((k, i) => (
-            <View key={k} style={{ flex: 1, alignItems: 'center', paddingVertical: 9, gap: 3, borderLeftWidth: i ? 1 : 0, borderLeftColor: C.separator }}>
-              <Text style={{ fontFamily: MONO, fontSize: 12, fontWeight: '700', color: C.text }}>{fmtHM(seatHours(k))}</Text>
-              <Text style={[st.cap8, { color: C.muted }]}>{k}</Text>
+      {/* Din plats och Pass bredvid varandra (bara det som finns visas; ensamt kort tar hela bredden). */}
+      {seatTotal > 0 || kinds.length ? (
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {seatTotal > 0 ? (
+            <View style={[st.card, { flex: 1, backgroundColor: C.card, borderColor: C.border, paddingHorizontal: 12, paddingTop: 14, paddingBottom: 12 }]}>
+              <SeatUpright pct={seatPct} hours={seatHours} />
             </View>
-          ))}
+          ) : null}
+          {kinds.length ? (
+            <View style={[st.card, { flex: 1, backgroundColor: C.card, borderColor: C.border, paddingHorizontal: 12, paddingTop: 14, paddingBottom: 12 }]}>
+              <PassOval kinds={kinds} />
+            </View>
+          ) : null}
         </View>
-      </Card>
+      ) : null}
 
       {/* Profiles (design B, tydligare 2026-11-27): periodväxeln som egen rad överst, tidslinjen "senast flugen" med
           läsbara etiketter, grupprubriker med antal profiler, och korten med namnet på egen rad (inget kapas). */}
@@ -183,24 +182,6 @@ export function CrewInsights() {
                 </View>
               );
             })}
-          </View>
-        </Card>
-      ) : null}
-      {kinds.length ? (
-        <Card title={sv ? 'PASS' : 'KIND OF FLIGHT'} sub={sv ? 'ALLA TIMMAR' : 'ALL HOURS'}>
-          <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, gap: 12 }}>
-            <View style={{ flexDirection: 'row', height: 12, borderRadius: 6, overflow: 'hidden', gap: 2 }}>
-              {kinds.map((k, i) => <View key={k.key} style={{ flex: Math.max(k.hours, kindsTotal * 0.006), backgroundColor: C.primary, opacity: KIND_O[i] ?? 0.15 }} />)}
-            </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 }}>
-              {kinds.map((k, i) => (
-                <View key={k.key} style={{ width: '50%', flexDirection: 'row', alignItems: 'center', gap: 7, paddingRight: 10 }}>
-                  <View style={{ width: 9, height: 9, borderRadius: 2, backgroundColor: C.primary, opacity: KIND_O[i] ?? 0.15 }} />
-                  <Text numberOfLines={1} style={{ flex: 1, color: C.text, fontSize: 12.5 }}>{passKindLabel(k.key, sv)}</Text>
-                  <Text style={{ fontFamily: MONO, fontSize: 12, fontWeight: '700', color: C.text }}>{fmtHM(k.hours)}</Text>
-                </View>
-              ))}
-            </View>
           </View>
         </Card>
       ) : null}

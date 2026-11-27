@@ -12,7 +12,8 @@ import { Colors } from '../../constants/colors';
 import type { CrewFlight } from '../../db/crew';
 import { parseCrew } from '../../db/crew';
 import { crewPreset } from '../../constants/crewAircraft';
-import { FONT_SERIF, FONT_MONO } from '../logbook-page/tokens';
+import { FONT_SERIF, FONT_MONO, NIGHT_BADGE, NVG_BADGE } from '../logbook-page/tokens';
+import { Badge } from '../logbook-page/FlightCardRow';
 import { useTimeFormat } from '../../hooks/useTimeFormat';
 import { crewPassName, crewPassParts, crewCardMain, formationLabel, crewPlace } from '../../utils/crewHighlight';
 import { seatShort, dayPartLabel, passKindLabel, crewRoleShort, CREW_COLORS } from '../../constants/crew';
@@ -90,7 +91,8 @@ export function CrewLatestFlightCard({ flight: f, accent, onPress, onAddPhoto, s
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, rowGap: 4, paddingHorizontal: 14, paddingTop: 3, paddingBottom: 9 }}>
             {meta ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 }}>
-                {f.nvg > 0 ? <Ionicons name="glasses-outline" size={12} color={darkColor} /> : f.night > 0 ? <Ionicons name="moon" size={10} color={darkColor} /> : null}
+                {/* Pilotens märken (FlightCardRow Badge): kikare för NVG, måne för mörker. */}
+                {f.nvg > 0 ? <Badge color={NVG_BADGE} mci="binoculars" /> : f.night > 0 ? <Badge color={NIGHT_BADGE} ion="moon" /> : null}
                 <Text numberOfLines={1} style={{ fontFamily: FONT_MONO, fontSize: 9.5, fontWeight: '700', letterSpacing: 0.4, color: darkColor }}>{meta}</Text>
               </View>
             ) : <View />}

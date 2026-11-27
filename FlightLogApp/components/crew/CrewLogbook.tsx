@@ -10,11 +10,12 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '../../constants/colors';
-import { FONT_SERIF, FONT_MONO } from '../logbook-page/tokens';
+import { FONT_SERIF, FONT_MONO, NIGHT_BADGE, NVG_BADGE } from '../logbook-page/tokens';
+import { Badge } from '../logbook-page/FlightCardRow';
 import { SegmentedToggle, type ToggleOption } from '../logbook-page/SegmentedToggle';
 import { ActivityCalendarView } from '../insights/ActivitySection';
-import { crewHighlight, crewPlace } from '../../utils/crewHighlight';
-import { dayPartLabel } from '../../constants/crew';
+import { crewHighlight, crewPlace, crewPassName, crewPassParts, crewCardMain } from '../../utils/crewHighlight';
+import { dayPartLabel, passKindLabel } from '../../constants/crew';
 import { ct, useCrewSv } from '../../utils/crewLang';
 import { YearMonthAccordion } from '../logbook-page/YearMonthAccordion';
 import { LogbookEmptyCTA } from '../logbook-page/LogbookEmptyCTA';
@@ -135,30 +136,60 @@ function CrewList({ headerRight }: { headerRight: React.ReactNode }) {
 
 /** En crew-flygning i listan, byggd som pilotens FlightCardRow. Innehållet = förslag C (användarbeslut 2026-11-26):
  *  tunn kant i huvudsakens färg, dag, typen och huvudsaken i klartext (+ förband/NVG), tiden till höger. */
-function CrewFlightRow({ flight: f, accent, onPress }: { flight: CrewFlight; accent: string; onPress: () => void }) {
+// En crew-flygning i listan (design A, användarbeslut 2026-11-27, artifact 7MsWHvcV4cvugjM3fTT92J): byggd som pilotens
+// FlightCardRow med Latest flight-kortets innehåll. Kanten till vänster = passets delar (del av pass) uppifrån, i
+// samma färg som momentet; datumchip; passets namn med pilotens märken (IMC, mörker, NVG, media); slag · farkost ·
+// moment; tiden och besättningens antal till höger.
+function CrewFlightRow({ flight: f, onPress }: { flight: CrewFlight; accent: string; onPress: () => void }) {
   const { formatTime } = useTimeFormat();
-  useCrewSv();
-  const { main, rest } = crewHighlight(f);
-  const type = crewPreset(f.aircraft_type)?.type ?? (f.aircraft_type || 'Helicopter');
+  const sv = useCrewSv();
+  const name = crewPassName(f, ct, (k) => passKindLabel(k, sv));
+  const parts = crewPassParts(f);
+  const main = crewCardMain(f, ct);
+  const type = crewPreset(f.aircraft_type)?.type ?? (f.aircraft_type || '');
+  const kind = f.pass_kind ? passKindLabel(f.pass_kind, sv).toUpperCase() : '';
+  // Tider: "NVG 1:00", antal: "220 ROUNDS".
+  const moment = main ? (main.value.includes(':') ? `${main.label} ${main.value}` : `${main.value} ${main.label}`) : '';
+  const crewN = parseCrew(f.crew).length;
   const place = crewPlace(f);
+  const sub = [kind, type].filter(Boolean).join(' · ');
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.7}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingLeft: 10, paddingRight: 14, borderTopWidth: 1, borderTopColor: Colors.separator }}>
-      <View style={{ width: 3, alignSelf: 'stretch', borderRadius: 2, backgroundColor: main ? main.color : 'transparent' }} />
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 11, paddingLeft: 10, paddingRight: 13, borderTopWidth: 1, borderTopColor: Colors.separator }}>
+      <View style={{ width: 3, alignSelf: 'stretch', borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(127,168,200,0.16)' }}>
+        {parts.map((p) => <View key={p.key} style={{ height: `${Math.round(p.frac * 1000) / 10}%`, backgroundColor: p.color }} />)}
+      </View>
       <View style={{ width: 30, alignItems: 'center' }}>
         <Text style={{ fontFamily: FONT_SERIF, fontSize: 20, fontWeight: '600', color: Colors.textPrimary, lineHeight: 22 }}>{dayOfMonth(f.date)}</Text>
         <Text style={{ fontFamily: FONT_MONO, fontSize: 8, fontWeight: '700', letterSpacing: 0.7, color: Colors.textMuted, textTransform: 'uppercase', marginTop: 2 }}>{weekdayShort(f.date)}</Text>
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} style={{ fontFamily: FONT_MONO, fontSize: 14, fontWeight: '700', color: Colors.textPrimary, letterSpacing: 0.3 }}>{type}{place ? <Text style={{ fontSize: 11, fontWeight: '600', color: Colors.textSecondary }}>{`  ${place}`}</Text> : null}</Text>
-        <Text numberOfLines={1} style={{ fontFamily: FONT_MONO, fontSize: 10.5, color: Colors.textSecondary, marginTop: 3 }}>
-          {main ? <Text style={{ color: main.color, fontWeight: '700' }}>{main.short}</Text> : <Text style={{ color: Colors.textMuted }}>Day</Text>}
-          {rest.slice(0, 2).map((r) => ` · ${r}`).join('')}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: FONT_MONO, fontSize: 13.5, fontWeight: '700', color: Colors.textPrimary, letterSpacing: 0.2 }}>{name}</Text>
+          {f.imc > 0 ? <Badge color={Colors.primary} label="IMC" /> : null}
+          {f.night > 0 ? <Badge color={NIGHT_BADGE} ion="moon" /> : null}
+          {f.nvg > 0 ? <Badge color={NVG_BADGE} mci="binoculars" /> : null}
+          {f.photo_uri ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.textMuted + '1F', borderColor: Colors.textMuted + '55', borderWidth: 1, paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4 }}>
+              <Ionicons name={f.media_type === 'video' ? 'videocam' : 'image'} size={9} color={Colors.textMuted} />
+            </View>
+          ) : null}
+        </View>
+        <Text numberOfLines={1} style={{ fontFamily: FONT_MONO, fontSize: 10, color: Colors.textMuted, marginTop: 3 }}>
+          {kind ? <Text style={{ fontWeight: '700', color: Colors.textSecondary }}>{kind}</Text> : null}
+          {kind && type ? ' · ' : ''}{type}
+          {moment ? <Text>{sub ? ' · ' : ''}<Text style={{ fontWeight: '700', color: main!.color }}>{moment}</Text></Text> : null}
+          {!sub && !moment && place ? place : ''}
         </Text>
       </View>
-      <View style={{ alignItems: 'flex-end' }}>
+      <View style={{ alignItems: 'flex-end', gap: 2 }}>
         <Text style={{ fontFamily: FONT_MONO, fontSize: 14, fontWeight: '700', color: Colors.textPrimary }}>{formatTime(f.total_time)}</Text>
-        {f.day_part ? <Text style={{ fontFamily: FONT_MONO, fontSize: 8.5, fontWeight: '700', letterSpacing: 0.5, color: Colors.textMuted, marginTop: 2, textTransform: 'uppercase' }}>{dayPartLabel(f.day_part)}</Text> : null}
+        {crewN > 0 ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }} accessibilityLabel={`${crewN} crew`}>
+            <Ionicons name="people-outline" size={9} color={Colors.textMuted} />
+            <Text style={{ fontFamily: FONT_MONO, fontSize: 8.5, fontWeight: '700', color: Colors.textMuted }}>{crewN}</Text>
+          </View>
+        ) : f.day_part ? <Text style={{ fontFamily: FONT_MONO, fontSize: 8.5, fontWeight: '700', letterSpacing: 0.5, color: Colors.textMuted, textTransform: 'uppercase' }}>{dayPartLabel(f.day_part)}</Text> : null}
       </View>
       <Ionicons name="chevron-forward" size={15} color={Colors.textMuted} />
     </TouchableOpacity>

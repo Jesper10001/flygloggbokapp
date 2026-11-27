@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 268,
+      "date": "2026-11-27",
+      "notes": [
+        "New: Crew Insights shows your seat and your kinds of flight side by side, with the helicopter nose up and an upright oval.",
+        "Improved: Crew logbook rows show the name of the flight, the kind of flight and the main moment.",
+        "Improved: Crew uses the same NVG and night symbols as the pilot logbook."
+      ]
+    },
+    {
       "id": 267,
       "date": "2026-11-27",
       "notes": [

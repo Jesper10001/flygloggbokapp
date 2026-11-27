@@ -10,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../../constants/colors';
 import { FONT_SERIF, FONT_MONO, NIGHT_BADGE, NVG_BADGE } from '../../../components/logbook-page/tokens';
+import { Badge as PilotBadge } from '../../../components/logbook-page/FlightCardRow';
 import { getCrewFlight, deleteCrewFlight, parseCrew, type CrewFlight } from '../../../db/crew';
 import { useCrewFlightStore } from '../../../store/crewFlightStore';
 import { CREW_COLORS, formationPos, roleLong, seatLabel, dayPartLabel, passKindLabel, crewRoleShort } from '../../../constants/crew';
@@ -108,8 +109,8 @@ export default function CrewFlightDetailScreen() {
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ flexShrink: 1, fontFamily: FONT_SERIF, fontSize: 22, fontWeight: '600', color: Colors.textPrimary }}>{route || type}</Text>
-              {f.night > 0 ? <Badge color={NIGHT_BADGE} label="NGT" /> : null}
-              {f.nvg > 0 ? <Badge color={NVG_BADGE} label="NVG" /> : null}
+              {f.night > 0 ? <PilotBadge color={NIGHT_BADGE} ion="moon" /> : null}
+              {f.nvg > 0 ? <PilotBadge color={NVG_BADGE} mci="binoculars" /> : null}
               {num(f.formation) ? <Badge color={CREW_COLORS.formation} label={pos || 'FORM'} /> : null}
             </View>
             <Text style={{ fontFamily: FONT_MONO, fontSize: 9.5, color: Colors.textMuted, letterSpacing: 0.4, marginTop: 1 }}>{route ? `${type} · ` : ''}{dateLong}{f.day_part ? ` · ${dayPartLabel(f.day_part)}` : ''}</Text>

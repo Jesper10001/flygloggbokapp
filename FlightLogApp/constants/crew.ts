@@ -54,6 +54,10 @@ export const PASS_KINDS: { key: string; en: string; sv: string }[] = [
   { key: 'STUDENT', en: 'Student', sv: 'Elev' },
   { key: 'CHECK', en: 'Check', sv: 'Kontroll' },
 ];
+/** Passets slag i Insights-ovalen (2026-11-27): en fast färg per slag, så att samma slag alltid ser likadant ut. */
+export const PASS_COLORS: Record<string, string> = {
+  TRAINING: '#00C8E8', EXERCISE: '#1F8FB5', TASKING: '#FFB830', OPERATION: '#FF6B81', INSTRUCTOR: '#9B8CFF', STUDENT: '#B5C8D8', CHECK: '#00E8A0',
+};
 export const passKindLabel = (k: string, sv: boolean) => { const o = PASS_KINDS.find((p) => p.key === k); return o ? (sv ? o.sv : o.en) : ''; };
 
 export const seatLabel = (k: string) => ct(CREW_SEATS.find((s) => s.key === k)?.label ?? OLD_SEATS[k] ?? (k || '—'));
