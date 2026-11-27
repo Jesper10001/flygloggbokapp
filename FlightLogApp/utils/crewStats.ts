@@ -6,6 +6,7 @@ export type CrewRow = {
   training: number; formation: number; formation_pos: string; role: string; seat: string;
   marksman_rounds: number; live_rounds: number; rappels: number; fast_ropes: number;
   ladders?: number; fries?: number; // Rope: stege och FRIES (äldre rader saknar fälten)
+  ld_day?: number; ld_night?: number; ld_snow_day?: number; ld_snow_night?: number; ld_pin_day?: number; ld_pin_night?: number; // landningar
   hoist_operator?: number; hoist_swimmer?: number; // vinsch (äldre rader saknar fälten)
   casevac?: number; medevac?: number; sling_loads?: number; bambi_drops?: number; // dust off, cargo
 };
@@ -129,7 +130,7 @@ export function fmtHM(h: number): string {
 // vinsch, rescue swimmer, CASEVAC, MEDEVAC, sling load, Bambi bucket): årets total, vilka av årets månader den
 // flögs, och hur många dagar sedan senaste gången. Sorterad med den senast genomförda överst. Nya typer i
 // crew_flights läggs till i PROFILES så växer listan.
-export type ProfileKey = 'nvg' | 'night' | 'formation' | 'marksman' | 'door' | 'rappel' | 'fastrope' | 'ladder' | 'fries' | 'hoist' | 'swimmer' | 'casevac' | 'medevac' | 'sling' | 'bambi';
+export type ProfileKey = 'nvg' | 'night' | 'formation' | 'marksman' | 'door' | 'rappel' | 'fastrope' | 'ladder' | 'fries' | 'ldDay' | 'ldNight' | 'snowDay' | 'snowNight' | 'pinDay' | 'pinNight' | 'hoist' | 'swimmer' | 'casevac' | 'medevac' | 'sling' | 'bambi';
 type ProfileRow = CrewRow & { hoist_operator?: number; hoist_swimmer?: number; casevac?: number; medevac?: number; sling_loads?: number; bambi_drops?: number };
 export const PROFILES: { key: ProfileKey; name: string; unit: 'h' | 'fl' | ''; value: (r: ProfileRow) => number }[] = [
   { key: 'nvg', name: 'NVG', unit: 'h', value: (r) => n(r.nvg) },
@@ -147,6 +148,12 @@ export const PROFILES: { key: ProfileKey; name: string; unit: 'h' | 'fl' | ''; v
   { key: 'medevac', name: 'MEDEVAC', unit: '', value: (r) => n(r.medevac) },
   { key: 'sling', name: 'Sling load', unit: '', value: (r) => n(r.sling_loads) },
   { key: 'bambi', name: 'Bambi bucket', unit: '', value: (r) => n(r.bambi_drops) },
+  { key: 'ldDay', name: 'Landing day', unit: '', value: (r) => n(r.ld_day) },
+  { key: 'ldNight', name: 'Landing night', unit: '', value: (r) => n(r.ld_night) },
+  { key: 'snowDay', name: 'Snow day', unit: '', value: (r) => n(r.ld_snow_day) },
+  { key: 'snowNight', name: 'Snow night', unit: '', value: (r) => n(r.ld_snow_night) },
+  { key: 'pinDay', name: 'Pinnacle day', unit: '', value: (r) => n(r.ld_pin_day) },
+  { key: 'pinNight', name: 'Pinnacle night', unit: '', value: (r) => n(r.ld_pin_night) },
 ];
 export type ProfileStat = { key: ProfileKey; name: string; unit: 'h' | 'fl' | ''; ytd: number; months: boolean[]; last: string; daysAgo: number };
 

@@ -30,7 +30,7 @@ export default function CrewFlightDetailScreen() {
   // Listan byts ut när något sparas (Edit) → läs om flygningen så att sidan visar det sparade.
   const rev = useCrewFlightStore((s) => s.flights);
   const fleet = useCrewFlightStore((s) => s.aircraft); // crew-flottan (Add aircraft), sedan förvalen
-  useCrewSv(); // momenten, sätet och dygnsdelen följer crew-språket
+  const sv = useCrewSv(); // momenten, sätet och dygnsdelen följer crew-språket
   const [f, setF] = useState<CrewFlight | null>(null);
 
   useEffect(() => {
@@ -77,6 +77,7 @@ export default function CrewFlightDetailScreen() {
     { title: ct('Rope'), color: CREW_COLORS.rappel, rows: [[ct('Rappel'), cnt(f.rappels)], [ct('Fast rope'), cnt(f.fast_ropes)], [ct('Ladder'), cnt(f.ladders)], ['FRIES', cnt(f.fries)]] },
     { title: ct('Winch'), color: CREW_COLORS.winch, rows: [[ct('Operator'), cnt(f.hoist_operator)], [ct('Rescue swimmer'), cnt(f.hoist_swimmer)]] },
     { title: ct('Dust off'), color: CREW_COLORS.dustoff, rows: [['CASEVAC', cnt(f.casevac)], ['MEDEVAC', cnt(f.medevac)]] },
+    { title: ct('Landings'), color: Colors.primary, rows: [[sv ? 'Dag' : 'Day', cnt(f.ld_day)], [sv ? 'Mörker' : 'Night', cnt(f.ld_night)], [`${ct('Snow')} · ${sv ? 'dag' : 'day'}`, cnt(f.ld_snow_day)], [`${ct('Snow')} · ${sv ? 'mörker' : 'night'}`, cnt(f.ld_snow_night)], [`${ct('Pinnacle')} · ${sv ? 'dag' : 'day'}`, cnt(f.ld_pin_day)], [`${ct('Pinnacle')} · ${sv ? 'mörker' : 'night'}`, cnt(f.ld_pin_night)]] },
     { title: ct('Cargo'), color: CREW_COLORS.cargo, rows: [[ct('Sling load'), cnt(f.sling_loads)], ['Bambi bucket', cnt(f.bambi_drops)]] },
     ...(crew.length ? [{ title: crew.every((m) => m.seat === 'WINGMAN') ? 'Wingman' : 'Crew', rows: crew.map((m, i) => [m.seat && m.seat !== 'WINGMAN' ? m.seat : (crew.length > 1 ? `Wingman ${i + 1}` : 'Callsign'), m.name] as [string, string]) }] : []),
   ];

@@ -760,6 +760,14 @@ async function runMigrations(db: SqliteDb): Promise<void> {
   // Firning (2026-11-27): Ladder (stege) och FRIES, under Rappel och Fast rope.
   await addColumnIfMissingOnTable(db, 'crew_flights', 'ladders', `INTEGER NOT NULL DEFAULT 0`);
   await addColumnIfMissingOnTable(db, 'crew_flights', 'fries', `INTEGER NOT NULL DEFAULT 0`);
+  // Landningar (2026-11-27): dag/mörker, varav snö och stöttning (pinnacle). Snö och stöttning är en undergrupp:
+  // de ingår i ld_day/ld_night och räknas aldrig två gånger.
+  await addColumnIfMissingOnTable(db, 'crew_flights', 'ld_day', `INTEGER NOT NULL DEFAULT 0`);
+  await addColumnIfMissingOnTable(db, 'crew_flights', 'ld_night', `INTEGER NOT NULL DEFAULT 0`);
+  await addColumnIfMissingOnTable(db, 'crew_flights', 'ld_snow_day', `INTEGER NOT NULL DEFAULT 0`);
+  await addColumnIfMissingOnTable(db, 'crew_flights', 'ld_snow_night', `INTEGER NOT NULL DEFAULT 0`);
+  await addColumnIfMissingOnTable(db, 'crew_flights', 'ld_pin_day', `INTEGER NOT NULL DEFAULT 0`);
+  await addColumnIfMissingOnTable(db, 'crew_flights', 'ld_pin_night', `INTEGER NOT NULL DEFAULT 0`);
   // Crew-flottan (2026-11-27): helikoptertyper man lagt till (Add aircraft → List eller Search). Egen tabell, aldrig
   // pilotens aircraft_registry. Specen kommer ur förvalen (constants/crewAircraft) eller smart search; 0 = okänt.
   await db.execAsync(`

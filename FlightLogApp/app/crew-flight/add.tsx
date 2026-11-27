@@ -46,14 +46,28 @@ const CARD_H = 104;
 
 type Key = 'marksman' | 'live' | 'rappels' | 'fastRopes' | 'ladders' | 'fries' | 'hoistOp' | 'hoistSwim' | 'casevac' | 'medevac' | 'sling' | 'bambi';
 type Group = 'shoot' | 'rope' | 'winch' | 'dustoff' | 'cargo';
+// Landningar (2026-11-27): dag/mörker, varav snö och stöttning. Undergruppen ingår i landningarna.
+type LdKey = 'ld_day' | 'ld_night' | 'ld_snow_day' | 'ld_snow_night' | 'ld_pin_day' | 'ld_pin_night';
+const LD_ZERO: Record<LdKey, number> = { ld_day: 0, ld_night: 0, ld_snow_day: 0, ld_snow_night: 0, ld_pin_day: 0, ld_pin_night: 0 };
+const LD_PARENT: Partial<Record<LdKey, LdKey>> = { ld_snow_day: 'ld_day', ld_pin_day: 'ld_day', ld_snow_night: 'ld_night', ld_pin_night: 'ld_night' };
+const LD_KIDS: Partial<Record<LdKey, LdKey[]>> = { ld_day: ['ld_snow_day', 'ld_pin_day'], ld_night: ['ld_snow_night', 'ld_pin_night'] };
+/** + på Snö/Stöttning räknar upp Landning när den annars blir mindre; Landning blir aldrig mindre än sin undergrupp. */
+function stepLanding(ld: Record<LdKey, number>, k: LdKey, d: number): Record<LdKey, number> {
+  const n = { ...ld, [k]: Math.max(0, ld[k] + d) };
+  const p = LD_PARENT[k];
+  if (p && n[k] > n[p]) n[p] = n[k];
+  const kids = LD_KIDS[k];
+  if (kids) n[k] = Math.max(n[k], ...kids.map((c) => n[c]));
+  return n;
+}
 type Form = {
   date: string; type: string; reg: string; dep: string; arr: string; part: string; media: string; mediaType: 'image' | 'video'; min: number; nightMin: number; nvgMin: number; training: boolean;
   formation: boolean; pos: 'LEAD' | 'TRAIL' | ''; fNo: number; fSize: number; role: string; seat: string; crew: CrewMember[];
-  marksman: number; live: number; rappels: number; fastRopes: number; ladders: number; fries: number; hoistOp: number; hoistSwim: number; casevac: number; medevac: number; sling: number; bambi: number; on: Record<Group, boolean>; remarks: string;
+  marksman: number; live: number; rappels: number; fastRopes: number; ladders: number; fries: number; ld: Record<LdKey, number>; hoistOp: number; hoistSwim: number; casevac: number; medevac: number; sling: number; bambi: number; on: Record<Group, boolean>; remarks: string;
 };
 const EMPTY = (): Form => ({
   date: localIso(new Date()), type: '', reg: '', dep: '', arr: '', part: '', media: '', mediaType: 'image', min: 0, nightMin: 0, nvgMin: 0, training: false, formation: false, pos: '', fNo: 0, fSize: 0,
-  role: 'CC', seat: '', crew: [{ name: '', seat: 'WINGMAN' }], marksman: 0, live: 0, rappels: 0, fastRopes: 0, ladders: 0, fries: 0, hoistOp: 0, hoistSwim: 0, casevac: 0, medevac: 0, sling: 0, bambi: 0,
+  role: 'CC', seat: '', crew: [{ name: '', seat: 'WINGMAN' }], marksman: 0, live: 0, rappels: 0, fastRopes: 0, ladders: 0, fries: 0, ld: { ...LD_ZERO }, hoistOp: 0, hoistSwim: 0, casevac: 0, medevac: 0, sling: 0, bambi: 0,
   on: { shoot: false, rope: false, winch: false, dustoff: false, cargo: false }, remarks: '',
 });
 const fromFlight = (f: CrewFlight): Form => {
@@ -63,6 +77,7 @@ const fromFlight = (f: CrewFlight): Form => {
     training: !!f.training, formation: !!f.formation, pos: (formationPos(f.formation_pos) as Form['pos']) || '',
     fNo: f.formation_no || (formationPos(f.formation_pos) === 'LEAD' ? 1 : 0), fSize: f.formation_size || 0, role: f.role || 'CC', seat: f.seat || '',
     crew: crew.length ? crew : [{ name: '', seat: 'WINGMAN' }], marksman: f.marksman_rounds, live: f.live_rounds, rappels: f.rappels, fastRopes: f.fast_ropes, ladders: f.ladders || 0, fries: f.fries || 0,
+    ld: { ld_day: f.ld_day || 0, ld_night: f.ld_night || 0, ld_snow_day: f.ld_snow_day || 0, ld_snow_night: f.ld_snow_night || 0, ld_pin_day: f.ld_pin_day || 0, ld_pin_night: f.ld_pin_night || 0 },
     hoistOp: f.hoist_operator || 0, hoistSwim: f.hoist_swimmer || 0,
     casevac: f.casevac || 0, medevac: f.medevac || 0, sling: f.sling_loads || 0, bambi: f.bambi_drops || 0,
     on: { shoot: f.marksman_rounds > 0 || f.live_rounds > 0, rope: f.rappels > 0 || f.fast_ropes > 0 || (f.ladders || 0) > 0 || (f.fries || 0) > 0, winch: (f.hoist_operator || 0) > 0 || (f.hoist_swimmer || 0) > 0,
@@ -109,7 +124,7 @@ export default function CrewLogFlightScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
   const editId = params.id ? Number(params.id) : null;
   const reload = useCrewFlightStore((s) => s.load);
-  useCrewSv(); // momenten, sätena och dygnsdelarna på svenska när det är valt i crew-Settings
+  const sv = useCrewSv(); // momenten, sätena och dygnsdelarna på svenska när det är valt i crew-Settings
   const fleet = useCrewFlightStore((s) => s.aircraft);
   const loadAircraft = useCrewFlightStore((s) => s.loadAircraft);
   useEffect(() => { loadAircraft(); }, [loadAircraft]);
@@ -218,6 +233,7 @@ export default function CrewLogFlightScreen() {
       marksman_rounds: form.on.shoot ? form.marksman : 0, live_rounds: form.on.shoot ? form.live : 0,
       rappels: form.on.rope ? form.rappels : 0, fast_ropes: form.on.rope ? form.fastRopes : 0,
       ladders: form.on.rope ? form.ladders : 0, fries: form.on.rope ? form.fries : 0,
+      ...form.ld,
       hoist_operator: form.on.winch ? form.hoistOp : 0, hoist_swimmer: form.on.winch ? form.hoistSwim : 0,
       casevac: form.on.dustoff ? form.casevac : 0, medevac: form.on.dustoff ? form.medevac : 0,
       sling_loads: form.on.cargo ? form.sling : 0, bambi_drops: form.on.cargo ? form.bambi : 0,
@@ -491,6 +507,42 @@ export default function CrewLogFlightScreen() {
           </View>
         </View>
 
+        {/* ── Landings (2026-11-27, pilotens Take-off / landing-chip): dag/mörker, varav snö och stöttning ── */}
+        <View style={[st.card, { gap: 10, marginBottom: 12 }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={st.cardFieldLabel}>{ct('Landings')}</Text>
+            <Text style={{ fontFamily: MONO, fontSize: 10, fontWeight: '700', letterSpacing: 0.6, color: Colors.textSecondary }}>{form.ld.ld_day + form.ld.ld_night} {sv ? 'TOTALT' : 'TOTAL'}</Text>
+          </View>
+          {([['Landing', 'ld_day', 'ld_night', false], ['Snow', 'ld_snow_day', 'ld_snow_night', true], ['Pinnacle', 'ld_pin_day', 'ld_pin_night', true]] as const).map(([name, dk, nk, sub]) => (
+            <View key={name} style={[{ gap: 6 }, sub && { paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: Colors.border }]}>
+              <Text style={st.ldRowLabel}>{sub ? `${ct('Of which').toUpperCase()} ` : ''}{ct(name).toUpperCase()}</Text>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {([[dk, false], [nk, true]] as const).map(([k, night]) => {
+                  const c = form.ld[k];
+                  const step = (d: number) => { Haptics.selectionAsync().catch(() => {}); setForm((p) => ({ ...p, ld: stepLanding(p.ld, k, d) })); };
+                  return (
+                    <View key={k} style={st.ldChip}>
+                      <Text style={{ fontFamily: MONO, fontSize: 18, fontWeight: '800', color: c ? Colors.textPrimary : Colors.textMuted, minWidth: 14 }}>{c}</Text>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={st.ldKind}>{ct(name).toUpperCase()}</Text>
+                        <Text style={{ fontFamily: MONO, fontSize: 9, fontWeight: '700', color: night ? Colors.info : Colors.success }}>{night ? (sv ? 'MÖRKER' : 'NIGHT') : (sv ? 'DAG' : 'DAY')}</Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', gap: 5 }}>
+                        <TouchableOpacity onPress={() => step(-1)} hitSlop={8} activeOpacity={0.6} style={st.ldMinus} accessibilityLabel={`Remove ${name} ${night ? 'night' : 'day'}`}>
+                          <Text style={{ color: Colors.textSecondary, fontSize: 14, fontWeight: '800', lineHeight: 16 }}>−</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={() => step(1)} hitSlop={8} activeOpacity={0.6} style={st.ldPlus} accessibilityLabel={`Add ${name} ${night ? 'night' : 'day'}`}>
+                          <Text style={{ color: Colors.primary, fontSize: 14, fontWeight: '800', lineHeight: 16 }}>+</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          ))}
+        </View>
+
         <TouchableOpacity style={[st.saveBtn, (!form.min || saving) && { opacity: 0.45 }]} onPress={save} disabled={saving} activeOpacity={0.85}>
           <Ionicons name="checkmark-circle" size={20} color={Colors.textInverse} />
           <Text style={st.saveBtnText}>{editId ? 'Save changes' : 'Save flight'}</Text>
@@ -579,6 +631,11 @@ const styles = StyleSheet.create({
   missionSubCard: { flex: 1, minWidth: 0, gap: 6, padding: 9, borderRadius: 10, backgroundColor: Colors.elevated, borderWidth: 1, borderColor: Colors.border },
   missionSubName: { textAlign: 'center', fontFamily: MONO, fontSize: 9, fontWeight: '700', letterSpacing: 1, color: Colors.textSecondary, textTransform: 'uppercase' },
   missionUnit: { fontFamily: MONO, fontSize: 7.5, fontWeight: '700', letterSpacing: 1, color: Colors.textMuted, textAlign: 'center' },
+  ldRowLabel: { fontFamily: MONO, fontSize: 9.5, fontWeight: '700', letterSpacing: 0.8, color: Colors.textSecondary },
+  ldChip: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: Colors.elevated, borderWidth: 1, borderColor: Colors.border, borderRadius: 10, paddingVertical: 9, paddingLeft: 11, paddingRight: 9 },
+  ldKind: { fontFamily: MONO, fontSize: 9.5, fontWeight: '700', letterSpacing: 0.5, color: Colors.textSecondary },
+  ldMinus: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, alignItems: 'center', justifyContent: 'center' },
+  ldPlus: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: Colors.primary + '66', backgroundColor: Colors.primary + '14', alignItems: 'center', justifyContent: 'center' },
   missionQuick: { flex: 1, alignItems: 'center', paddingVertical: 4, borderRadius: 20, backgroundColor: Colors.card, borderWidth: 1, borderColor: Colors.border },
   missionQuickText: { fontSize: 11, fontWeight: '700' },
   remarks: { minHeight: 64, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.elevated, paddingHorizontal: 12, paddingTop: 10, color: Colors.textPrimary, fontSize: 14, textAlignVertical: 'top' },

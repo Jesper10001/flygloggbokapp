@@ -51,6 +51,11 @@ export function CrewHoursBank() {
       { title: ct('Dust off'), unit: '', items: [
         { label: 'CASEVAC', v: sum((f) => n(f.casevac)) }, { label: 'MEDEVAC', v: sum((f) => n(f.medevac)) },
       ] },
+      // Landningar: dag/mörker; snö och stöttning är en undergrupp (ingår i dag/mörker).
+      { title: ct('Landings'), unit: '', items: [
+        { label: sv ? 'Dag' : 'Day', v: sum((f) => n(f.ld_day)) }, { label: sv ? 'Mörker' : 'Night', v: sum((f) => n(f.ld_night)) },
+        { label: ct('Snow'), v: sum((f) => n(f.ld_snow_day) + n(f.ld_snow_night)) }, { label: ct('Pinnacle'), v: sum((f) => n(f.ld_pin_day) + n(f.ld_pin_night)) },
+      ] },
       { title: ct('Cargo'), unit: '', items: [
         { label: ct('Sling load'), v: sum((f) => n(f.sling_loads)) }, { label: ct('Bambi bucket'), v: sum((f) => n(f.bambi_drops)) },
       ] },

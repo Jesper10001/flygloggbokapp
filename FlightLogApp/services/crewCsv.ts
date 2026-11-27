@@ -40,6 +40,12 @@ const ALIASES: [Field, string[]][] = [
   ['fast_ropes', ['fastrope', 'fastropes', 'fastrep']],
   ['ladders', ['ladder', 'ladders', 'stege', 'stegar', 'rescueladder']],
   ['fries', ['fries', 'friesdescents', 'frie']],
+  ['ld_day', ['landingsday', 'daylandings', 'landingday', 'landningardag', 'landningdag', 'ldgday']],
+  ['ld_night', ['landingsnight', 'nightlandings', 'landingnight', 'landningarmörker', 'landningmörker', 'landningarnatt', 'ldgnight']],
+  ['ld_snow_day', ['snowday', 'snowlandingsday', 'snödag', 'snölandningdag']],
+  ['ld_snow_night', ['snownight', 'snowlandingsnight', 'snömörker', 'snölandningmörker']],
+  ['ld_pin_day', ['pinnacleday', 'pinnaclelandingsday', 'stöttningdag']],
+  ['ld_pin_night', ['pinnaclenight', 'pinnaclelandingsnight', 'stöttningmörker']],
   ['crew_names', ['crew', 'besättning', 'besattning', 'crewmembers', 'pilots', 'piloter']],
   ['remarks', ['remarks', 'anmärkning', 'anmarkning', 'notes', 'kommentar', 'comment']],
 ];
@@ -102,7 +108,7 @@ export function parseCrewCsv(text: string): CrewCsvResult {
     const cells = splitCsvLine(line, delim);
     const r: CrewFlightInput = {
       date: '', aircraft_type: '', registration: '', dep_place: '', arr_place: '', total_time: 0, night: 0, nvg: 0, training: 0, formation: 0, formation_pos: '', formation_no: 0, formation_size: 0,
-      role: '', seat: '', crew: '', marksman_rounds: 0, live_rounds: 0, rappels: 0, fast_ropes: 0, ladders: 0, fries: 0, hoist_operator: 0, hoist_swimmer: 0, casevac: 0, medevac: 0, sling_loads: 0, bambi_drops: 0, photo_uri: '', media_type: 'image', day_part: '', remarks: '', source: 'import',
+      role: '', seat: '', crew: '', marksman_rounds: 0, live_rounds: 0, rappels: 0, fast_ropes: 0, ladders: 0, fries: 0, ld_day: 0, ld_night: 0, ld_snow_day: 0, ld_snow_night: 0, ld_pin_day: 0, ld_pin_night: 0, hoist_operator: 0, hoist_swimmer: 0, casevac: 0, medevac: 0, sling_loads: 0, bambi_drops: 0, photo_uri: '', media_type: 'image', day_part: '', remarks: '', source: 'import',
     };
     const extra: string[] = [];
     headers.forEach((h, i) => {
@@ -133,6 +139,7 @@ export function parseCrewCsv(text: string): CrewCsvResult {
         case 'fast_ropes': r.fast_ropes = int(v); break;
         case 'ladders': r.ladders = int(v); break;
         case 'fries': r.fries = int(v); break;
+        case 'ld_day': case 'ld_night': case 'ld_snow_day': case 'ld_snow_night': case 'ld_pin_day': case 'ld_pin_night': r[f] = int(v); break;
         case 'hoist_operator': r.hoist_operator = int(v); break;
         case 'hoist_swimmer': r.hoist_swimmer = int(v); break;
         case 'casevac': r.casevac = int(v); break;
@@ -165,7 +172,7 @@ export function parseCrewCsv(text: string): CrewCsvResult {
 }
 
 const HEAD = ['Date', 'Aircraft', 'Registration', 'From', 'To', 'Total', 'Night', 'NVG', 'Training', 'Formation', 'Position', 'Role', 'Seat',
-  'Marksman rounds', 'Door gunnery rounds', 'Rappels', 'Fast ropes', 'Ladder', 'FRIES', 'Hoists (operator)', 'Hoists (rescue swimmer)', 'CASEVAC patients', 'MEDEVAC patients', 'Sling load drops', 'Bambi bucket drops', 'Time of day', 'Crew', 'Remarks'];
+  'Marksman rounds', 'Door gunnery rounds', 'Rappels', 'Fast ropes', 'Ladder', 'FRIES', 'Landings day', 'Landings night', 'Snow day', 'Snow night', 'Pinnacle day', 'Pinnacle night', 'Hoists (operator)', 'Hoists (rescue swimmer)', 'CASEVAC patients', 'MEDEVAC patients', 'Sling load drops', 'Bambi bucket drops', 'Time of day', 'Crew', 'Remarks'];
 const cell = (v: string | number) => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const hm = (h: number) => { const t = Math.round((Number(h) || 0) * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
@@ -174,7 +181,7 @@ export function crewCsvText(flights: CrewFlight[], parseCrewFn: (j: string) => C
   for (const f of [...flights].sort((a, b) => a.date.localeCompare(b.date))) {
     const crew = parseCrewFn(f.crew).map((m) => (m.seat ? `${m.name} (${m.seat})` : m.name)).join('; ');
     lines.push([f.date, f.aircraft_type, f.registration, f.dep_place ?? '', f.arr_place ?? '', hm(f.total_time), hm(f.night), hm(f.nvg), f.training ? 'Yes' : 'No',
-      f.formation ? 'Yes' : 'No', f.formation_pos, f.role, f.seat, f.marksman_rounds, f.live_rounds, f.rappels, f.fast_ropes, f.ladders || 0, f.fries || 0, f.hoist_operator || 0, f.hoist_swimmer || 0, f.casevac || 0, f.medevac || 0, f.sling_loads || 0, f.bambi_drops || 0, f.day_part ? f.day_part.charAt(0) + f.day_part.slice(1).toLowerCase() : '', crew, f.remarks]
+      f.formation ? 'Yes' : 'No', f.formation_pos, f.role, f.seat, f.marksman_rounds, f.live_rounds, f.rappels, f.fast_ropes, f.ladders || 0, f.fries || 0, f.ld_day || 0, f.ld_night || 0, f.ld_snow_day || 0, f.ld_snow_night || 0, f.ld_pin_day || 0, f.ld_pin_night || 0, f.hoist_operator || 0, f.hoist_swimmer || 0, f.casevac || 0, f.medevac || 0, f.sling_loads || 0, f.bambi_drops || 0, f.day_part ? f.day_part.charAt(0) + f.day_part.slice(1).toLowerCase() : '', crew, f.remarks]
       .map(cell).join(','));
   }
   return lines.join('\n');
