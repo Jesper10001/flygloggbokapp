@@ -80,8 +80,10 @@ type Form = {
   marksman: number; live: number; rappels: number; fastRopes: number; ladders: number; fries: number; ld: Record<LdKey, number>; hoistOp: number; hoistSwim: number; casevac: number; medevac: number; sling: number; bambi: number; on: Record<Group, boolean>; remarks: string;
   imcMin: number; kind: string; mt: Record<MKey, number>; tr: Record<'pax' | 'troop' | 'patrol' | 'police', boolean>; doorBlank: boolean; mksBlank: boolean;
 };
+// Ny flygning börjar på 1:30 (användarbeslut 2026-11-27, ett vanligt pass); redigering läser flygningens egen tid.
+const DEFAULT_MIN = 90;
 const EMPTY = (): Form => ({
-  date: localIso(new Date()), type: '', reg: '', dep: '', arr: '', part: '', media: '', mediaType: 'image', min: 0, nightMin: 0, nvgMin: 0, training: false, formation: false, pos: '', fNo: 0, fSize: 0,
+  date: localIso(new Date()), type: '', reg: '', dep: '', arr: '', part: '', media: '', mediaType: 'image', min: DEFAULT_MIN, nightMin: 0, nvgMin: 0, training: false, formation: false, pos: '', fNo: 0, fSize: 0,
   role: 'CC', seat: '', crew: newCrewRows(), marksman: 0, live: 0, rappels: 0, fastRopes: 0, ladders: 0, fries: 0, ld: { ...LD_ZERO }, hoistOp: 0, hoistSwim: 0, casevac: 0, medevac: 0, sling: 0, bambi: 0,
   on: { transport: false, shoot: false, rope: false, winch: false, dustoff: false, cargo: false }, remarks: '',
   imcMin: 0, kind: '', mt: { ...M_ZERO }, tr: { pax: false, troop: false, patrol: false, police: false }, doorBlank: false, mksBlank: false,
@@ -205,20 +207,29 @@ export default function CrewLogFlightScreen() {
   const last = history[0];
   const named = form.crew.filter((c) => c.name.trim());
   // Besättning man flugit med förut (bara crew-loggboken; importen lägger dit callsigns ur filen): senast först med
-  // senaste rollen, och per farkosttyp (= pilotens second pilot-lista).
-  const { savedCrew, crewByType } = useMemo(() => {
-    const seen = new Set<string>();
-    const recent: { name: string; role?: string }[] = [];
-    const byType = new Map<string, Set<string>>();
+  // senaste rollen, och per farkosttyp (= pilotens second pilot-lista). Uppdelat efter roll (2026-11-27,
+  // användarbeslut): en pilotrad (BFH/STM = PIC/SIC) visar bara personer som flugit som PIC/SIC, övriga rader (US, TIF,
+  // skyttar m.fl.) bara personer som haft en besättningsroll. En rad utan roll visar alla.
+  const crewPools = useMemo(() => {
+    const isPilotSeat = (s: string) => s === 'PIC' || s === 'SIC' || s === 'CP';
+    type Pool = { seen: Set<string>; recent: { name: string; role?: string }[]; byType: Map<string, Set<string>> };
+    const mk = (): Pool => ({ seen: new Set(), recent: [], byType: new Map() });
+    const pools = { pilot: mk(), crew: mk(), all: mk() };
     for (const f of history) for (const m of parseCrew(f.crew)) {
       if (!m.name) continue;
-      if (!seen.has(m.name)) { seen.add(m.name); recent.push({ name: m.name, role: m.seat && m.seat !== 'WINGMAN' ? (m.seat === 'CP' ? 'SIC' : m.seat) : undefined }); }
+      const seat = m.seat && m.seat !== 'WINGMAN' ? (m.seat === 'CP' ? 'SIC' : m.seat) : '';
+      const targets: Pool[] = [pools.all];
+      if (seat) targets.push(isPilotSeat(seat) ? pools.pilot : pools.crew);
       const t = (f.aircraft_type || '').toUpperCase();
-      if (t) { if (!byType.has(t)) byType.set(t, new Set()); byType.get(t)!.add(m.name); }
+      for (const p of targets) {
+        if (!p.seen.has(m.name)) { p.seen.add(m.name); p.recent.push({ name: m.name, role: seat || undefined }); }
+        if (t) { if (!p.byType.has(t)) p.byType.set(t, new Set()); p.byType.get(t)!.add(m.name); }
+      }
     }
-    const groups: AircraftPilots[] = [...byType.entries()].map(([aircraft, s]) => ({ aircraft, pilots: [...s].sort(), isHeli: true }));
-    return { savedCrew: recent, crewByType: groups };
+    const out = (p: Pool) => ({ saved: p.recent, byType: [...p.byType.entries()].map(([aircraft, s]) => ({ aircraft, pilots: [...s].sort(), isHeli: true })) as AircraftPilots[] });
+    return { pilot: out(pools.pilot), crew: out(pools.crew), all: out(pools.all) };
   }, [history]);
+  const poolFor = (seat: string) => (!seat ? crewPools.all : seat === 'PIC' || seat === 'SIC' || seat === 'CP' ? crewPools.pilot : crewPools.crew);
   const roleOpts = useMemo(() => CREW_ROLE_OPTS.map((o) => ({ key: o.key, short: sv ? o.sv : o.en, label: sv ? `${o.sv} · ${o.en}` : o.en })), [sv]);
   const setMember = (i: number, patch: Partial<CrewMember>) => setForm((p) => ({ ...p, crew: p.crew.map((c, j) => (j === i ? { ...c, ...patch } : c)) }));
 
@@ -526,8 +537,8 @@ export default function CrewLogFlightScreen() {
             <Text style={st.cardFieldLabel}>{sv ? 'Besättning' : 'Crew'}</Text>
             <View style={{ gap: 6 }}>
               {form.crew.map((m, i) => (
-                <PersonPicker key={i} name={m.name} roleKey={m.seat === 'CP' ? 'SIC' : m.seat} roleOptions={roleOpts} saved={savedCrew}
-                  byAircraft={crewByType} currentAircraft={(form.type || '').toUpperCase()} placeholder="C/S"
+                <PersonPicker key={i} name={m.name} roleKey={m.seat === 'CP' ? 'SIC' : m.seat} roleOptions={roleOpts} saved={poolFor(m.seat).saved}
+                  byAircraft={poolFor(m.seat).byType} currentAircraft={(form.type || '').toUpperCase()} placeholder="C/S"
                   emptyText={m.seat === 'PIC' || m.seat === 'SIC' || m.seat === 'CP' ? 'No saved pilots yet' : m.seat === 'MS' ? 'No saved crew chiefs yet' : 'No saved crew yet'}
                   onPick={(n, r) => setMember(i, { name: n, ...(m.seat ? {} : r ? { seat: r } : {}) })}
                   onChangeRole={(k) => setMember(i, { seat: k })}

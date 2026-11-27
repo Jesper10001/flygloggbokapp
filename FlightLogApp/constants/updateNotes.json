@@ -2,6 +2,14 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 264,
+      "date": "2026-11-27",
+      "notes": [
+        "Improved: In crew Log flight the crew list follows the role, so pilots and crew chiefs are listed apart.",
+        "Improved: A new crew flight starts at 1:30."
+      ]
+    },
+    {
       "id": 263,
       "date": "2026-11-27",
       "notes": [
