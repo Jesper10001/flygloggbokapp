@@ -46,6 +46,18 @@
     "testflight": {
       "extends": "production",
       "channel": "preview"
+    },
+    "android-crew": {
+      "distribution": "internal",
+      "channel": "android-crew",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_PROXY_URL": "https://api.blades-app.com",
+        "EXPO_PUBLIC_SENTRY_DSN": "https://dab56361d6e980fbee7a4b5f0adc8fd8@o4512330025598976.ingest.de.sentry.io/4512330034839632",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
+      }
     }
   },
   "submit": {
