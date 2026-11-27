@@ -36,7 +36,8 @@ import { FlightCardRow } from '../../components/logbook-page/FlightCardRow';
 import { LatestFlightCard } from '../../components/logbook-page/LatestFlightCard';
 import { GlassDialog, DialogIcon } from '../../components/GlassDialog';
 import { canShareFlight } from '../../services/flightShare';
-import { payloadForFlight, shareFlightLink, shareFlightFile } from '../../services/flightShareActions';
+import { payloadForFlight, shareFlightLink, shareFlightFile, getShareIdentity, shareNeedsChoice, type ShareIdentity } from '../../services/flightShareActions';
+import type { ShareAs } from '../../services/flightShare';
 import { useBestWeekDetails, useLongestXcLegs } from '../../hooks/useMilestoneDetails';
 import { PremiumModal } from '../../components/PremiumModal';
 import { monthShort } from '../../utils/dateLabels';
@@ -640,12 +641,28 @@ export default function DashboardScreen() {
   const kbShift = useRef(new Animated.Value(0)).current; // temporär uppflytt när flygplatssökrutan fokuseras
   const [profileName, setProfileName] = useState('');
   // Dela en flygning med sin second pilot (delaknappen på flygkortet): tryck = länk i delningsrutan (AirDrop),
-  // långt tryck = fil. Mottagaren ser vem flygningen kommer från, så utan namn i profilen ber vi om det först.
+  // långt tryck = fil. Mottagaren ser vem flygningen kommer från, så utan namn eller callsign i profilen ber vi om
+  // det först. Finns både namn och callsign väljer avsändaren hur mottagaren ser dem (2026-11-27, senaste valet förvalt).
   const [shareNeedsName, setShareNeedsName] = useState(false);
-  const shareFlight = async (fl: Flight, as: 'link' | 'file') => {
-    const payload = await payloadForFlight(fl as any).catch(() => null);
-    if (!payload) { setShareNeedsName(true); return; }
-    try { await (as === 'file' ? shareFlightFile(payload) : shareFlightLink(payload)); } catch { /* delningen avbröts */ }
+  const [sharePending, setSharePending] = useState<{ fl: Flight; how: 'link' | 'file'; id: ShareIdentity } | null>(null);
+  const [shareAs, setShareAs] = useState<ShareAs>('name');
+  const doShare = async (fl: Flight, how: 'link' | 'file', id: ShareIdentity, as: ShareAs) => {
+    const payload = await payloadForFlight(fl as any, id, as).catch(() => null);
+    if (!payload) return;
+    try { await (how === 'file' ? shareFlightFile(payload) : shareFlightLink(payload)); } catch { /* delningen avbröts */ }
+  };
+  const shareFlight = async (fl: Flight, how: 'link' | 'file') => {
+    const id = await getShareIdentity().catch(() => null);
+    if (!id) { setShareNeedsName(true); return; }
+    if (shareNeedsChoice(id)) { setShareAs(id.preferred); setSharePending({ fl, how, id }); return; }
+    doShare(fl, how, id, id.name ? 'name' : 'callsign');
+  };
+  const confirmShare = () => {
+    const p = sharePending;
+    if (!p) return;
+    setSharePending(null);
+    // Rutan tonar ut innan delningsrutan öppnas (annars kan den ena låsa den andra).
+    setTimeout(() => doShare(p.fl, p.how, p.id, shareAs), 320);
   };
   const [placeNames, setPlaceNames] = useState<Record<string, string>>({});
   const [wx, setWx] = useState<DecodedWx | null>(null); // tolkad METAR+TAF (väderkortet överst)
@@ -1163,10 +1180,38 @@ export default function DashboardScreen() {
       icon={<DialogIcon name="person-outline" />}
       eyebrow="Share flight"
       title="Add your name first"
-      body="Your second pilot sees who the flight is from, and gets you as their second pilot. Add your name in your profile, then share again."
+      body="Your second pilot sees who the flight is from, and gets you as their second pilot. Add your name or callsign in your profile, then share again."
       primary={{ label: 'Open profile', onPress: () => { setShareNeedsName(false); setTimeout(() => router.push('/settings/profile' as any), 240); } }}
       secondary={{ label: 'Not now', onPress: () => setShareNeedsName(false) }}
     />
+    {/* Hur mottagaren ser avsändaren: namn eller callsign. Så som det står i deras Log flight. */}
+    <GlassDialog
+      visible={!!sharePending}
+      onClose={() => setSharePending(null)}
+      icon={<DialogIcon name="paper-plane-outline" />}
+      eyebrow="Share flight"
+      title="How should they see you?"
+      body="The flight opens in their Log flight with you as their second pilot, written like this."
+      primary={{ label: sharePending?.how === 'file' ? 'Share as file' : 'Share', onPress: confirmShare }}
+      secondary={{ label: 'Cancel', onPress: () => setSharePending(null) }}
+    >
+      <View style={{ gap: 8, alignSelf: 'stretch' }}>
+        {sharePending ? ([['name', 'Your name', sharePending.id.name], ['callsign', 'Your callsign', sharePending.id.callsign]] as const).map(([key, label, value]) => {
+          const on = shareAs === key;
+          return (
+            <TouchableOpacity key={key} onPress={() => setShareAs(key)} activeOpacity={0.8} accessibilityRole="radio" accessibilityState={{ selected: on }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1,
+                borderColor: on ? Colors.primary : 'rgba(255,255,255,0.12)', backgroundColor: on ? Colors.primary + '1A' : 'rgba(255,255,255,0.04)' }}>
+              <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={20} color={on ? Colors.primary : Colors.textMuted} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ color: Colors.textMuted, fontSize: 11, fontWeight: '700', letterSpacing: 0.6 }}>{label.toUpperCase()}</Text>
+                <Text style={{ color: Colors.textPrimary, fontSize: 16, fontWeight: '700', marginTop: 2 }} numberOfLines={1}>{value}</Text>
+              </View>
+            </TouchableOpacity>
+          );
+        }) : null}
+      </View>
+    </GlassDialog>
   </>);
 }
 

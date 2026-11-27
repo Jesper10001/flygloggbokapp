@@ -879,6 +879,8 @@ export const translations = {
     first_name: 'First name',
     last_name: 'Last name',
     initials: 'Initials',
+    callsign: 'Callsign',
+    callsign_hint: 'Your callsign can be shown instead of your name when you share a flight.',
     credentials: 'Credentials',
     email: 'E-mail',
     phone: 'Phone',

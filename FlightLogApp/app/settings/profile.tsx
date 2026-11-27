@@ -17,7 +17,8 @@ import { CREW_ONLY } from '../../constants/crewOnly';
 const FIELDS = [
   { key: 'profile_first_name', label: 'first_name', placeholder: 'John' },
   { key: 'profile_last_name', label: 'last_name', placeholder: 'Smith' },
-  { key: 'profile_initials', label: 'initials', placeholder: 'JS', maxLength: 4 },
+  // Callsign (2026-11-27, hette Initials): lagras som profile_initials. Kan visas i stället för namnet när man delar en flygning.
+  { key: 'profile_initials', label: 'callsign', placeholder: 'JS', maxLength: 12 },
   { key: 'profile_email', label: 'email', placeholder: 'name@example.com', optional: true, keyboardType: 'email-address' as const },
   { key: 'profile_phone', label: 'phone', placeholder: '+46 70 123 45 67', optional: true, keyboardType: 'phone-pad' as const },
   { key: 'profile_company', label: 'company', placeholder: 'Your workplace', optional: true },
@@ -53,7 +54,7 @@ export default function ProfileScreen() {
     for (const f of FIELDS) {
       await setSetting(f.key, form[f.key] ?? '');
     }
-    // Auto-generera initialer om inte manuellt satta
+    // Tomt callsign → initialerna ur namnet (många förband använder dem som callsign).
     if (!form.profile_initials && form.profile_first_name && form.profile_last_name) {
       const auto = `${form.profile_first_name[0]}${form.profile_last_name[0]}`.toUpperCase();
       await setSetting('profile_initials', auto);
@@ -87,7 +88,9 @@ export default function ProfileScreen() {
   const first = (form.profile_first_name ?? '').trim();
   const last = (form.profile_last_name ?? '').trim();
   const name = [first, last].filter(Boolean).join(' ');
-  const initials = (form.profile_initials ?? '').trim().toUpperCase() || `${first[0] ?? ''}${last[0] ?? ''}`.toUpperCase();
+  // Profilbilden: callsign om det får plats (högst fyra tecken), annars initialerna ur namnet.
+  const callsign = (form.profile_initials ?? '').trim().toUpperCase();
+  const initials = (callsign.length <= 4 ? callsign : '') || `${first[0] ?? ''}${last[0] ?? ''}`.toUpperCase() || callsign.slice(0, 4);
   const role = [form.profile_title, form.profile_company].map((x) => (x ?? '').trim()).filter(Boolean).join(' · ');
 
   const fieldRow = (f: Field, isLast: boolean) => (
@@ -131,6 +134,7 @@ export default function ProfileScreen() {
         <View style={styles.card}>
           {FIELDS.slice(0, 3).map((f, i) => fieldRow(f, i === 2))}
         </View>
+        <Text style={[styles.hint, { marginTop: -4 }]}>{t('callsign_hint')}</Text>
 
         <Text style={styles.sectionHeader}>{t('profile_optional')}</Text>
         <View style={styles.card}>

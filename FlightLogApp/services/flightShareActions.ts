@@ -3,23 +3,30 @@
 // appens egna popup-rutor medan den är uppe).
 import * as FileSystem from 'expo-file-system/legacy';
 import * as DocumentPicker from 'expo-document-picker';
-import { getSetting } from '../db/flights';
+import { getSetting, setSetting } from '../db/flights';
 import { shareFileAsync, shareUrlAsync } from './shareFile';
-import { buildSharePayload, toShareLink, toShareFileText, shareFileName, shareTitle, decodeSharedFlight, type SharedPayload, type DecodeResult } from './flightShare';
+import { buildSharePayload, senderFor, toShareLink, toShareFileText, shareFileName, shareTitle, decodeSharedFlight, type SharedPayload, type DecodeResult, type ShareAs } from './flightShare';
 
-/** Avsändarens namn ur profilen. Tomt namn → null (appen ber då om ett namn först). */
-export async function getShareSender(): Promise<{ name: string; initials: string } | null> {
+export type ShareIdentity = { name: string; callsign: string; preferred: ShareAs };
+
+/** Avsändarens namn och callsign ur profilen och senaste valet. Varken namn eller callsign → null (appen ber om det). */
+export async function getShareIdentity(): Promise<ShareIdentity | null> {
   const first = ((await getSetting('profile_first_name').catch(() => '')) ?? '').trim();
   const last = ((await getSetting('profile_last_name').catch(() => '')) ?? '').trim();
-  const initials = ((await getSetting('profile_initials').catch(() => '')) ?? '').trim();
+  const callsign = ((await getSetting('profile_initials').catch(() => '')) ?? '').trim();
   const name = `${first} ${last}`.trim();
-  if (!name && !initials) return null;
-  return { name: name || initials, initials };
+  if (!name && !callsign) return null;
+  const preferred: ShareAs = (await getSetting('share_as').catch(() => '')) === 'callsign' && callsign ? 'callsign' : name ? 'name' : 'callsign';
+  return { name, callsign, preferred };
 }
 
-export async function payloadForFlight(flight: Record<string, any>): Promise<SharedPayload | null> {
-  const sender = await getShareSender();
-  return sender ? buildSharePayload(flight, sender) : null;
+/** Finns både namn och callsign (och de skiljer sig) får avsändaren välja hur mottagaren ser dem. */
+export const shareNeedsChoice = (id: ShareIdentity) => !!id.name && !!id.callsign && id.name.toLowerCase() !== id.callsign.toLowerCase();
+
+/** Paketet med avsändaren som namn eller callsign. Valet sparas och föreslås nästa gång. */
+export async function payloadForFlight(flight: Record<string, any>, id: ShareIdentity, as: ShareAs): Promise<SharedPayload> {
+  if (shareNeedsChoice(id)) await setSetting('share_as', as).catch(() => {});
+  return buildSharePayload(flight, senderFor(id, as));
 }
 
 /** Delningsrutan med flygningen som länk: AirDrop öppnar den direkt i Blades hos mottagaren. */

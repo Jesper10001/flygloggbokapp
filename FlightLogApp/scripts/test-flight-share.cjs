@@ -88,6 +88,16 @@ ok(empty.type.kind === 'exact' && empty.registration.kind === 'exact', 'tom Flee
 console.log('Namnet på second pilot');
 ok(S.pickSecondPilotName(alex, ['HES', 'al']) === 'al', 'mottagaren skriver redan initialerna → de används');
 ok(S.pickSecondPilotName(alex, ['HES']) === 'Alex Lindqvist', 'okänd → hela namnet');
+// Avsändaren väljer hur mottagaren ser dem: namn eller callsign (2026-11-27).
+const me = { name: 'Alex Lindqvist', callsign: 'VIPER' };
+ok(JSON.stringify(S.senderFor(me, 'callsign')) === JSON.stringify({ name: 'VIPER', initials: 'VIPER' }), 'callsign valt → callsign i namnfältet (även äldre appar visar det)');
+ok(JSON.stringify(S.senderFor(me, 'name')) === JSON.stringify({ name: 'Alex Lindqvist', initials: '' }), 'namn valt → bara namnet');
+ok(S.pickSecondPilotName(S.senderFor(me, 'callsign'), ['Alex Lindqvist']) === 'VIPER', 'mottagaren får callsign även om den känner namnet');
+ok(S.pickSecondPilotName(S.senderFor(me, 'name'), ['VIPER']) === 'Alex Lindqvist', 'mottagaren får namnet även om den känner callsign');
+ok(S.senderFor({ name: '', callsign: 'VIPER' }, 'name').name === 'VIPER', 'bara callsign i profilen → callsign');
+ok(S.senderFor({ name: 'Alex Lindqvist', callsign: '' }, 'callsign').name === 'Alex Lindqvist', 'callsign valt men tomt → namnet');
+const viaCs = S.decodeSharedFlight(S.toShareLink(S.buildSharePayload(flight, S.senderFor(me, 'callsign'))));
+ok(viaCs.ok && viaCs.payload.from.name === 'VIPER', 'callsign tål resan genom länken');
 
 console.log('Skräp och påhittade värden');
 ok(S.decodeSharedFlight('').reason === 'empty', 'tom text');

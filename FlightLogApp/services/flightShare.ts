@@ -409,6 +409,16 @@ export function matchAircraft(sent: { type: string; registration: string }, flee
   return { type: typeMatch, registration: regMatch };
 }
 
+export type ShareAs = 'name' | 'callsign';
+
+/** Hur avsändaren visas hos mottagaren (avsändarens val, 2026-11-27): hela namnet eller callsign. Valet skickas i
+ *  name-fältet så att äldre versioner av appen hos mottagaren också visar det; callsign utan namn → callsign. */
+export function senderFor(id: { name: string; callsign: string }, as: ShareAs): { name: string; initials: string } {
+  const name = (id.name || '').trim(), cs = (id.callsign || '').trim();
+  if (as === 'callsign' && cs) return { name: cs, initials: cs };
+  return { name: name || cs, initials: name ? '' : cs };
+}
+
 /** Avsändarens namn så som mottagaren redan skriver det (hela namnet eller initialerna), annars hela namnet. */
 export function pickSecondPilotName(from: { name: string; initials: string }, known: string[]): string {
   const hit = (v: string) => (v ? known.find((k) => k.trim().toLowerCase() === v.trim().toLowerCase()) : undefined);
