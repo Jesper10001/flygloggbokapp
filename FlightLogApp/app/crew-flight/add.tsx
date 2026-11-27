@@ -44,16 +44,16 @@ const toMin = (h: number) => Math.round((h || 0) * 60);
 const PLACE_H = 34;
 const CARD_H = 104;
 
-type Key = 'marksman' | 'live' | 'rappels' | 'fastRopes' | 'hoistOp' | 'hoistSwim' | 'casevac' | 'medevac' | 'sling' | 'bambi';
+type Key = 'marksman' | 'live' | 'rappels' | 'fastRopes' | 'ladders' | 'fries' | 'hoistOp' | 'hoistSwim' | 'casevac' | 'medevac' | 'sling' | 'bambi';
 type Group = 'shoot' | 'rope' | 'winch' | 'dustoff' | 'cargo';
 type Form = {
   date: string; type: string; reg: string; dep: string; arr: string; part: string; media: string; mediaType: 'image' | 'video'; min: number; nightMin: number; nvgMin: number; training: boolean;
   formation: boolean; pos: 'LEAD' | 'TRAIL' | ''; fNo: number; fSize: number; role: string; seat: string; crew: CrewMember[];
-  marksman: number; live: number; rappels: number; fastRopes: number; hoistOp: number; hoistSwim: number; casevac: number; medevac: number; sling: number; bambi: number; on: Record<Group, boolean>; remarks: string;
+  marksman: number; live: number; rappels: number; fastRopes: number; ladders: number; fries: number; hoistOp: number; hoistSwim: number; casevac: number; medevac: number; sling: number; bambi: number; on: Record<Group, boolean>; remarks: string;
 };
 const EMPTY = (): Form => ({
   date: localIso(new Date()), type: '', reg: '', dep: '', arr: '', part: '', media: '', mediaType: 'image', min: 0, nightMin: 0, nvgMin: 0, training: false, formation: false, pos: '', fNo: 0, fSize: 0,
-  role: 'CC', seat: '', crew: [{ name: '', seat: 'WINGMAN' }], marksman: 0, live: 0, rappels: 0, fastRopes: 0, hoistOp: 0, hoistSwim: 0, casevac: 0, medevac: 0, sling: 0, bambi: 0,
+  role: 'CC', seat: '', crew: [{ name: '', seat: 'WINGMAN' }], marksman: 0, live: 0, rappels: 0, fastRopes: 0, ladders: 0, fries: 0, hoistOp: 0, hoistSwim: 0, casevac: 0, medevac: 0, sling: 0, bambi: 0,
   on: { shoot: false, rope: false, winch: false, dustoff: false, cargo: false }, remarks: '',
 });
 const fromFlight = (f: CrewFlight): Form => {
@@ -62,10 +62,10 @@ const fromFlight = (f: CrewFlight): Form => {
     date: f.date, type: f.aircraft_type, reg: f.registration, dep: f.dep_place || '', arr: f.arr_place || '', part: f.day_part || '', media: f.photo_uri || '', mediaType: f.media_type === 'video' ? 'video' : 'image', min: toMin(f.total_time), nightMin: toMin(f.night), nvgMin: toMin(f.nvg),
     training: !!f.training, formation: !!f.formation, pos: (formationPos(f.formation_pos) as Form['pos']) || '',
     fNo: f.formation_no || (formationPos(f.formation_pos) === 'LEAD' ? 1 : 0), fSize: f.formation_size || 0, role: f.role || 'CC', seat: f.seat || '',
-    crew: crew.length ? crew : [{ name: '', seat: 'WINGMAN' }], marksman: f.marksman_rounds, live: f.live_rounds, rappels: f.rappels, fastRopes: f.fast_ropes,
+    crew: crew.length ? crew : [{ name: '', seat: 'WINGMAN' }], marksman: f.marksman_rounds, live: f.live_rounds, rappels: f.rappels, fastRopes: f.fast_ropes, ladders: f.ladders || 0, fries: f.fries || 0,
     hoistOp: f.hoist_operator || 0, hoistSwim: f.hoist_swimmer || 0,
     casevac: f.casevac || 0, medevac: f.medevac || 0, sling: f.sling_loads || 0, bambi: f.bambi_drops || 0,
-    on: { shoot: f.marksman_rounds > 0 || f.live_rounds > 0, rope: f.rappels > 0 || f.fast_ropes > 0, winch: (f.hoist_operator || 0) > 0 || (f.hoist_swimmer || 0) > 0,
+    on: { shoot: f.marksman_rounds > 0 || f.live_rounds > 0, rope: f.rappels > 0 || f.fast_ropes > 0 || (f.ladders || 0) > 0 || (f.fries || 0) > 0, winch: (f.hoist_operator || 0) > 0 || (f.hoist_swimmer || 0) > 0,
       dustoff: (f.casevac || 0) > 0 || (f.medevac || 0) > 0, cargo: (f.sling_loads || 0) > 0 || (f.bambi_drops || 0) > 0 },
     remarks: f.remarks,
   };
@@ -73,11 +73,11 @@ const fromFlight = (f: CrewFlight): Form => {
 
 // Mission i grupper (användarbeslut 2026-11-26: Fire, Rope, Winch, Dust off, Cargo): varje grupp slås på med Off/On och visar sina två delar
 // sida vid sida med var sin räknare. Shooting och Rope sparas i de gamla fälten, Winch i hoist_operator/hoist_swimmer.
-const MISSIONS: { key: Group; title: string; sub: string; unit: string; color: string; quick?: number[]; subs: [Key, string][] }[] = [
+const MISSIONS: { key: Group; title: string; sub: string; unit: string; color: string; quick?: number[]; subs: [Key, string, string?][] }[] = [ // tredje = egen enhet (annars gruppens)
   { key: 'shoot', title: 'Fire', sub: 'Rounds fired from the aircraft', unit: 'Rounds', color: CREW_COLORS.marksman, quick: [10, 50, 100],
     subs: [['marksman', 'Marksman'], ['live', 'Door gunnery']] },
-  { key: 'rope', title: 'Rope', sub: 'Rappel and fast-rope descents', unit: 'Descents', color: CREW_COLORS.rappel,
-    subs: [['rappels', 'Rappel'], ['fastRopes', 'Fast rope']] },
+  { key: 'rope', title: 'Rope', sub: 'Rappel and fast-rope descents, ladder and FRIES pickups', unit: 'Descents', color: CREW_COLORS.rappel,
+    subs: [['rappels', 'Rappel'], ['fastRopes', 'Fast rope'], ['ladders', 'Ladder', 'Pickups'], ['fries', 'FRIES', 'Pickups']] },
   { key: 'winch', title: 'Winch', sub: 'Hoists as operator or rescue swimmer', unit: 'Hoists', color: CREW_COLORS.winch,
     subs: [['hoistOp', 'Operator'], ['hoistSwim', 'Rescue swimmer']] },
   { key: 'dustoff', title: 'Dust off', sub: 'Patients flown, CASEVAC or MEDEVAC', unit: 'Patients', color: CREW_COLORS.dustoff,
@@ -217,6 +217,7 @@ export default function CrewLogFlightScreen() {
       role: form.role, seat: form.seat, crew: named.length ? JSON.stringify(named.map((c) => ({ name: c.name.trim(), seat: c.seat }))) : '',
       marksman_rounds: form.on.shoot ? form.marksman : 0, live_rounds: form.on.shoot ? form.live : 0,
       rappels: form.on.rope ? form.rappels : 0, fast_ropes: form.on.rope ? form.fastRopes : 0,
+      ladders: form.on.rope ? form.ladders : 0, fries: form.on.rope ? form.fries : 0,
       hoist_operator: form.on.winch ? form.hoistOp : 0, hoist_swimmer: form.on.winch ? form.hoistSwim : 0,
       casevac: form.on.dustoff ? form.casevac : 0, medevac: form.on.dustoff ? form.medevac : 0,
       sling_loads: form.on.cargo ? form.sling : 0, bambi_drops: form.on.cargo ? form.bambi : 0,
@@ -313,12 +314,18 @@ export default function CrewLogFlightScreen() {
               ))}
             </View>
           </View>
-          {/* När på dygnet: fyra knappar, tryck igen för att avmarkera. Ordnar passen samma dag och syns på korten. */}
+          {/* När på dygnet: fyra knappar, tryck igen för att avmarkera. Ordnar passen samma dag och syns på korten.
+              Night fäller ut Night ops. */}
           <View style={{ flexDirection: 'row', gap: 6, marginTop: 12 }}>
             {DAY_PARTS.map((d) => {
               const on = form.part === d.key;
               return (
-                <TouchableOpacity key={d.key} onPress={() => { Haptics.selectionAsync().catch(() => {}); set('part', on ? '' : d.key); }} activeOpacity={0.8}
+                <TouchableOpacity key={d.key} onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    set('part', on ? '' : d.key);
+                    // Night valt → Night ops fälls ut direkt (2026-11-27); stängs inte när man väljer något annat.
+                    if (!on && d.key === 'NIGHT' && !nightShown) { LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); setNightOpen(true); }
+                  }} activeOpacity={0.8}
                   accessibilityRole="radio" accessibilityState={{ selected: on }}
                   style={[st.partBtn, on && { backgroundColor: Colors.primary, borderColor: Colors.primary }]}>
                   <Ionicons name={d.icon as any} size={13} color={on ? Colors.textInverse : Colors.textSecondary} />
@@ -422,15 +429,18 @@ export default function CrewLogFlightScreen() {
                     activeColor={on ? m.color : Colors.textMuted} />
                 </View>
                 {on && (
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
-                    {m.subs.map(([k, name]) => {
+                  // Två rutor per rad (Rope har fyra: Rappel, Fast rope, sedan Ladder och FRIES under).
+                  <View style={{ gap: 8 }}>
+                  {Array.from({ length: Math.ceil(m.subs.length / 2) }, (_, r) => m.subs.slice(r * 2, r * 2 + 2)).map((pair, r) => (
+                  <View key={r} style={{ flexDirection: 'row', gap: 8 }}>
+                    {pair.map(([k, name, unit]) => {
                       const v = form[k];
                       const setV = (n: number) => set(k, Math.max(0, Math.round(n)));
                       return (
                         <View key={k} style={st.missionSubCard}>
                           <Text style={st.missionSubName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{ct(name)}</Text>
                           <CenterStepper value={v} onChange={setV} tint={m.color} />
-                          <Text style={st.missionUnit}>{m.unit.toUpperCase()}</Text>
+                          <Text style={st.missionUnit}>{(unit ?? m.unit).toUpperCase()}</Text>
                           {m.quick ? (
                             <View style={{ flexDirection: 'row', gap: 4 }}>
                               {m.quick.map((q) => (
@@ -443,6 +453,8 @@ export default function CrewLogFlightScreen() {
                         </View>
                       );
                     })}
+                  </View>
+                  ))}
                   </View>
                 )}
               </View>

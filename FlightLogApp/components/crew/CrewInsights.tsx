@@ -28,7 +28,7 @@ const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
 // Profilens färg (samma som i Log flight och loggboken).
 const PROFILE_COLOR: Record<ProfileKey, string> = {
   nvg: CREW_COLORS.nvg, night: CREW_COLORS.night, formation: CREW_COLORS.formation, marksman: CREW_COLORS.marksman, door: CREW_COLORS.live,
-  rappel: CREW_COLORS.rappel, fastrope: CREW_COLORS.fastRope, hoist: CREW_COLORS.winch, swimmer: CREW_COLORS.winch,
+  rappel: CREW_COLORS.rappel, fastrope: CREW_COLORS.fastRope, ladder: CREW_COLORS.rappel, fries: CREW_COLORS.rappel, hoist: CREW_COLORS.winch, swimmer: CREW_COLORS.winch,
   casevac: CREW_COLORS.dustoff, medevac: CREW_COLORS.dustoff, sling: CREW_COLORS.cargo, bambi: CREW_COLORS.cargo,
 };
 

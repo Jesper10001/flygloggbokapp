@@ -1,12 +1,12 @@
 // Huvudsaken i en crew-flygning (förslag C, användarbeslut 2026-11-26): korten visar ETT moment stort/i färg och
 // resten i en kort textrad. Delas av Latest flight-kortet (dashboarden) och raden i loggboken.
-// Ordning när flera moment finns: patienter → vinsch → skott → rep → drops. Utan moment: NVG, natt, förband.
+// Ordning när flera moment finns: patienter → vinsch → skott → rep → pickups (stege/FRIES) → drops. Utan moment: NVG, natt, förband.
 import { CREW_COLORS, formationPos } from '../constants/crew';
 import { fmtHM } from './crewStats';
 
 type F = {
   night: number; nvg: number; formation: number; formation_pos: string; formation_no?: number;
-  marksman_rounds: number; live_rounds: number; rappels: number; fast_ropes: number;
+  marksman_rounds: number; live_rounds: number; rappels: number; fast_ropes: number; ladders?: number; fries?: number;
   hoist_operator?: number; hoist_swimmer?: number; casevac?: number; medevac?: number; sling_loads?: number; bambi_drops?: number;
 };
 export type CrewHighlight = {
@@ -31,6 +31,8 @@ export function crewHighlight(f: F): CrewHighlight {
     { key: 'hoists', v: n(f.hoist_operator) + n(f.hoist_swimmer), label: 'HOISTS', short: (v: number) => `${v} hoist${v > 1 ? 's' : ''}`, color: CREW_COLORS.winch },
     { key: 'rounds', v: n(f.marksman_rounds) + n(f.live_rounds), label: 'ROUNDS FIRED', short: (v: number) => `${v} rounds`, color: CREW_COLORS.marksman },
     { key: 'ropes', v: n(f.rappels) + n(f.fast_ropes), label: 'DESCENTS', short: (v: number) => `${v} rope${v > 1 ? 's' : ''}`, color: CREW_COLORS.rappel },
+    // Ladder och FRIES räknas som pickups, inte descents (användarbeslut 2026-11-27).
+    { key: 'pickups', v: n(f.ladders) + n(f.fries), label: 'PICKUPS', short: (v: number) => `${v} pickup${v > 1 ? 's' : ''}`, color: CREW_COLORS.rappel },
     { key: 'drops', v: n(f.sling_loads) + n(f.bambi_drops), label: 'CARGO DROPS', short: (v: number) => `${v} drop${v > 1 ? 's' : ''}`, color: CREW_COLORS.cargo },
   ].filter((m) => m.v > 0);
   const form = formationLabel(f);
@@ -60,7 +62,7 @@ export function crewPlace(f: { dep_place?: string; arr_place?: string }): string
 // Inga moment → null (kortet visar då helikoptertypen).
 const MISSION_GROUPS: { name: string; subs: [string, (f: F) => number][] }[] = [
   { name: 'Fire', subs: [['Marksman', (f) => n(f.marksman_rounds)], ['Door gunnery', (f) => n(f.live_rounds)]] },
-  { name: 'Rope', subs: [['Rappel', (f) => n(f.rappels)], ['Fast rope', (f) => n(f.fast_ropes)]] },
+  { name: 'Rope', subs: [['Rappel', (f) => n(f.rappels)], ['Fast rope', (f) => n(f.fast_ropes)], ['Ladder', (f) => n(f.ladders)], ['FRIES', (f) => n(f.fries)]] },
   { name: 'Winch', subs: [['Hoist operator', (f) => n(f.hoist_operator)], ['Rescue swimmer', (f) => n(f.hoist_swimmer)]] },
   { name: 'Dust off', subs: [['CASEVAC', (f) => n(f.casevac)], ['MEDEVAC', (f) => n(f.medevac)]] },
   { name: 'Cargo', subs: [['Sling load', (f) => n(f.sling_loads)], ['Bambi bucket', (f) => n(f.bambi_drops)]] },

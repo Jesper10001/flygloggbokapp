@@ -74,7 +74,7 @@ export default function CrewFlightDetailScreen() {
     { title: 'Time', rows: [['Time of day', dayPartLabel(f.day_part) || DASH], ['Total', t(f.total_time)], ['Night', t(f.night)], ['NVG', t(f.nvg)]] },
     { title: 'Formation', color: CREW_COLORS.formation, rows: [['Position', num(f.formation) ? formation : DASH]] },
     { title: ct('Fire'), color: CREW_COLORS.marksman, rows: [[ct('Marksman'), cnt(f.marksman_rounds)], [ct('Door gunnery'), cnt(f.live_rounds)]] },
-    { title: ct('Rope'), color: CREW_COLORS.rappel, rows: [[ct('Rappel'), cnt(f.rappels)], [ct('Fast rope'), cnt(f.fast_ropes)]] },
+    { title: ct('Rope'), color: CREW_COLORS.rappel, rows: [[ct('Rappel'), cnt(f.rappels)], [ct('Fast rope'), cnt(f.fast_ropes)], [ct('Ladder'), cnt(f.ladders)], ['FRIES', cnt(f.fries)]] },
     { title: ct('Winch'), color: CREW_COLORS.winch, rows: [[ct('Operator'), cnt(f.hoist_operator)], [ct('Rescue swimmer'), cnt(f.hoist_swimmer)]] },
     { title: ct('Dust off'), color: CREW_COLORS.dustoff, rows: [['CASEVAC', cnt(f.casevac)], ['MEDEVAC', cnt(f.medevac)]] },
     { title: ct('Cargo'), color: CREW_COLORS.cargo, rows: [[ct('Sling load'), cnt(f.sling_loads)], ['Bambi bucket', cnt(f.bambi_drops)]] },

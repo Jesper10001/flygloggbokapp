@@ -43,6 +43,7 @@ export function CrewHoursBank() {
       ] },
       { title: ct('Rope'), unit: '', items: [
         { label: ct('Rappel'), v: sum((f) => n(f.rappels)) }, { label: ct('Fast rope'), v: sum((f) => n(f.fast_ropes)) },
+        { label: ct('Ladder'), v: sum((f) => n(f.ladders)) }, { label: 'FRIES', v: sum((f) => n(f.fries)) },
       ] },
       { title: ct('Winch'), unit: '', items: [
         { label: ct('Operator'), v: sum((f) => n(f.hoist_operator)) }, { label: ct('Rescue swimmer'), v: sum((f) => n(f.hoist_swimmer)) },

@@ -62,7 +62,7 @@ function CrewList({ headerRight }: { headerRight: React.ReactNode }) {
       if (filter === 'night' && !(f.night > 0)) return false;
       if (filter === 'formation' && !f.formation) return false;
       if (filter === 'shooting' && !(f.marksman_rounds > 0 || f.live_rounds > 0)) return false;
-      if (filter === 'rope' && !(f.rappels > 0 || f.fast_ropes > 0)) return false;
+      if (filter === 'rope' && !(f.rappels > 0 || f.fast_ropes > 0 || (f.ladders || 0) > 0 || (f.fries || 0) > 0)) return false;
       if (filter === 'winch' && !(f.hoist_operator > 0 || f.hoist_swimmer > 0)) return false;
       if (filter === 'dustoff' && !(f.casevac > 0 || f.medevac > 0)) return false;
       if (filter === 'cargo' && !(f.sling_loads > 0 || f.bambi_drops > 0)) return false;

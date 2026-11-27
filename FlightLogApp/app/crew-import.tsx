@@ -17,7 +17,7 @@ import { fmtHM } from '../utils/crewStats';
 const FIELD_LABEL: Record<string, string> = {
   date: 'Date', aircraft_type: 'Aircraft type', registration: 'Registration', total_time: 'Flight time', night: 'Night', nvg: 'NVG',
   training: 'Training', formation: 'Formation', formation_pos: 'Lead / wing', role: 'Role', seat: 'Seat', marksman_rounds: 'Marksman rounds',
-  live_rounds: 'Door gunnery rounds', rappels: 'Rappels', fast_ropes: 'Fast ropes', hoist_operator: 'Hoists (operator)', hoist_swimmer: 'Hoists (rescue swimmer)', casevac: 'CASEVAC patients', medevac: 'MEDEVAC patients', sling_loads: 'Sling load drops', bambi_drops: 'Bambi bucket drops', crew_names: 'Crew', remarks: 'Remarks',
+  live_rounds: 'Door gunnery rounds', rappels: 'Rappels', fast_ropes: 'Fast ropes', ladders: 'Ladder', fries: 'FRIES', hoist_operator: 'Hoists (operator)', hoist_swimmer: 'Hoists (rescue swimmer)', casevac: 'CASEVAC patients', medevac: 'MEDEVAC patients', sling_loads: 'Sling load drops', bambi_drops: 'Bambi bucket drops', crew_names: 'Crew', remarks: 'Remarks',
 };
 const key = (f: { date: string; aircraft_type: string; total_time: number }) => `${f.date}|${(f.aircraft_type || '').toUpperCase()}|${Math.round((f.total_time || 0) * 60)}`;
 
@@ -86,7 +86,7 @@ export default function CrewImportScreen() {
           <>
             <View style={[st.card, { gap: 10 }]}>
               <Text style={st.lead}>Bring the hours you already have. A CSV or Excel file with one flight per row works, with column names in English or Swedish.</Text>
-              <Text style={st.small}>Needed: <Text style={st.em}>Date</Text> and <Text style={st.em}>Flight time</Text> (1:25 or 1.4). Recognised too: Aircraft, Registration, Night, NVG, Formation, Lead/Wing, Role, Seat, Marksman, Door gunnery, Rappel, Fast rope, Hoist operator, Rescue swimmer, CASEVAC, MEDEVAC, Sling load, Bambi bucket, Crew, Remarks. Other columns are kept in remarks.</Text>
+              <Text style={st.small}>Needed: <Text style={st.em}>Date</Text> and <Text style={st.em}>Flight time</Text> (1:25 or 1.4). Recognised too: Aircraft, Registration, Night, NVG, Formation, Lead/Wing, Role, Seat, Marksman, Door gunnery, Rappel, Fast rope, Ladder, FRIES, Hoist operator, Rescue swimmer, CASEVAC, MEDEVAC, Sling load, Bambi bucket, Crew, Remarks. Other columns are kept in remarks.</Text>
               <TouchableOpacity style={st.pick} onPress={pick} disabled={busy} activeOpacity={0.85}>
                 {busy ? <ActivityIndicator color={Colors.primary} /> : <Ionicons name="document-attach-outline" size={20} color={Colors.primary} />}
                 <Text style={st.pickText}>{file ? 'Choose another file' : 'Choose file'}</Text>

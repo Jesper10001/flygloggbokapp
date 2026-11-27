@@ -750,6 +750,9 @@ async function runMigrations(db: SqliteDb): Promise<void> {
   await addColumnIfMissingOnTable(db, 'crew_flights', 'media_type', `TEXT NOT NULL DEFAULT 'image'`);
   // När på dygnet (2026-11-26): MORNING | FORENOON | AFTERNOON | NIGHT, '' = ej angivet. Ordnar pass samma dag.
   await addColumnIfMissingOnTable(db, 'crew_flights', 'day_part', `TEXT NOT NULL DEFAULT ''`);
+  // Firning (2026-11-27): Ladder (stege) och FRIES, under Rappel och Fast rope.
+  await addColumnIfMissingOnTable(db, 'crew_flights', 'ladders', `INTEGER NOT NULL DEFAULT 0`);
+  await addColumnIfMissingOnTable(db, 'crew_flights', 'fries', `INTEGER NOT NULL DEFAULT 0`);
   // Crew-flottan (2026-11-27): helikoptertyper man lagt till (Add aircraft → List eller Search). Egen tabell, aldrig
   // pilotens aircraft_registry. Specen kommer ur förvalen (constants/crewAircraft) eller smart search; 0 = okänt.
   await db.execAsync(`

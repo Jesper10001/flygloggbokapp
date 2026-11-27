@@ -5,6 +5,7 @@ export type CrewRow = {
   date: string; aircraft_type: string; registration: string; total_time: number; night: number; nvg: number;
   training: number; formation: number; formation_pos: string; role: string; seat: string;
   marksman_rounds: number; live_rounds: number; rappels: number; fast_ropes: number;
+  ladders?: number; fries?: number; // Rope: stege och FRIES (äldre rader saknar fälten)
   hoist_operator?: number; hoist_swimmer?: number; // vinsch (äldre rader saknar fälten)
   casevac?: number; medevac?: number; sling_loads?: number; bambi_drops?: number; // dust off, cargo
 };
@@ -19,7 +20,7 @@ export type CrewStats = {
   night: number; nvg: number; nvgYtd: number; nightYtd: number;
   training: number; operational: number;
   marksman: number; marksmanYtd: number; live: number; liveYtd: number;
-  rappels: number; fastRopes: number; rappelsYtd: number; fastRopesYtd: number;
+  rappels: number; fastRopes: number; rappelsYtd: number; fastRopesYtd: number; ladders: number; fries: number;
   hoistOp: number; hoistSwim: number; hoistOpYtd: number; hoistSwimYtd: number;
   casevac: number; medevac: number; patientsYtd: number; sling: number; bambi: number; dropsYtd: number;
   formationFlights: number; formationHours: number; lead: number; trail: number;
@@ -43,7 +44,7 @@ export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats 
   const c3 = cutoff(3), c6 = cutoff(6), c12 = cutoff(12);
   const s: CrewStats = {
     flights: rows.length, total: 0, ytd: 0, m3: 0, m6: 0, m12: 0, night: 0, nvg: 0, nvgYtd: 0, nightYtd: 0,
-    training: 0, operational: 0, marksman: 0, marksmanYtd: 0, live: 0, liveYtd: 0, rappels: 0, fastRopes: 0,
+    training: 0, operational: 0, marksman: 0, marksmanYtd: 0, live: 0, liveYtd: 0, rappels: 0, fastRopes: 0, ladders: 0, fries: 0,
     rappelsYtd: 0, fastRopesYtd: 0, hoistOp: 0, hoistSwim: 0, hoistOpYtd: 0, hoistSwimYtd: 0, casevac: 0, medevac: 0, patientsYtd: 0, sling: 0, bambi: 0, dropsYtd: 0, formationFlights: 0, formationHours: 0, lead: 0, trail: 0,
     seats: [], roles: [], types: [], months: [], monthly: {}, prev: { nvg: 0, night: 0, rounds: 0, ropes: 0, hoists: 0, patients: 0, drops: 0, formation: 0 },
   };
@@ -65,6 +66,7 @@ export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats 
     const hoists = n(r.hoist_operator) + n(r.hoist_swimmer);
     const patients = n(r.casevac) + n(r.medevac);
     const drops = n(r.sling_loads) + n(r.bambi_drops);
+    const ropes = n(r.rappels) + n(r.fast_ropes) + n(r.ladders) + n(r.fries);
     s.total += h;
     if (ytd) { s.ytd += h; s.nvgYtd += n(r.nvg); s.nightYtd += n(r.night); s.marksmanYtd += n(r.marksman_rounds); s.liveYtd += n(r.live_rounds); s.rappelsYtd += n(r.rappels); s.fastRopesYtd += n(r.fast_ropes); s.hoistOpYtd += n(r.hoist_operator); s.hoistSwimYtd += n(r.hoist_swimmer); s.patientsYtd += patients; s.dropsYtd += drops; }
     if (d >= c3) s.m3 += h;
@@ -73,7 +75,7 @@ export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats 
     s.night += n(r.night); s.nvg += n(r.nvg);
     if (n(r.training)) s.training += h; else s.operational += h;
     s.marksman += n(r.marksman_rounds); s.live += n(r.live_rounds);
-    s.rappels += n(r.rappels); s.fastRopes += n(r.fast_ropes);
+    s.rappels += n(r.rappels); s.fastRopes += n(r.fast_ropes); s.ladders += n(r.ladders); s.fries += n(r.fries);
     s.hoistOp += n(r.hoist_operator); s.hoistSwim += n(r.hoist_swimmer);
     s.casevac += n(r.casevac); s.medevac += n(r.medevac); s.sling += n(r.sling_loads); s.bambi += n(r.bambi_drops);
     if (n(r.formation)) {
@@ -82,7 +84,7 @@ export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats 
     }
     if (d.startsWith(prevYear) && d <= prevEnd) {
       s.prev.nvg += n(r.nvg); s.prev.night += n(r.night); s.prev.rounds += rounds;
-      s.prev.ropes += n(r.rappels) + n(r.fast_ropes); s.prev.hoists += hoists; s.prev.patients += patients; s.prev.drops += drops; if (n(r.formation)) s.prev.formation++;
+      s.prev.ropes += ropes; s.prev.hoists += hoists; s.prev.patients += patients; s.prev.drops += drops; if (n(r.formation)) s.prev.formation++;
     }
     const seatKey = (r.seat || '').toUpperCase();
     add(seats, seatKey === 'CABIN' ? 'MIDDLE' : seatKey, h); // CABIN = äldre namn på mitten
@@ -91,7 +93,7 @@ export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats 
     if (tk) {
       const t = types.get(tk) ?? { type: tk, hours: 0, flights: 0, first: '', last: '', nvg: 0, rounds: 0, ropes: 0, hoists: 0, patients: 0, drops: 0, formation: 0, regs: [] };
       t.hours += h; t.flights++; if (d > t.last) t.last = d; if (d && (!t.first || d < t.first)) t.first = d;
-      t.nvg += n(r.nvg); t.rounds += rounds; t.ropes += n(r.rappels) + n(r.fast_ropes); t.hoists += hoists; t.patients += patients; t.drops += drops; if (n(r.formation)) t.formation++;
+      t.nvg += n(r.nvg); t.rounds += rounds; t.ropes += ropes; t.hoists += hoists; t.patients += patients; t.drops += drops; if (n(r.formation)) t.formation++;
       const rk = (r.registration || '').trim().toUpperCase();
       if (rk) {
         let rg = t.regs.find((x) => x.reg === rk);
@@ -104,7 +106,7 @@ export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats 
     const mb = months.get(d.slice(0, 7));
     if (mb) {
       mb.hours += h; mb.dark += darkHours(r); mb.rounds += rounds; mb.nvg += n(r.nvg); mb.night += n(r.night);
-      mb.ropes += n(r.rappels) + n(r.fast_ropes); mb.hoists += hoists; mb.patients += patients; mb.drops += drops; if (n(r.formation)) mb.formation++;
+      mb.ropes += ropes; mb.hoists += hoists; mb.patients += patients; mb.drops += drops; if (n(r.formation)) mb.formation++;
     }
   }
   const byHours = (a: { hours: number }, b: { hours: number }) => b.hours - a.hours;
@@ -127,7 +129,7 @@ export function fmtHM(h: number): string {
 // vinsch, rescue swimmer, CASEVAC, MEDEVAC, sling load, Bambi bucket): årets total, vilka av årets månader den
 // flögs, och hur många dagar sedan senaste gången. Sorterad med den senast genomförda överst. Nya typer i
 // crew_flights läggs till i PROFILES så växer listan.
-export type ProfileKey = 'nvg' | 'night' | 'formation' | 'marksman' | 'door' | 'rappel' | 'fastrope' | 'hoist' | 'swimmer' | 'casevac' | 'medevac' | 'sling' | 'bambi';
+export type ProfileKey = 'nvg' | 'night' | 'formation' | 'marksman' | 'door' | 'rappel' | 'fastrope' | 'ladder' | 'fries' | 'hoist' | 'swimmer' | 'casevac' | 'medevac' | 'sling' | 'bambi';
 type ProfileRow = CrewRow & { hoist_operator?: number; hoist_swimmer?: number; casevac?: number; medevac?: number; sling_loads?: number; bambi_drops?: number };
 export const PROFILES: { key: ProfileKey; name: string; unit: 'h' | 'fl' | ''; value: (r: ProfileRow) => number }[] = [
   { key: 'nvg', name: 'NVG', unit: 'h', value: (r) => n(r.nvg) },
@@ -137,6 +139,8 @@ export const PROFILES: { key: ProfileKey; name: string; unit: 'h' | 'fl' | ''; v
   { key: 'door', name: 'Door gunnery', unit: '', value: (r) => n(r.live_rounds) },
   { key: 'rappel', name: 'Rappel', unit: '', value: (r) => n(r.rappels) },
   { key: 'fastrope', name: 'Fast rope', unit: '', value: (r) => n(r.fast_ropes) },
+  { key: 'ladder', name: 'Ladder', unit: '', value: (r) => n(r.ladders) },
+  { key: 'fries', name: 'FRIES', unit: '', value: (r) => n(r.fries) },
   { key: 'hoist', name: 'Hoist operator', unit: '', value: (r) => n(r.hoist_operator) },
   { key: 'swimmer', name: 'Rescue swimmer', unit: '', value: (r) => n(r.hoist_swimmer) },
   { key: 'casevac', name: 'CASEVAC', unit: '', value: (r) => n(r.casevac) },

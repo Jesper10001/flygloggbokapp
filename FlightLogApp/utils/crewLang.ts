@@ -15,10 +15,10 @@ export const useCrewLang = create<CrewLang>((set) => ({
 /** Komponenter som visar översatta moment prenumererar med den här så att de ritas om vid språkbyte. */
 export const useCrewSv = () => useCrewLang((s) => s.sv);
 
-// Användarens lista. CASEVAC, MEDEVAC, Bambi bucket, Fast rope, Single ship och Formation är samma på svenska.
+// Användarens lista. CASEVAC, MEDEVAC, Bambi bucket, Fast rope, FRIES, Single ship och Formation är samma på svenska.
 const SV: Record<string, string> = {
   'fire': 'Skytte', 'rounds fired': 'Skytte', 'marksman': 'Prickskytte', 'door gunnery': 'Dörrskytte',
-  'rope': 'Firning', 'rappel': 'Firning med rep',
+  'rope': 'Firning', 'rappel': 'Firning med rep', 'ladder': 'Stege',
   'winch': 'Vinsch', 'operator': 'Operatör', 'hoist operator': 'Vinschoperatör', 'rescue swimmer': 'Ytbärgare',
   'dust off': 'Sjuktransport', 'cargo': 'Last', 'sling load': 'Hänglast',
   'left': 'Vänster', 'middle': 'Mitten', 'right': 'Höger', 'ramp': 'Ramp',
