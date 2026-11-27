@@ -28,7 +28,8 @@ import { parseCrew, type CrewFlight } from '../../db/crew';
 import { fmtHM, type TypeStat } from '../../utils/crewStats';
 import { crewPreset, crewSpec, crewTypeKey, type CrewAircraftPreset } from '../../constants/crewAircraft';
 import { CrewAddAircraft } from './CrewAddAircraft';
-import { FleetSpecInfoButton, type SpecRow } from '../FleetSpecInfo';
+import { FleetSpecInfoButton, type SpecField } from '../FleetSpecInfo';
+import { setCrewAircraftSources } from '../../db/crewAircraft';
 import { fillAllPresetGaps } from '../../services/crewPresetFill';
 import { PhotoCreditLabel } from '../PhotoCreditLabel';
 import { ensureAircraftCutout } from '../../services/aircraftCutout';
@@ -275,17 +276,19 @@ function TypeCard({ t, preset, accent }: { t: TypeStat; preset: CrewAircraftPres
   const imgH = imgW / (aspect || 1.5);
   const imgStyle = { position: 'absolute' as const, left: -(cw * (ZOOM - 1)) / 2, top: -Math.max(0, imgH - BANNER_H) * 0.42, width: imgW, height: imgH };
 
-  // Info-knappen: förvalets värden med källa, dina egna (HKP 15), smart searchens AI-uppskattningar i luckorna,
-  // eller saknas. En typ tillagd via Search har bara AI-värden.
+  // Info-knappen: förvalens källa per fält (constants/crewAircraft sources), användarens egna värden (HKP 15) och
+  // i övrigt kontroll mot typens Wikipedia-artikel (smart search-värden), som i pilotens Fleet.
   const base = crewPreset(t.type);
   const fromList = !!(base && preset && preset.source === base.source);
-  const specRows: SpecRow[] = preset ? ([
-    ['VNE', 'vneKt'], ['Cruise', 'cruiseKt'], ['Ceiling', 'ceilingFt'], ['MTOW', 'mtowKg'], ['Empty', 'emptyKg'],
-    ['Fuel', 'fuelL'], ['Range', 'rangeNm'], ['Endurance', 'enduranceH'], ['Consumption', 'consumption'],
-  ] as const).map(([label, k]) => ({
-    label,
-    status: fromList && Number(base![k]) > 0 ? (base!.userFields?.includes(k) ? 'user' : 'source') : Number(preset[k]) > 0 ? 'ai' : 'missing',
-  })) : [];
+  const specFields: SpecField[] = preset ? ([
+    ['VNE', 'vneKt', 'kt'], ['Cruise', 'cruiseKt', 'kt'], ['Ceiling', 'ceilingFt', 'ft'], ['MTOW', 'mtowKg', 'kg'], ['Empty', 'emptyKg', 'kg'],
+    ['Fuel', 'fuelL', 'L'], ['Range', 'rangeNm', 'NM'], ['Endurance', 'enduranceH', 'h'], ['Consumption', 'consumption', preset.consumptionUnit || 'l/h'],
+  ] as const).map(([label, key, unit]) => {
+    const sourced = fromList && Number(base![key]) > 0;
+    return { label, key, unit, value: Number(preset[key]) || 0,
+      own: sourced && !!base!.userFields?.includes(key), source: sourced ? base!.sources?.[key] : undefined };
+  }) : [];
+  const wikiQueries = preset ? [preset.wikiTitle || '', `${preset.maker} ${preset.model}`.trim() || t.type, `${t.type} helicopter`] : [];
 
   // Samma fält, ordning och talformat som pilotens FleetCard (2026-11-27): VNE/Cruise/Ceiling, MTOW/Empty/Fuel,
   // Range/Endurance/Consumption. 0 = ingen källa → "—".
@@ -365,7 +368,8 @@ function TypeCard({ t, preset, accent }: { t: TypeStat; preset: CrewAircraftPres
             <Text style={{ fontFamily: FONT_MONO, fontSize: 8.5, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: Colors.textMuted }}>Last flown</Text>
             <Text style={{ fontFamily: FONT_MONO, fontSize: 11, fontWeight: '700', color: Colors.textSecondary, marginTop: 2 }}>{fmtDay(t.last)}</Text>
           </View>
-          {preset ? <FleetSpecInfoButton rows={specRows} editable={false} accent={accent}
+          {preset ? <FleetSpecInfoButton fields={specFields} editable={false} wikiQueries={wikiQueries} cached={preset.specSources} accent={accent}
+            onCache={(json) => { setCrewAircraftSources(preset.type, json).catch(() => {}); }}
             uses={[['All fields', 'Shown on the card for reference. The crew logbook does not calculate with them.']]} /> : null}
         </View>
       </View>

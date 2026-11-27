@@ -30,6 +30,7 @@ function fromLookup(type: string, speed: number, endH: number, r: Partial<Aircra
     engines: r?.horsepower_hp ? `${r.horsepower_hp} shp` : '', ceilingFt: r?.ceiling_ft || 0, rangeNm: r?.range_nm || 0,
     enduranceH: endH || r?.endurance_h || 0,
     fuelL: r?.fuel_capacity_l || 0, consumption: r?.consumption || 0, consumptionUnit: r?.consumption_unit || '',
+    wikiTitle: r?.wiki_title || '',
   };
 }
 
@@ -79,7 +80,7 @@ export function CrewAddAircraft({ visible, onClose, onAdded }: {
           const r = await enrichAircraftFleet(t, { background: true });
           if (r.needs_manual) return;
           await upsertCrewAircraft({
-            ...fromLookup(t, speed, endH, { ...r, model: '', wiki_title: '' } as Partial<AircraftLookupResult>),
+            ...fromLookup(t, speed, endH, { ...r, model: '' } as Partial<AircraftLookupResult>),
             maker: r.manufacturer, image: r.image_url, credit: parseCredit(r.image_credit),
           });
         } else return;

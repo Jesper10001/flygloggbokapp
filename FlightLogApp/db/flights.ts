@@ -1443,6 +1443,8 @@ export type AircraftRegistryEntry = {
   range_nm: number;
   cutout_url: string; // cachad VisionKit-urklippsbild (transparent bakgrund)
   user_fields?: string; // Fleet-fält användaren ändrat själv (kommaseparerat), skyddas mot smart search
+  spec_sources?: string; // senaste källkontrollen mot Wikipedia (JSON, services/wikiSpecs)
+  wiki_title?: string;   // Wikipedia-titeln från smart search (källkontrollens första sökord)
   rating_expiry: string; // '' eller ISO YYYY-MM-DD
   rating_class: string;
   last_flown: string; // MAX(f.date) eller '' (aldrig flugen)
@@ -1478,6 +1480,8 @@ export async function getAllAircraftTypes(): Promise<AircraftRegistryEntry[]> {
            MAX(ar.range_nm) as range_nm,
            MAX(ar.cutout_url) as cutout_url,
            MAX(ar.user_fields) as user_fields,
+           MAX(ar.spec_sources) as spec_sources,
+           MAX(ar.wiki_title) as wiki_title,
            MAX(ar.rating_expiry) as rating_expiry,
            MAX(ar.rating_class) as rating_class,
            MAX(ar.family) as family,
@@ -1599,9 +1603,11 @@ export async function updateAircraftFleetFields(
     engine_type: string;
     crew_type: string;
     user_fields: string;
+    spec_sources: string;
+    wiki_title: string;
   }>,
 ): Promise<void> {
-  const allowed = ['maker', 'vne', 'vne_unit', 'cruise_speed_kts', 'endurance_h', 'mtow', 'mtow_unit', 'fuel_burn', 'fuel_burn_unit', 'power_hp', 'ceiling_ft', 'wingspan_m', 'empty_weight_kg', 'fuel_capacity_l', 'range_nm', 'image_url', 'image_credit', 'cutout_url', 'rating_expiry', 'rating_class', 'category', 'engine_type', 'crew_type', 'user_fields'] as const;
+  const allowed = ['maker', 'vne', 'vne_unit', 'cruise_speed_kts', 'endurance_h', 'mtow', 'mtow_unit', 'fuel_burn', 'fuel_burn_unit', 'power_hp', 'ceiling_ft', 'wingspan_m', 'empty_weight_kg', 'fuel_capacity_l', 'range_nm', 'image_url', 'image_credit', 'cutout_url', 'rating_expiry', 'rating_class', 'category', 'engine_type', 'crew_type', 'user_fields', 'spec_sources', 'wiki_title'] as const;
   const keys = (Object.keys(fields) as (keyof typeof fields)[]).filter((k) => allowed.includes(k as any));
   if (keys.length === 0) return;
   const db = await getDatabase();
@@ -1622,16 +1628,17 @@ export async function persistAircraftFleetLookup(
     consumption?: number; consumption_unit?: string; horsepower_hp?: number;
     ceiling_ft?: number; wingspan_m?: number; image_url?: string; image_credit?: string;
     empty_weight_kg?: number; fuel_capacity_l?: number; range_nm?: number;
-    cruise_speed_kts?: number; endurance_h?: number; category?: string; engine_type?: string; crew_type?: string;
+    cruise_speed_kts?: number; endurance_h?: number; category?: string; engine_type?: string; crew_type?: string; wiki_title?: string;
   },
 ): Promise<void> {
   const fields: Partial<{
     maker: string; vne: number; mtow: number;
     fuel_burn: number; fuel_burn_unit: string; power_hp: number; ceiling_ft: number; wingspan_m: number; image_url: string; image_credit: string;
     empty_weight_kg: number; fuel_capacity_l: number; range_nm: number;
-    cruise_speed_kts: number; endurance_h: number; category: string; engine_type: string; crew_type: string;
+    cruise_speed_kts: number; endurance_h: number; category: string; engine_type: string; crew_type: string; wiki_title: string;
   }> = {};
   if (r.manufacturer && r.manufacturer.trim()) fields.maker = r.manufacturer.trim();
+  if (r.wiki_title && r.wiki_title.trim()) fields.wiki_title = r.wiki_title.trim();
   if (r.vne_kt && r.vne_kt > 0) fields.vne = r.vne_kt;
   if (r.mtow_kg && r.mtow_kg > 0) fields.mtow = r.mtow_kg;
   // Override av grunddatan man fyllt i manuellt (AI = auktoritativ källa).

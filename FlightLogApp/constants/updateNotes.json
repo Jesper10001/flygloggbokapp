@@ -2,6 +2,13 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 255,
+      "date": "2026-11-27",
+      "notes": [
+        "Improved: The info button on Fleet cards names the source of each value with a link. Smart search values are checked against Wikipedia, and where Wikipedia differs you see its figure next to the estimate."
+      ]
+    },
+    {
       "id": 254,
       "date": "2026-11-27",
       "notes": [

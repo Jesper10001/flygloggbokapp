@@ -18,7 +18,17 @@ export type CrewAircraftPreset = {
   // Samma fält som pilotens Fleet-kort (2026-11-27): bränslekapacitet i liter och förbrukning (enhet l/h eller kg/h).
   fuelL: number; consumption: number; consumptionUnit: string;
   userFields?: string[]; // fält med användarens egna värden (info-knappen visar dem som "Your value")
+  sources?: Partial<Record<string, { label: string; url: string }>>; // källa per fält (info-knappen)
+  specSources?: string;  // senaste källkontrollen mot Wikipedia för sökta typer (JSON, services/wikiSpecs)
+  wikiTitle?: string;    // Wikipedia-titeln smart search angav (källkontrollens första sökord)
 };
+const WP_NH90 = { label: 'Wikipedia · NHIndustries NH90', url: 'https://en.wikipedia.org/wiki/NHIndustries_NH90' };
+const SV_NH90 = { label: 'Svenska Wikipedia · hkp 14', url: 'https://sv.wikipedia.org/wiki/NHIndustries_NH90' };
+const AIRBUS_NH90 = { label: 'Airbus · NH90 technical information', url: 'https://www.airbus.com/en/products-services/helicopters/military-helicopters/nh90/nh90-technical-information' };
+const WP_AW109 = { label: 'Wikipedia · AgustaWestland AW109', url: 'https://en.wikipedia.org/wiki/AgustaWestland_AW109' };
+const SV_AW109 = { label: 'Svenska Wikipedia · hkp 15', url: 'https://sv.wikipedia.org/wiki/AgustaWestland_AW109' };
+const WP_UH60 = { label: 'Wikipedia · Sikorsky UH-60 Black Hawk (UH-60M)', url: 'https://en.wikipedia.org/wiki/Sikorsky_UH-60_Black_Hawk' };
+const SIK_UH60 = { label: 'Sikorsky · UH-60M brochure', url: 'https://lockheedmartin.com/content/dam/lockheed-martin/rms/documents/black-hawk/26-09010_UH-60M_Brochure_10.6.26.pdf' };
 
 export const CREW_AIRCRAFT: CrewAircraftPreset[] = [
   {
@@ -34,6 +44,7 @@ export const CREW_AIRCRAFT: CrewAircraftPreset[] = [
     engines: '2 × 1845 kW', ceilingFt: 19685, rangeNm: 530, enduranceH: 5,
     // Intern bränsle 2 543 l (svenska Wikipedias faktaruta, data avser hkp 14). Förbrukning publiceras inte → 0.
     fuelL: 2543, consumption: 0, consumptionUnit: 'l/h',
+    sources: { cruiseKt: AIRBUS_NH90, ceilingFt: WP_NH90, mtowKg: AIRBUS_NH90, emptyKg: AIRBUS_NH90, fuelL: SV_NH90, rangeNm: AIRBUS_NH90, enduranceH: AIRBUS_NH90 },
   },
   {
     type: 'HKP 15', model: 'AW109 LUH', maker: 'AgustaWestland',
@@ -49,6 +60,7 @@ export const CREW_AIRCRAFT: CrewAircraftPreset[] = [
     // Bränslekapacitet och förbrukning: ingen källa för AW109 Power/LUH (Wikipedia saknar fälten, Leonardos
     // siffror gäller Trekker med tre tankval) → 0 tills ett källvärde finns.
     fuelL: 0, consumption: 0, consumptionUnit: 'l/h', userFields: ['cruiseKt', 'enduranceH'],
+    sources: { vneKt: WP_AW109, mtowKg: SV_AW109, emptyKg: WP_AW109, ceilingFt: SV_AW109, rangeNm: WP_AW109 },
   },
   {
     type: 'HKP 16', model: 'UH-60M', maker: 'Sikorsky',
@@ -64,6 +76,7 @@ export const CREW_AIRCRAFT: CrewAircraftPreset[] = [
     // Bränsle: 360 US gal anges av tredjepartssidor men tillverkarens dokument gick inte att kontrollera; Wikipedias
     // fält är tomma → 0. Förbrukning publiceras inte → 0.
     fuelL: 0, consumption: 0, consumptionUnit: 'l/h',
+    sources: { vneKt: WP_UH60, cruiseKt: WP_UH60, ceilingFt: WP_UH60, mtowKg: WP_UH60, emptyKg: SIK_UH60, rangeNm: WP_UH60 },
   },
 ];
 
@@ -90,7 +103,7 @@ export function crewSpec(type: string, added: CrewAircraftPreset[]): CrewAircraf
   // eller kompletterade specar når även den som lade till typen tidigare. Sökta typer behåller sina egna.
   // Fält utan källa i förvalet (0) tar smart searchens värde ur raden (services/crewPresetFill), som i pilotens Fleet.
   if (a && preset && a.source === preset.source) {
-    const out: CrewAircraftPreset = { ...preset };
+    const out: CrewAircraftPreset = { ...preset, specSources: a.specSources };
     for (const k of ['cruiseKt', 'vneKt', 'mtowKg', 'emptyKg', 'fuelL', 'ceilingFt', 'rangeNm', 'enduranceH', 'consumption'] as const) {
       if (!(Number(preset[k]) > 0) && Number(a[k]) > 0) out[k] = Number(a[k]);
     }

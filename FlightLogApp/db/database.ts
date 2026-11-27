@@ -469,6 +469,10 @@ async function runMigrations(db: SqliteDb): Promise<void> {
   // Fleet-fält användaren själv ändrat med pennan (2026-11-27), kommaseparerat (vne,cruise_speed_kts,…). Info-knappen
   // visar dem som "Your value", och smart search skriver aldrig över dem.
   await addColumnIfMissingOnTable(db, 'aircraft_registry', 'user_fields', "TEXT NOT NULL DEFAULT ''");
+  // Senaste källkontrollen mot Wikipedia (JSON, services/wikiSpecs) för info-knappen, 2026-11-27.
+  await addColumnIfMissingOnTable(db, 'aircraft_registry', 'spec_sources', "TEXT NOT NULL DEFAULT ''");
+  // Wikipedia-titeln smart search angav (t.ex. "Sikorsky UH-60 Black Hawk" för H60): källkontrollen söker på den först.
+  await addColumnIfMissingOnTable(db, 'aircraft_registry', 'wiki_title', "TEXT NOT NULL DEFAULT ''");
   // Flygplansfamilj (services/aircraftFamily.ts): varianter av samma modell (EC135T1, EC135T2) delar familj
   // ("EC135"). '' = egen typ. family_locked = 1: användaren har valt familjen själv (eller "egen typ"), så den
   // räknas inte om automatiskt.
@@ -783,6 +787,8 @@ async function runMigrations(db: SqliteDb): Promise<void> {
   await addColumnIfMissingOnTable(db, 'crew_aircraft', 'fuel_l', `REAL NOT NULL DEFAULT 0`);
   await addColumnIfMissingOnTable(db, 'crew_aircraft', 'consumption', `REAL NOT NULL DEFAULT 0`);
   await addColumnIfMissingOnTable(db, 'crew_aircraft', 'consumption_unit', `TEXT NOT NULL DEFAULT ''`);
+  await addColumnIfMissingOnTable(db, 'crew_aircraft', 'spec_sources', `TEXT NOT NULL DEFAULT ''`); // källkontroll (JSON)
+  await addColumnIfMissingOnTable(db, 'crew_aircraft', 'wiki_title', `TEXT NOT NULL DEFAULT ''`); // från smart search
 
   // AI-inlärning: sparar bekräftade mappningar så nästa skanning blir bättre
   await db.execAsync(`

@@ -12,7 +12,7 @@ import type { AircraftRegistryEntry } from '../../db/flights';
 import { getAllAircraftTypes, getRegistrationsForType, updateAircraftFleetFields, persistAircraftFleetLookup, deleteRegistrationFromRegistry, deleteAircraftType, renameAircraftType, renameRegistration } from '../../db/flights';
 import { enrichAircraftFleet } from '../../services/aircraftLookup';
 import { similarGroups } from '../../services/registrationTwins';
-import { FleetSpecInfoButton, type SpecRow } from '../FleetSpecInfo';
+import { FleetSpecInfoButton, type SpecField } from '../FleetSpecInfo';
 import { syncRegistrations, getKeptSimilar, keepSimilar } from '../../db/registrationTwins';
 import { isAiConsentError } from '../../services/aiConsent';
 import { useTourStore } from '../../store/tourStore';
@@ -258,12 +258,14 @@ export function FleetCard({ ac, accent, onSaved }: {
   const imgH = imgW / (aspect || 1.5);
   const imgStyle = { position: 'absolute' as const, left: -(cw * (ZOOM - 1)) / 2, top: -Math.max(0, imgH - BANNER_H) * 0.42, width: imgW, height: imgH };
 
-  // Ursprung per fält: ändrat med pennan = ditt, annars från smart search (AI), tomt = saknas.
+  // Info-knappen: ändrat med pennan = ditt värde; övriga kontrolleras mot typens Wikipedia-artikel när rutan öppnas.
   const ownFields = new Set((ac.user_fields || '').split(',').filter(Boolean));
-  const specRows: SpecRow[] = ([
-    ['VNE', 'vne'], ['Cruise', 'cruise_speed_kts'], ['Ceiling', 'ceiling_ft'], ['MTOW', 'mtow'], ['Empty', 'empty_weight_kg'],
-    ['Fuel', 'fuel_capacity_l'], ['Range', 'range_nm'], ['Endurance', 'endurance_h'], ['Consumption', 'fuel_burn'],
-  ] as const).map(([label, k]) => ({ label, status: ownFields.has(k) ? 'user' : (Number((ac as any)[k]) || 0) > 0 ? 'ai' : 'missing' }));
+  const specFields: SpecField[] = ([
+    ['VNE', 'vne', 'vneKt', ac.vne_unit || 'kt'], ['Cruise', 'cruise_speed_kts', 'cruiseKt', 'kt'], ['Ceiling', 'ceiling_ft', 'ceilingFt', 'ft'],
+    ['MTOW', 'mtow', 'mtowKg', ac.mtow_unit || 'kg'], ['Empty', 'empty_weight_kg', 'emptyKg', 'kg'], ['Fuel', 'fuel_capacity_l', 'fuelL', 'L'],
+    ['Range', 'range_nm', 'rangeNm', 'NM'], ['Endurance', 'endurance_h', 'enduranceH', 'h'], ['Consumption', 'fuel_burn', 'consumption', ac.fuel_burn_unit || 'l/h'],
+  ] as const).map(([label, col, key, unit]) => ({ label, key, unit, value: Number((ac as any)[col]) || 0, own: ownFields.has(col) }));
+  const wikiQueries = [ac.wiki_title || '', `${(ac.maker || '').replace(/[()]/g, ' ')} ${ac.aircraft_type}`.trim(), `${ac.aircraft_type} ${ac.category === 'helicopter' ? 'helicopter' : 'aircraft'}`];
 
   const SPEC_GROUPS = [
     { g: 'Performance', items: [
@@ -482,7 +484,8 @@ export function FleetCard({ ac, accent, onSaved }: {
             </TouchableOpacity>
           ) : null}
           {/* Info: varifrån värdena kommer (AI-uppskattning, ditt värde, saknas) och vad de används till */}
-          {!editing ? <FleetSpecInfoButton rows={specRows} editable accent={accent} style={{ marginRight: 8 }} /> : null}
+          {!editing ? <FleetSpecInfoButton fields={specFields} editable wikiQueries={wikiQueries} cached={ac.spec_sources} accent={accent} style={{ marginRight: 8 }}
+            onCache={(json) => { updateAircraftFleetFields(ac.aircraft_type, { spec_sources: json }).catch(() => {}); }} /> : null}
           <TouchableOpacity onPress={() => (editing ? savePerf() : setEditing(true))} activeOpacity={0.8}
             style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: editing ? accent : Colors.elevated, borderWidth: 1, borderColor: editing ? accent : Colors.border, alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name={editing ? 'checkmark' : 'create-outline'} size={15} color={editing ? Colors.background : Colors.textSecondary} />

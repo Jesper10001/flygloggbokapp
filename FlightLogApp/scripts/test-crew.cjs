@@ -121,5 +121,32 @@ console.log('7. Crew-språket: bara momenten, säten och dygnsdelar');
   eq('engelska', [ct('Fire'), dayPartSv('NIGHT')], ['Fire', null]);
 }
 
+console.log('8. Källkontroll mot Wikipedia (specifikationsmallen)');
+{
+  const { parseAircraftSpecs, sameValue } = load('services/wikiSpecs.ts');
+  const uh60 = `{{Aircraft specs
+|empty weight lb=12511<ref name="LM M-brochure"/>
+|max takeoff weight lb=22000<ref name="LM M-brochure"/>
+|cruise speed kts=152
+|never exceed speed kts=193
+|range nmi=
+|combat range nmi=320
+|fuel capacity=360 US gal (1,363 L)
+|ceiling ft=19000
+}}`;
+  const nh90 = `{{Aircraft specs
+|empty weight kg=6400
+|max speed kmh=300
+|cruise speed kmh=
+|range km=800
+|endurance=5 hours
+|ceiling m=6000
+}}`;
+  eq('UH-60M', parseAircraftSpecs(uh60), { vneKt: 193, cruiseKt: 152, ceilingFt: 19000, mtowKg: 9979.0, emptyKg: 5674.9, fuelL: 1363 });
+  eq('NH90 (km, m, timmar)', parseAircraftSpecs(nh90), { ceilingFt: 19685, emptyKg: 6400, rangeNm: 432, enduranceH: 5 });
+  eq('ingen mall', parseAircraftSpecs('Bara text'), {});
+  eq('lika inom avrundning', [sameValue(9979, 9979.0), sameValue(19600, 19685), sameValue(130, 152), sameValue(3, 0)], [true, true, false, false]);
+}
+
 console.log(fails ? `\n${fails} FEL` : '\nAlla tester gick igenom');
 process.exit(fails ? 1 : 0);

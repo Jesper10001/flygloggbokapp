@@ -225,6 +225,7 @@ export interface AircraftFleetEnrichment {
   category: 'airplane' | 'helicopter' | '';
   engine_type: 'se' | 'me' | '';
   crew_type: string;
+  wiki_title: string;        // artikeln smart search angav → källkontrollen (services/wikiSpecs)
 }
 
 /** Provar flera kandidattitlar (Wikipedia-artiklar) i tur och ordning; första fria bild + kredit. Har
@@ -282,5 +283,6 @@ export async function enrichAircraftFleet(query: string, opts: { background?: bo
     category: r.category,
     engine_type: r.engine_type,
     crew_type: r.crew_type,
+    wiki_title: r.wiki_title,
   };
 }
