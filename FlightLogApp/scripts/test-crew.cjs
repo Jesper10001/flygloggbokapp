@@ -101,6 +101,7 @@ eq('tillagd sökt typ', crewSpec('nh 90', added)?.model, 'NH90 TTH');
 eq('tillagd ersätter förvalet', crewSpec('HKP16', added)?.model, 'Egen');
 eq('flugen förvalstyp utan att vara tillagd', crewSpec('hkp15', [])?.model, 'AW109 LUH');
 eq('okänd typ', crewSpec('R44', added), null);
+eq('tillagd ur listan följer förvalets aktuella spec', crewSpec('HKP 16', [{ type: 'HKP 16', model: 'UH-60M', source: 'https://en.wikipedia.org/wiki/Sikorsky_UH-60_Black_Hawk', emptyKg: 0 }])?.emptyKg, 5650);
 
 console.log('7. Crew-språket: bara momenten, säten och dygnsdelar');
 {

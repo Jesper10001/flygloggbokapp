@@ -28,6 +28,7 @@ function fromLookup(type: string, speed: number, endH: number, r: Partial<Aircra
     emptyKg: r?.empty_weight_kg || 0, rotorM: r?.wingspan_m || 0,
     engines: r?.horsepower_hp ? `${r.horsepower_hp} shp` : '', ceilingFt: r?.ceiling_ft || 0, rangeNm: r?.range_nm || 0,
     enduranceH: endH || r?.endurance_h || 0,
+    fuelL: r?.fuel_capacity_l || 0, consumption: r?.consumption || 0, consumptionUnit: r?.consumption_unit || '',
   };
 }
 

@@ -270,23 +270,25 @@ function TypeCard({ t, preset, accent }: { t: TypeStat; preset: CrewAircraftPres
   const imgH = imgW / (aspect || 1.5);
   const imgStyle = { position: 'absolute' as const, left: -(cw * (ZOOM - 1)) / 2, top: -Math.max(0, imgH - BANNER_H) * 0.42, width: imgW, height: imgH };
 
-  const n = (v: number, d = 0) => (v ? v.toLocaleString('en-US', { maximumFractionDigits: d }).replace(/,/g, ' ') : '');
+  // Samma fält, ordning och talformat som pilotens FleetCard (2026-11-27): VNE/Cruise/Ceiling, MTOW/Empty/Fuel,
+  // Range/Endurance/Consumption. 0 = ingen källa → "—".
+  const n = (v: number, d = 0) => (v ? v.toLocaleString('en-US', { maximumFractionDigits: d }) : '');
   const groups: { g: string; icon: keyof typeof Ionicons.glyphMap; items: { label: string; value: string; unit: string }[] }[] = [
     ...(preset ? [
       { g: 'Performance', icon: 'speedometer-outline' as const, items: [
-        { label: 'Cruise', value: n(preset.cruiseKt), unit: 'kt' },
         { label: 'VNE', value: n(preset.vneKt), unit: 'kt' },
-        { label: 'Max', value: n(preset.maxKt), unit: 'kt' },
+        { label: 'Cruise', value: n(preset.cruiseKt), unit: 'kt' },
+        { label: 'Ceiling', value: n(preset.ceilingFt), unit: 'ft' },
       ] },
       { g: 'Weights', icon: 'barbell-outline' as const, items: [
         { label: 'MTOW', value: n(preset.mtowKg), unit: 'kg' },
         { label: 'Empty', value: n(preset.emptyKg), unit: 'kg' },
-        { label: 'Rotor', value: n(preset.rotorM, 1), unit: 'm' },
+        { label: 'Fuel', value: n(preset.fuelL), unit: 'L' },
       ] },
       { g: 'Range & endurance', icon: 'navigate-outline' as const, items: [
         { label: 'Range', value: n(preset.rangeNm), unit: 'NM' },
         { label: 'Endurance', value: n(preset.enduranceH, 1), unit: 'h' },
-        { label: 'Ceiling', value: n(preset.ceilingFt), unit: 'ft' },
+        { label: 'Consumption', value: n(preset.consumption), unit: preset.consumptionUnit || 'l/h' },
       ] },
     ] : []),
   ];

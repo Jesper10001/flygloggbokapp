@@ -15,6 +15,8 @@ export type CrewAircraftPreset = {
   source: string;      // Wikipedia-artikeln specen kommer från ('' = smart search)
   cruiseKt: number; vneKt: number; maxKt: number; mtowKg: number; emptyKg: number; rotorM: number;
   engines: string; ceilingFt: number; rangeNm: number; enduranceH: number;
+  // Samma fält som pilotens Fleet-kort (2026-11-27): bränslekapacitet i liter och förbrukning (enhet l/h eller kg/h).
+  fuelL: number; consumption: number; consumptionUnit: string;
 };
 
 export const CREW_AIRCRAFT: CrewAircraftPreset[] = [
@@ -23,9 +25,14 @@ export const CREW_AIRCRAFT: CrewAircraftPreset[] = [
     image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/18/NH90_-_RIAT_2018_%2845206723701%29.jpg/960px-NH90_-_RIAT_2018_%2845206723701%29.jpg',
     credit: { text: 'Photo: Airwolfhound from Hertfordshire, UK · CC BY-SA 2.0 · Wikimedia Commons', url: 'https://commons.wikimedia.org/wiki/File:NH90_-_RIAT_2018_(45206723701).jpg' },
     source: 'https://en.wikipedia.org/wiki/NHIndustries_NH90',
-    // max 300 km/h = 162 kt; räckvidd 800 km = 432 NM; tak 6000 m = 19 685 ft; 2 × 1845 kW
-    cruiseKt: 0, vneKt: 0, maxKt: 162, mtowKg: 10600, emptyKg: 6400, rotorM: 16.3,
-    engines: '2 × 1845 kW', ceilingFt: 19685, rangeNm: 432, enduranceH: 5,
+    // max 300 km/h = 162 kt; tak 6000 m = 19 685 ft; 2 × 1845 kW (engelska Wikipedia).
+    // Kompletterat 2026-11-27 ur tillverkarens tekniska data (airbus.com/…/nh90/nh90-technical-information):
+    // max cruise 300 km/h vid 10 000 kg = 162 kt, räckvidd 982 km på intern bränsle = 530 NM, uthållighet 5 h,
+    // tomvikt 6 400 kg, MTOW 10 600 kg. VNE publiceras varken av Airbus, Leonardo eller Wikipedia → 0 ("—").
+    cruiseKt: 162, vneKt: 0, maxKt: 162, mtowKg: 10600, emptyKg: 6400, rotorM: 16.3,
+    engines: '2 × 1845 kW', ceilingFt: 19685, rangeNm: 530, enduranceH: 5,
+    // Intern bränsle 2 543 l (svenska Wikipedias faktaruta, data avser hkp 14). Förbrukning publiceras inte → 0.
+    fuelL: 2543, consumption: 0, consumptionUnit: 'l/h',
   },
   {
     type: 'HKP 15', model: 'AW109 LUH', maker: 'AgustaWestland',
@@ -38,15 +45,24 @@ export const CREW_AIRCRAFT: CrewAircraftPreset[] = [
     // för hkp 15; airforce-technology.com:s 4 h 51 min gäller civila AW109 Power). Övriga värden som förut (engelska Wikipedia).
     cruiseKt: 120, vneKt: 168, maxKt: 168, mtowKg: 3175, emptyKg: 1590, rotorM: 11.0,
     engines: '2 × 418 kW', ceilingFt: 18373, rangeNm: 503, enduranceH: 3,
+    // Bränslekapacitet och förbrukning: ingen källa för AW109 Power/LUH (Wikipedia saknar fälten, Leonardos
+    // siffror gäller Trekker med tre tankval) → 0 tills ett källvärde finns.
+    fuelL: 0, consumption: 0, consumptionUnit: 'l/h',
   },
   {
     type: 'HKP 16', model: 'UH-60M', maker: 'Sikorsky',
     image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/2e/National-Guard-UH-60-Black-Hawk-operations-at-Fort-McCoy.jpg/960px-National-Guard-UH-60-Black-Hawk-operations-at-Fort-McCoy.jpg',
     credit: { text: 'Photo: 147th Aviation Regiment · Public domain · Wikimedia Commons', url: 'https://commons.wikimedia.org/wiki/File:National-Guard-UH-60-Black-Hawk-operations-at-Fort-McCoy.jpg' },
     source: 'https://en.wikipedia.org/wiki/Sikorsky_UH-60_Black_Hawk',
-    // MTOW 22 000 lb = 9979 kg; rotor 53 ft = 16.2 m; 2 × 1902 shp
-    cruiseKt: 152, vneKt: 193, maxKt: 159, mtowKg: 9979, emptyKg: 0, rotorM: 16.2,
-    engines: '2 × 1902 shp', ceilingFt: 19000, rangeNm: 0, enduranceH: 0,
+    // MTOW 22 000 lb = 9979 kg; rotor 53 ft = 16.2 m; 2 × 1902 shp (engelska Wikipedia, Specifications UH-60M).
+    // Kompletterat 2026-11-27: tomvikt 12 457 lb = 5650 kg ur Sikorskys UH-60M-broschyr (lockheedmartin.com,
+    // 26-09010_UH-60M_Brochure); räckvidd = combat range 320 NM (engelska Wikipedia, UH-60M; fältet range är tomt
+    // där). Uthållighet publiceras inte av Sikorsky/Lockheed eller Wikipedia → 0 ("—") tills ett källvärde finns.
+    cruiseKt: 152, vneKt: 193, maxKt: 159, mtowKg: 9979, emptyKg: 5650, rotorM: 16.2,
+    engines: '2 × 1902 shp', ceilingFt: 19000, rangeNm: 320, enduranceH: 0,
+    // Bränsle: 360 US gal anges av tredjepartssidor men tillverkarens dokument gick inte att kontrollera; Wikipedias
+    // fält är tomma → 0. Förbrukning publiceras inte → 0.
+    fuelL: 0, consumption: 0, consumptionUnit: 'l/h',
   },
 ];
 
@@ -67,6 +83,11 @@ export function crewTypeLabel(type: string): string {
 export function crewSpec(type: string, added: CrewAircraftPreset[]): CrewAircraftPreset | null {
   const n = norm(type);
   if (!n) return null;
-  return added.find((p) => norm(p.type) === n) ?? crewPreset(type);
+  const a = added.find((p) => norm(p.type) === n);
+  const preset = crewPreset(type);
+  // Lades typen till ur listan (samma källa som förvalet) gäller alltid förvalets aktuella värden, så rättade
+  // eller kompletterade specar når även den som lade till typen tidigare. Sökta typer behåller sina egna.
+  if (a && preset && a.source === preset.source) return preset;
+  return a ?? preset;
 }
 export const crewTypeKey = norm;

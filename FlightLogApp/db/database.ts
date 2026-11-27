@@ -776,6 +776,10 @@ async function runMigrations(db: SqliteDb): Promise<void> {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
   `);
+  // Samma fält som pilotens Fleet-kort (2026-11-27): bränsle (liter) och förbrukning med enhet.
+  await addColumnIfMissingOnTable(db, 'crew_aircraft', 'fuel_l', `REAL NOT NULL DEFAULT 0`);
+  await addColumnIfMissingOnTable(db, 'crew_aircraft', 'consumption', `REAL NOT NULL DEFAULT 0`);
+  await addColumnIfMissingOnTable(db, 'crew_aircraft', 'consumption_unit', `TEXT NOT NULL DEFAULT ''`);
 
   // AI-inlärning: sparar bekräftade mappningar så nästa skanning blir bättre
   await db.execAsync(`
