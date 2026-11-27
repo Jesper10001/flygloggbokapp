@@ -750,6 +750,29 @@ async function runMigrations(db: SqliteDb): Promise<void> {
   await addColumnIfMissingOnTable(db, 'crew_flights', 'media_type', `TEXT NOT NULL DEFAULT 'image'`);
   // När på dygnet (2026-11-26): MORNING | FORENOON | AFTERNOON | NIGHT, '' = ej angivet. Ordnar pass samma dag.
   await addColumnIfMissingOnTable(db, 'crew_flights', 'day_part', `TEXT NOT NULL DEFAULT ''`);
+  // Crew-flottan (2026-11-27): helikoptertyper man lagt till (Add aircraft → List eller Search). Egen tabell, aldrig
+  // pilotens aircraft_registry. Specen kommer ur förvalen (constants/crewAircraft) eller smart search; 0 = okänt.
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS crew_aircraft (
+      type TEXT PRIMARY KEY,
+      model TEXT NOT NULL DEFAULT '',
+      maker TEXT NOT NULL DEFAULT '',
+      image TEXT NOT NULL DEFAULT '',
+      credit TEXT NOT NULL DEFAULT '',
+      source TEXT NOT NULL DEFAULT '',
+      cruise_kt REAL NOT NULL DEFAULT 0,
+      vne_kt REAL NOT NULL DEFAULT 0,
+      max_kt REAL NOT NULL DEFAULT 0,
+      mtow_kg REAL NOT NULL DEFAULT 0,
+      empty_kg REAL NOT NULL DEFAULT 0,
+      rotor_m REAL NOT NULL DEFAULT 0,
+      engines TEXT NOT NULL DEFAULT '',
+      ceiling_ft REAL NOT NULL DEFAULT 0,
+      range_nm REAL NOT NULL DEFAULT 0,
+      endurance_h REAL NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
 
   // AI-inlärning: sparar bekräftade mappningar så nästa skanning blir bättre
   await db.execAsync(`

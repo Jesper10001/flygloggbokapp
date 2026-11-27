@@ -3,7 +3,7 @@
 // importerade flygningar, export (CSV), About (samma rader som drönarens Settings) och loggboksväljaren.
 // Ingen skanning, inga fysiska böcker och ingen Essential-layout för crew.
 import { useCallback, useState } from 'react';
-import { View, Text, ScrollView, Alert, LayoutAnimation, Linking } from 'react-native';
+import { View, Text, ScrollView, Alert, LayoutAnimation, Linking, TouchableOpacity } from 'react-native';
 import * as Application from 'expo-application';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Colors } from '../../constants/colors';
@@ -22,8 +22,9 @@ import { useVersionStore } from '../../store/versionStore';
 import { useFlightStore } from '../../store/flightStore';
 import { refreshEntitlement } from '../../services/purchases';
 import { redeemAndApply } from '../../services/promo';
+import { useCrewLang } from '../../utils/crewLang';
 
-type Section = 'import' | 'export' | 'about';
+type Section = 'general' | 'import' | 'export' | 'about';
 
 export default function CrewSettingsScreen() {
   const router = useRouter();
@@ -34,6 +35,10 @@ export default function CrewSettingsScreen() {
   const load = useCrewFlightStore((s) => s.load);
   const [imported, setImported] = useState(0);
   const [open, setOpen] = useState<Section | null>(null);
+  // Språk (General): bara crew-läget och bara momenten (utils/crewLang), resten av appen är kvar på engelska.
+  const sv = useCrewLang((s) => s.sv);
+  const setSv = useCrewLang((s) => s.setSv);
+  useFocusEffect(useCallback(() => { useCrewLang.getState().load(); }, []));
   useFocusEffect(useCallback(() => { load(); getImportedCrewCount().then(setImported).catch(() => {}); }, [load]));
   const updateAvailable = useVersionStore((s) => s.updateAvailable);
   const appVersion = Application.nativeApplicationVersion ?? '1.0.0';
@@ -97,6 +102,26 @@ export default function CrewSettingsScreen() {
         <Text style={{ fontFamily: FONT_SERIF, fontSize: 26, fontWeight: '600', color: Colors.textPrimary }}>Settings</Text>
         <Text style={{ fontSize: 12, color: Colors.textMuted, marginTop: 2 }}>Crew logbook · {stats.flights} flights · {fmtHM(stats.total)} h</Text>
       </View>
+
+      {/* General: språket (samma växel som pilotens Time format-rad) */}
+      <CollapsibleSectionHeader expanded={open === 'general'} onPress={() => toggle('general')}>General</CollapsibleSectionHeader>
+      {open === 'general' && (
+        <Card backgroundColor="transparent" borderColor="transparent">
+          <Row icon="language-outline" iconColor={Colors.primary} title="Language" subtitle="Missions, seats and time of day"
+            pressable={false} border={false} separatorColor={Colors.background}
+            right={
+              <View style={{ flexDirection: 'row', backgroundColor: Colors.elevated, borderRadius: 8, padding: 3, gap: 3, borderWidth: 0.5, borderColor: Colors.border, width: 150 }}>
+                {([[false, 'English'], [true, 'Svenska']] as const).map(([v, label]) => (
+                  <TouchableOpacity key={label} onPress={() => setSv(v)} activeOpacity={0.7} accessibilityRole="radio" accessibilityState={{ selected: sv === v }}
+                    accessibilityLabel={v ? 'Svenska' : 'English'}
+                    style={{ flex: 1, paddingVertical: 6, paddingHorizontal: 4, borderRadius: 6, alignItems: 'center', backgroundColor: sv === v ? Colors.primary : 'transparent' }}>
+                    <Text style={{ color: sv === v ? Colors.textInverse : Colors.textMuted, fontSize: 12, fontWeight: '700' }}>{label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            } />
+        </Card>
+      )}
 
       <CollapsibleSectionHeader expanded={open === 'import'} onPress={() => toggle('import')}>Import</CollapsibleSectionHeader>
       {open === 'import' && (

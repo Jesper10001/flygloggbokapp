@@ -65,10 +65,11 @@ const MISSION_GROUPS: { name: string; subs: [string, (f: F) => number][] }[] = [
   { name: 'Dust off', subs: [['CASEVAC', (f) => n(f.casevac)], ['MEDEVAC', (f) => n(f.medevac)]] },
   { name: 'Cargo', subs: [['Sling load', (f) => n(f.sling_loads)], ['Bambi bucket', (f) => n(f.bambi_drops)]] },
 ];
-export function crewMissionTitle(f: F): string | null {
+/** tr = översättningen (utils/crewLang ct) när kortet visar svenska; standard = som det är (testerna). */
+export function crewMissionTitle(f: F, tr: (s: string) => string = (s) => s): string | null {
   const hits = MISSION_GROUPS.map((g) => ({ name: g.name, subs: g.subs.filter(([, v]) => v(f) > 0).map(([s]) => s) })).filter((g) => g.subs.length);
   const subCount = hits.reduce((a, g) => a + g.subs.length, 0);
   if (!subCount) return null;
-  if (subCount === 1) return hits[0].subs[0];
-  return hits.map((g) => g.name).join(' / ');
+  if (subCount === 1) return tr(hits[0].subs[0]);
+  return hits.map((g) => tr(g.name)).join(' / ');
 }

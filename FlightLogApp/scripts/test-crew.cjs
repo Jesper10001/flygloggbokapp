@@ -93,5 +93,29 @@ eq('tur och retur', [back.date, back.aircraft_type, back.total_time, back.nvg, b
   ['2026-11-20', 'HKP16', 1.5, 1, 'TRAIL', 'MKS', 'LEFT', 40, 2, 'Night, "range" 3', [{ name: 'A. Berg', seat: 'PIC' }, { name: 'C. Holm', seat: 'CP' }]]);
 eq('tur och retur: vinsch, dust off, cargo och rutt', [back.hoist_operator, back.hoist_swimmer, back.casevac, back.medevac, back.sling_loads, back.bambi_drops, back.dep_place, back.arr_place, back.day_part], [4, 1, 1, 2, 3, 5, 'ESCF', 'ESPA', 'AFTERNOON']);
 
+console.log('6. Crew-flottan: tillagd typ först, sedan förvalen');
+const { crewSpec } = load('constants/crewAircraft.ts');
+const added = [{ type: 'NH90', model: 'NH90 TTH', maker: 'NHIndustries' }, { type: 'HKP 16', model: 'Egen', maker: 'X' }];
+eq('tillagd sökt typ', crewSpec('nh 90', added)?.model, 'NH90 TTH');
+eq('tillagd ersätter förvalet', crewSpec('HKP16', added)?.model, 'Egen');
+eq('flugen förvalstyp utan att vara tillagd', crewSpec('hkp15', [])?.model, 'AW109 LUH');
+eq('okänd typ', crewSpec('R44', added), null);
+
+console.log('7. Crew-språket: bara momenten, säten och dygnsdelar');
+{
+  const js = ts.transpileModule(fs.readFileSync(path.join(__dirname, '..', 'utils/crewLang.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+  const state = { sv: true };
+  const zustand = { create: (f) => { Object.assign(state, f((p) => Object.assign(state, p), () => state), { sv: true }); const h = () => state.sv; h.getState = () => state; return h; } };
+  const M = { exports: {} };
+  new Function('module', 'exports', 'require', js)(M, M.exports, (m) => (m === 'zustand' ? zustand : {}));
+  const { ct, dayPartSv } = M.exports;
+  eq('svenska', ['Fire', 'Marksman', 'Door gunnery', 'Rope', 'Rappel', 'Fast rope', 'Winch', 'Operator', 'Rescue swimmer', 'Dust off', 'CASEVAC', 'MEDEVAC', 'Cargo', 'Sling load', 'Bambi bucket', 'LEFT', 'Middle', 'Right', 'Ramp', 'Night', 'Formation'].map(ct),
+    ['Skytte', 'Prickskytte', 'Dörrskytte', 'Firning', 'Firning med rep', 'Fast rope', 'Vinsch', 'Operatör', 'Ytbärgare', 'Sjuktransport', 'CASEVAC', 'MEDEVAC', 'Last', 'Hänglast', 'Bambi bucket', 'VÄNSTER', 'Mitten', 'Höger', 'Ramp', 'Night', 'Formation']);
+  eq('dygnsdelar', ['MORNING', 'FORENOON', 'AFTERNOON', 'NIGHT'].map(dayPartSv), ['Morgon', 'Förmiddag', 'Eftermiddag', 'Natt']);
+  eq('passets namn på svenska', [crewMissionTitle({ hoist_swimmer: 1 }, ct), crewMissionTitle({ casevac: 1, sling_loads: 2 }, ct)], ['Ytbärgare', 'Sjuktransport / Last']);
+  state.sv = false;
+  eq('engelska', [ct('Fire'), dayPartSv('NIGHT')], ['Fire', null]);
+}
+
 console.log(fails ? `\n${fails} FEL` : '\nAlla tester gick igenom');
 process.exit(fails ? 1 : 0);

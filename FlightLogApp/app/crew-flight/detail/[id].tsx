@@ -13,7 +13,8 @@ import { FONT_SERIF, FONT_MONO, NIGHT_BADGE, NVG_BADGE } from '../../../componen
 import { getCrewFlight, deleteCrewFlight, parseCrew, type CrewFlight } from '../../../db/crew';
 import { useCrewFlightStore } from '../../../store/crewFlightStore';
 import { CREW_COLORS, formationPos, roleLong, seatLabel, dayPartLabel } from '../../../constants/crew';
-import { crewPreset } from '../../../constants/crewAircraft';
+import { ct, useCrewSv } from '../../../utils/crewLang';
+import { crewSpec } from '../../../constants/crewAircraft';
 import { fmtHM } from '../../../utils/crewStats';
 
 const DASH = '—';
@@ -28,6 +29,8 @@ export default function CrewFlightDetailScreen() {
   const reload = useCrewFlightStore((s) => s.load);
   // Listan byts ut när något sparas (Edit) → läs om flygningen så att sidan visar det sparade.
   const rev = useCrewFlightStore((s) => s.flights);
+  const fleet = useCrewFlightStore((s) => s.aircraft); // crew-flottan (Add aircraft), sedan förvalen
+  useCrewSv(); // momenten, sätet och dygnsdelen följer crew-språket
   const [f, setF] = useState<CrewFlight | null>(null);
 
   useEffect(() => {
@@ -49,7 +52,7 @@ export default function CrewFlightDetailScreen() {
   };
 
   const dateLong = new Date(f.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
-  const preset = crewPreset(f.aircraft_type);
+  const preset = crewSpec(f.aircraft_type, fleet);
   const type = preset?.type ?? (f.aircraft_type || 'Helicopter');
   // Platsen är fritext (jämförs inte mot flygplatsregistret).
   const route = f.dep_place || f.arr_place ? (f.dep_place && f.arr_place && f.dep_place !== f.arr_place ? `${f.dep_place} → ${f.arr_place}` : (f.dep_place || f.arr_place)) : '';
@@ -62,7 +65,7 @@ export default function CrewFlightDetailScreen() {
   const crew = parseCrew(f.crew);
 
   const sections: { title: string; color?: string; rows: [string, string][] }[] = [
-    { title: 'Aircraft', rows: [['Type', type], ['Model', preset ? `${preset.maker} ${preset.model}` : DASH], ['Registration', f.registration || DASH]] },
+    { title: 'Aircraft', rows: [['Type', type], ['Model', (preset ? `${preset.maker} ${preset.model}`.trim() : '') || DASH], ['Registration', f.registration || DASH]] },
     ...(route ? [{ title: 'Place', rows: [
       ['Departure', f.dep_place || DASH],
       ['Arrival', f.arr_place || DASH],
@@ -70,11 +73,11 @@ export default function CrewFlightDetailScreen() {
     { title: 'You', rows: [['Role', f.role ? roleLong(f.role) : DASH], ['Seat', f.seat ? seatLabel(f.seat) : DASH], ['Flight', num(f.training) ? 'Training' : DASH]] },
     { title: 'Time', rows: [['Time of day', dayPartLabel(f.day_part) || DASH], ['Total', t(f.total_time)], ['Night', t(f.night)], ['NVG', t(f.nvg)]] },
     { title: 'Formation', color: CREW_COLORS.formation, rows: [['Position', num(f.formation) ? formation : DASH]] },
-    { title: 'Fire', color: CREW_COLORS.marksman, rows: [['Marksman', cnt(f.marksman_rounds)], ['Door gunnery', cnt(f.live_rounds)]] },
-    { title: 'Rope', color: CREW_COLORS.rappel, rows: [['Rappel', cnt(f.rappels)], ['Fast rope', cnt(f.fast_ropes)]] },
-    { title: 'Winch', color: CREW_COLORS.winch, rows: [['Operator', cnt(f.hoist_operator)], ['Rescue swimmer', cnt(f.hoist_swimmer)]] },
-    { title: 'Dust off', color: CREW_COLORS.dustoff, rows: [['CASEVAC', cnt(f.casevac)], ['MEDEVAC', cnt(f.medevac)]] },
-    { title: 'Cargo', color: CREW_COLORS.cargo, rows: [['Sling load', cnt(f.sling_loads)], ['Bambi bucket', cnt(f.bambi_drops)]] },
+    { title: ct('Fire'), color: CREW_COLORS.marksman, rows: [[ct('Marksman'), cnt(f.marksman_rounds)], [ct('Door gunnery'), cnt(f.live_rounds)]] },
+    { title: ct('Rope'), color: CREW_COLORS.rappel, rows: [[ct('Rappel'), cnt(f.rappels)], [ct('Fast rope'), cnt(f.fast_ropes)]] },
+    { title: ct('Winch'), color: CREW_COLORS.winch, rows: [[ct('Operator'), cnt(f.hoist_operator)], [ct('Rescue swimmer'), cnt(f.hoist_swimmer)]] },
+    { title: ct('Dust off'), color: CREW_COLORS.dustoff, rows: [['CASEVAC', cnt(f.casevac)], ['MEDEVAC', cnt(f.medevac)]] },
+    { title: ct('Cargo'), color: CREW_COLORS.cargo, rows: [[ct('Sling load'), cnt(f.sling_loads)], ['Bambi bucket', cnt(f.bambi_drops)]] },
     ...(crew.length ? [{ title: crew.every((m) => m.seat === 'WINGMAN') ? 'Wingman' : 'Crew', rows: crew.map((m, i) => [m.seat && m.seat !== 'WINGMAN' ? m.seat : (crew.length > 1 ? `Wingman ${i + 1}` : 'Callsign'), m.name] as [string, string]) }] : []),
   ];
   // Bara fält med data; tomma kort döljs (= pilotens kompakta vy).

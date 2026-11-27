@@ -40,8 +40,11 @@ type Props = {
   initialCrewType?: string;
   initialCategory?: string;
   initialEngineType?: string;
-  onSave: (type: string, speedKts: number, enduranceH: number, crewType: string, category: Category, engineType: EngineType) => Promise<void>;
+  onSave: (type: string, speedKts: number, enduranceH: number, crewType: string, category: Category, engineType: EngineType, lookup?: AircraftLookupResult | null) => Promise<void>;
   onClose: () => void;
+  /** Crew-loggboken (2026-11-27): samma sökning, men inget läses från eller skrivs till pilotens flotta (inga
+   *  familjer/alias, ingen Fleet-berikning). Smart search-resultatet skickas med till onSave; anroparen sparar. */
+  crew?: boolean;
 };
 
 function makeStyles() {
@@ -108,7 +111,7 @@ function makeStyles() {
 
 export function AircraftModal({
   visible, editMode, initialType, initialSpeedKts, initialEnduranceH,
-  initialCrewType, initialCategory, initialEngineType, onSave, onClose,
+  initialCrewType, initialCategory, initialEngineType, onSave, onClose, crew,
 }: Props) {
   const styles = makeStyles();
   const { t } = useTranslation();
@@ -201,7 +204,7 @@ export function AircraftModal({
       setLookupInfo(null);
       lastLookup.current = null;
       prefilledFrom.current = null;
-      if (!editMode) {
+      if (!editMode && !crew) {
         Promise.all([getAllAircraftTypes(), getAircraftAliases()])
           .then(([f, a]) => { setFleet(f); setAliases(a); })
           .catch(() => {});
@@ -212,7 +215,7 @@ export function AircraftModal({
   // Typen som skrivs: finns den redan, är den ett alias (valt tidigare), eller en ny variant i en familj?
   const fam = useMemo(() => {
     const k = typeKey(type);
-    if (editMode || k.length < 3 || fleet.some((a) => typeKey(a.aircraft_type) === k)) return null;
+    if (crew || editMode || k.length < 3 || fleet.some((a) => typeKey(a.aircraft_type) === k)) return null;
     const alias = aliases.get(k);
     if (alias) return { kind: 'alias' as const, target: alias, family: familyName([k, alias]) ?? alias, peer: fleet.find((a) => a.aircraft_type === alias) ?? null };
     const peers = fleet
@@ -221,7 +224,7 @@ export function AircraftModal({
     const peer = peers[0];
     if (!peer) return null;
     return { kind: 'family' as const, target: peer.aircraft_type, family: peer.family || familyName([k, peer.aircraft_type]) || peer.aircraft_type, peer };
-  }, [type, fleet, aliases, editMode]);
+  }, [type, fleet, aliases, editMode, crew]);
   const merging = !!fam && famChoice === 'merge';
   useEffect(() => { setFamChoice(fam?.kind === 'alias' ? 'merge' : 'variant'); }, [fam?.kind, fam?.target]);
   // Ny variant: specifikationerna fylls i från familjen (bara tomma fält, en gång per typ i familjen).
@@ -254,6 +257,12 @@ export function AircraftModal({
       if (fam && merging) {
         await setAircraftAlias(typeKey(trimmed), fam.target);
         await onSave(fam.target, 0, 0, '', '', '');   // finns redan; tomma värden skriver inte över något
+        return;
+      }
+      if (crew) {
+        const lk = lastLookup.current;
+        await onSave(trimmed, parseInt(speed) || 0, parseFloat(endurance.replace(',', '.')) || 0, '', 'helicopter', engineType,
+          lk && lk.aircraft_type?.toUpperCase() === trimmed ? lk : null);
         return;
       }
       if (fam?.kind === 'alias') await deleteAircraftAlias(typeKey(trimmed));
@@ -299,7 +308,7 @@ export function AircraftModal({
               style={[styles.input, editMode && styles.inputReadOnly, { flex: 1 }]}
               value={type}
               onChangeText={(v) => { if (!editMode) setType(v.toUpperCase()); }}
-              placeholder="C172, R44, A320…"
+              placeholder={crew ? 'NH90, UH-60, AW109…' : 'C172, R44, A320…'}
               placeholderTextColor={Colors.textMuted}
               autoCapitalize="characters"
               editable={!editMode}
@@ -395,7 +404,8 @@ export function AircraftModal({
             </View>
           </View>
 
-          {/* SP / MP  +  SE / ME */}
+          {/* SP / MP  +  SE / ME (inte i crew-läget: helikopter, inga pilotbehörigheter) */}
+          {!crew ? (<>
           <Text style={[styles.label, { marginTop: 14 }]}>{t('crew_type')}</Text>
           <View style={styles.optRow}>
             {(['sp', 'mp'] as const).map((key) => {
@@ -450,6 +460,7 @@ export function AircraftModal({
               );
             })}
           </View>
+          </>) : null}
           </>)}
 
           </ScrollView>

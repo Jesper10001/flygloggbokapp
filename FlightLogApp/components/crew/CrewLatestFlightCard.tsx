@@ -12,6 +12,7 @@ import { FONT_SERIF, FONT_MONO } from '../logbook-page/tokens';
 import { useTimeFormat } from '../../hooks/useTimeFormat';
 import { crewHighlight, crewPlace, crewMissionTitle, formationLabel } from '../../utils/crewHighlight';
 import { seatShort, dayPartLabel } from '../../constants/crew';
+import { ct, useCrewSv } from '../../utils/crewLang';
 import { fmtHM } from '../../utils/crewStats';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -25,10 +26,11 @@ export function CrewLatestFlightCard({ flight: f, accent, onPress, showLabel = t
   flight: CrewFlight; accent: string; onPress: () => void; showLabel?: boolean;
 }) {
   const { formatTime, timeFormat } = useTimeFormat();
+  useCrewSv(); // ritas om vid språkbyte (momenten, sätet och dygnsdelen)
   const crew = parseCrew(f.crew);
   const type = crewPreset(f.aircraft_type)?.type ?? (f.aircraft_type || 'Helicopter');
   // Rubriken = passets moment ("Dust off / Cargo", "MEDEVAC"); utan moment = helikoptertypen.
-  const title = crewMissionTitle(f) ?? type;
+  const title = crewMissionTitle(f, ct) ?? type;
   const { main, rest } = crewHighlight(f);
   const form = formationLabel(f);
   const dark = f.nvg > 0 ? `NVG ${fmtHM(f.nvg)}` : f.night > 0 ? `Night ${fmtHM(f.night)}` : '';

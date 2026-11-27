@@ -2,6 +2,14 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 251,
+      "date": "2026-11-27",
+      "notes": [
+        "New: Add helicopters to your crew fleet from a list (HKP 14, 15 and 16) or with smart search, from Fleet or from Log flight.",
+        "New: Crew logbook in Swedish: choose Svenska under General in Settings to show the missions you fly, seats and time of day in Swedish."
+      ]
+    },
+    {
       "id": 250,
       "date": "2026-11-26",
       "notes": [

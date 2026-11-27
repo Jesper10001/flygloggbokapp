@@ -6,7 +6,8 @@ import { useInsightsTheme } from '../insights/insightsTheme';
 import { HoursBankView, rangeCut, type BankGroup } from '../insights/HoursBank';
 import type { BankRange } from '../insights/insightsData';
 import { useCrewFlightStore } from '../../store/crewFlightStore';
-import { CREW_SEATS, formationPos } from '../../constants/crew';
+import { CREW_SEATS, formationPos, seatLabel } from '../../constants/crew';
+import { ct, useCrewSv } from '../../utils/crewLang';
 
 const n = (v: unknown) => Number(v) || 0;
 
@@ -14,6 +15,7 @@ export function CrewHoursBank() {
   const C = useInsightsTheme();
   const flights = useCrewFlightStore((s) => s.flights);
   const [range, setRange] = useState<BankRange>('all');
+  const sv = useCrewSv(); // momenten och sätena på svenska när det är valt i crew-Settings
 
   const { total, groups } = useMemo(() => {
     const cut = rangeCut(range);
@@ -25,7 +27,7 @@ export function CrewHoursBank() {
     const seatOf = (f: (typeof rows)[number]) => ((f.seat || '').toUpperCase() === 'CABIN' ? 'MIDDLE' : (f.seat || '').toUpperCase());
 
     const groups: BankGroup[] = [
-      { title: 'Seat', unit: 'h', items: CREW_SEATS.map((s) => ({ label: s.label, v: hoursWhere((f) => seatOf(f) === s.key) })) },
+      { title: 'Seat', unit: 'h', items: CREW_SEATS.map((s) => ({ label: seatLabel(s.key), v: hoursWhere((f) => seatOf(f) === s.key) })) },
       { title: 'Conditions', unit: 'h', items: [
         { label: 'Night', v: sum((f) => n(f.night)) }, { label: 'NVG', v: sum((f) => n(f.nvg)) },
         { label: 'Formation', v: hoursWhere((f) => !!n(f.formation)) }, { label: 'Training', v: hoursWhere((f) => !!n(f.training)) },
@@ -36,24 +38,24 @@ export function CrewHoursBank() {
         { label: 'Lead', v: rows.filter((f) => n(f.formation) && formationPos(f.formation_pos) === 'LEAD').length },
         { label: 'Trail', v: rows.filter((f) => n(f.formation) && formationPos(f.formation_pos) === 'TRAIL').length },
       ] },
-      { title: 'Rounds fired', unit: '', items: [
-        { label: 'Marksman', v: sum((f) => n(f.marksman_rounds)) }, { label: 'Door gunnery', v: sum((f) => n(f.live_rounds)) },
+      { title: ct('Rounds fired'), unit: '', items: [
+        { label: ct('Marksman'), v: sum((f) => n(f.marksman_rounds)) }, { label: ct('Door gunnery'), v: sum((f) => n(f.live_rounds)) },
       ] },
-      { title: 'Rope', unit: '', items: [
-        { label: 'Rappel', v: sum((f) => n(f.rappels)) }, { label: 'Fast rope', v: sum((f) => n(f.fast_ropes)) },
+      { title: ct('Rope'), unit: '', items: [
+        { label: ct('Rappel'), v: sum((f) => n(f.rappels)) }, { label: ct('Fast rope'), v: sum((f) => n(f.fast_ropes)) },
       ] },
-      { title: 'Winch', unit: '', items: [
-        { label: 'Operator', v: sum((f) => n(f.hoist_operator)) }, { label: 'Rescue swimmer', v: sum((f) => n(f.hoist_swimmer)) },
+      { title: ct('Winch'), unit: '', items: [
+        { label: ct('Operator'), v: sum((f) => n(f.hoist_operator)) }, { label: ct('Rescue swimmer'), v: sum((f) => n(f.hoist_swimmer)) },
       ] },
-      { title: 'Dust off', unit: '', items: [
+      { title: ct('Dust off'), unit: '', items: [
         { label: 'CASEVAC', v: sum((f) => n(f.casevac)) }, { label: 'MEDEVAC', v: sum((f) => n(f.medevac)) },
       ] },
-      { title: 'Cargo', unit: '', items: [
-        { label: 'Sling load', v: sum((f) => n(f.sling_loads)) }, { label: 'Bambi bucket', v: sum((f) => n(f.bambi_drops)) },
+      { title: ct('Cargo'), unit: '', items: [
+        { label: ct('Sling load'), v: sum((f) => n(f.sling_loads)) }, { label: ct('Bambi bucket'), v: sum((f) => n(f.bambi_drops)) },
       ] },
     ];
     return { total, groups };
-  }, [flights, range]);
+  }, [flights, range, sv]);
 
   return <HoursBankView C={C} total={total} groups={groups} range={range} onRange={setRange} />;
 }

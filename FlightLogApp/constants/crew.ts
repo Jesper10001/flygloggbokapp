@@ -1,4 +1,6 @@
 // Crew-loggboken (helikopterbesättning): roller, säten och färger som delas av Log flight, Logbook, Fleet och Insights.
+// Säten och dygnsdelar översätts när Svenska är valt i crew-Settings (utils/crewLang).
+import { ct, dayPartSv } from '../utils/crewLang';
 
 /** Din roll ombord (YOUR ROLE i Log flight). */
 export const CREW_ROLES: { key: string; label: string; long: string }[] = [
@@ -22,8 +24,8 @@ const OLD_SEATS: Record<string, string> = { CABIN: 'Middle', COCKPIT: 'Cockpit' 
 /** Övrig besättning: platsen/funktionen som växlas med ett tryck. */
 export const CREW_MEMBER_SEATS = ['PIC', 'CP', 'CC', 'DG', 'MKS', 'HOIST', 'MED'];
 
-export const seatLabel = (k: string) => CREW_SEATS.find((s) => s.key === k)?.label ?? OLD_SEATS[k] ?? (k || '—');
-export const seatShort = (k: string) => CREW_SEATS.find((s) => s.key === k)?.short ?? (OLD_SEATS[k]?.toUpperCase()) ?? (k || '—');
+export const seatLabel = (k: string) => ct(CREW_SEATS.find((s) => s.key === k)?.label ?? OLD_SEATS[k] ?? (k || '—'));
+export const seatShort = (k: string) => ct(CREW_SEATS.find((s) => s.key === k)?.short ?? (OLD_SEATS[k]?.toUpperCase()) ?? (k || '—'));
 /** Förbandsplatsen: LEAD eller TRAIL (äldre WING visas som TRAIL). */
 export const formationPos = (p: string) => (p === 'WING' ? 'TRAIL' : p);
 export const roleLong = (k: string) => CREW_ROLES.find((r) => r.key === k)?.long ?? (k || '—');
@@ -35,7 +37,7 @@ export const DAY_PARTS: { key: string; label: string; short: string; icon: strin
   { key: 'AFTERNOON', label: 'Afternoon', short: 'Afternoon', icon: 'sunny' },
   { key: 'NIGHT', label: 'Night', short: 'Night', icon: 'moon-outline' },
 ];
-export const dayPartLabel = (k: string) => DAY_PARTS.find((d) => d.key === k)?.label ?? '';
+export const dayPartLabel = (k: string) => dayPartSv(k) ?? DAY_PARTS.find((d) => d.key === k)?.label ?? '';
 
 /** Färger per moment (samma i Log flight, loggboken, dashboarden och Insights). Hämtade ur appens befintliga
  *  palett så att crew ser ut som pilotläget: NVG = pilotens NVG-stapel, natt = nattbadgen, skott = danger/gold,

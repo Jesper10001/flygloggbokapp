@@ -11,8 +11,8 @@ export type CrewAircraftPreset = {
   model: string;       // visas efter typen: "HKP 14 · NH90"
   maker: string;
   image: string;
-  credit: PhotoCredit;
-  source: string;      // Wikipedia-artikeln specen kommer från
+  credit: PhotoCredit | null; // null = ingen fri bild hittades (smart search)
+  source: string;      // Wikipedia-artikeln specen kommer från ('' = smart search)
   cruiseKt: number; vneKt: number; maxKt: number; mtowKg: number; emptyKg: number; rotorM: number;
   engines: string; ceilingFt: number; rangeNm: number; enduranceH: number;
 };
@@ -61,3 +61,12 @@ export function crewTypeLabel(type: string): string {
   const p = crewPreset(type);
   return p ? `${p.type} · ${p.model}` : type;
 }
+
+/** Specen för en typ: först crew-flottan man lagt till (db/crewAircraft), sedan de inbyggda förvalen (äldre
+ *  flygningar med HKP 14/15/16 från innan Add aircraft fanns får fortfarande bild och spec). */
+export function crewSpec(type: string, added: CrewAircraftPreset[]): CrewAircraftPreset | null {
+  const n = norm(type);
+  if (!n) return null;
+  return added.find((p) => norm(p.type) === n) ?? crewPreset(type);
+}
+export const crewTypeKey = norm;

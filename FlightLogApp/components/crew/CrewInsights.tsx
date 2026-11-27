@@ -20,6 +20,7 @@ import { fmtHM, crewProfiles, daysAgoLabel, type ProfileKey } from '../../utils/
 import { CREW_COLORS } from '../../constants/crew';
 import { SeatHeat } from './SeatMap';
 import { CrewHoursBank } from './CrewHoursBank';
+import { ct, useCrewSv } from '../../utils/crewLang';
 
 const MONO = 'JetBrainsMono';
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -35,6 +36,7 @@ export function CrewInsights() {
   const C = useInsightsTheme();
   const S = useCrewFlightStore((s) => s.stats);
   const flights = useCrewFlightStore((s) => s.flights);
+  useCrewSv(); // profilernas namn och sätena följer crew-språket
   const load = useCrewFlightStore((s) => s.load);
   const tabSpace = useTabBarSpace();
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -96,7 +98,7 @@ export function CrewInsights() {
               return (
                 <View key={p.key} style={{ paddingVertical: 11, paddingHorizontal: 14, gap: 7, borderTopWidth: i ? 1 : 0, borderTopColor: C.separator }}>
                   <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
-                    <Text style={{ flex: 1, color: C.text, fontSize: 14, fontWeight: '600' }}>{p.name}</Text>
+                    <Text style={{ flex: 1, color: C.text, fontSize: 14, fontWeight: '600' }}>{ct(p.name)}</Text>
                     <Text style={{ fontFamily: FONT_LED7, fontSize: 18, fontWeight: '800', color: p.ytd ? color : C.muted }}>{value}</Text>
                     {p.unit ? <Text style={{ fontFamily: MONO, fontSize: 10, fontWeight: '700', color: C.muted, marginLeft: 3 }}>{p.unit}</Text> : null}
                   </View>

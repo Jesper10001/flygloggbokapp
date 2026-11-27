@@ -15,6 +15,7 @@ import { SegmentedToggle, type ToggleOption } from '../logbook-page/SegmentedTog
 import { ActivityCalendarView } from '../insights/ActivitySection';
 import { crewHighlight, crewPlace } from '../../utils/crewHighlight';
 import { dayPartLabel } from '../../constants/crew';
+import { ct, useCrewSv } from '../../utils/crewLang';
 import { YearMonthAccordion } from '../logbook-page/YearMonthAccordion';
 import { LogbookEmptyCTA } from '../logbook-page/LogbookEmptyCTA';
 import { Stat } from '../logbook-page/FleetCard';
@@ -25,7 +26,8 @@ import { useTimeFormat } from '../../hooks/useTimeFormat';
 import { useCrewFlightStore } from '../../store/crewFlightStore';
 import { parseCrew, type CrewFlight } from '../../db/crew';
 import { fmtHM, type TypeStat } from '../../utils/crewStats';
-import { crewPreset, type CrewAircraftPreset } from '../../constants/crewAircraft';
+import { crewPreset, crewSpec, crewTypeKey, type CrewAircraftPreset } from '../../constants/crewAircraft';
+import { CrewAddAircraft } from './CrewAddAircraft';
 import { PhotoCreditLabel } from '../PhotoCreditLabel';
 import { ensureAircraftCutout } from '../../services/aircraftCutout';
 import { cardTouchProps, fleetScrollProps, useFleetHoldOpacity } from '../logbook-page/fleetHold';
@@ -48,6 +50,7 @@ function CrewList({ headerRight }: { headerRight: React.ReactNode }) {
   const router = useRouter();
   const accent = Colors.primary;
   const flights = useCrewFlightStore((s) => s.flights);
+  useCrewSv(); // filterchipsen och raderna följer crew-språket
   const tabSpace = useTabBarSpace();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('all');
@@ -94,7 +97,7 @@ function CrewList({ headerRight }: { headerRight: React.ReactNode }) {
             return (
               <TouchableOpacity key={k} onPress={() => setFilter(k)} activeOpacity={0.8}
                 style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: sel ? accent : Colors.border, backgroundColor: sel ? accent : Colors.surface }}>
-                <Text style={{ fontFamily: FONT_MONO, fontSize: 10.5, fontWeight: '700', letterSpacing: 0.6, color: sel ? Colors.background : Colors.textSecondary }}>{label}</Text>
+                <Text style={{ fontFamily: FONT_MONO, fontSize: 10.5, fontWeight: '700', letterSpacing: 0.6, color: sel ? Colors.background : Colors.textSecondary }}>{ct(label)}</Text>
               </TouchableOpacity>
             );
           })}
@@ -131,6 +134,7 @@ function CrewList({ headerRight }: { headerRight: React.ReactNode }) {
  *  tunn kant i huvudsakens färg, dag, typen och huvudsaken i klartext (+ förband/NVG), tiden till höger. */
 function CrewFlightRow({ flight: f, accent, onPress }: { flight: CrewFlight; accent: string; onPress: () => void }) {
   const { formatTime } = useTimeFormat();
+  useCrewSv();
   const { main, rest } = crewHighlight(f);
   const type = crewPreset(f.aircraft_type)?.type ?? (f.aircraft_type || 'Helicopter');
   const place = crewPlace(f);
@@ -162,15 +166,18 @@ function CrewFleet({ headerRight }: { headerRight: React.ReactNode }) {
   const accent = Colors.primary;
   const { width } = useWindowDimensions();
   const stats = useCrewFlightStore((s) => s.stats);
+  const fleet = useCrewFlightStore((s) => s.aircraft);
   const tabSpace = useTabBarSpace();
   const [page, setPage] = useState(0);
-  // Bara typer man har flygtid i. Förvalen (HKP 14/15/16) får bild och spec ur constants/crewAircraft; "HKP16" och
-  // "HKP 16" räknas som samma typ. Senast flugen först.
+  const [adding, setAdding] = useState(false);
+  // Typer man har flygtid i + typer man lagt till (Add aircraft → List/Search, även utan timmar). Specen kommer ur
+  // crew-flottan (db/crewAircraft) eller förvalen; "HKP16" och "HKP 16" räknas som samma typ. Senast flugen först,
+  // tillagda utan flygningar sist (senast tillagd först).
   const types = useMemo(() => {
     const byKey = new Map<string, { t: TypeStat; preset: CrewAircraftPreset | null }>();
     for (const t of stats.types) {
       if (!(t.hours > 0)) continue;
-      const preset = crewPreset(t.type);
+      const preset = crewSpec(t.type, fleet);
       const key = preset?.type ?? t.type;
       const cur = byKey.get(key);
       if (!cur) { byKey.set(key, { t: { ...t, type: key }, preset }); continue; }
@@ -178,8 +185,14 @@ function CrewFleet({ headerRight }: { headerRight: React.ReactNode }) {
       cur.t = { ...a, hours: a.hours + t.hours, flights: a.flights + t.flights, nvg: a.nvg + t.nvg, rounds: a.rounds + t.rounds, ropes: a.ropes + t.ropes, hoists: a.hoists + t.hoists, patients: a.patients + t.patients, drops: a.drops + t.drops,
         formation: a.formation + t.formation, last: t.last > a.last ? t.last : a.last, first: !a.first || (t.first && t.first < a.first) ? t.first : a.first, regs: [] };
     }
-    return [...byKey.values()].sort((a, b) => (b.t.last || '').localeCompare(a.t.last || ''));
-  }, [stats.types]);
+    const flown = [...byKey.values()].sort((a, b) => (b.t.last || '').localeCompare(a.t.last || ''));
+    const keys = new Set(flown.map((x) => crewTypeKey(x.t.type)));
+    const unflown = fleet.filter((a) => !keys.has(crewTypeKey(a.type))).map((a) => ({
+      t: { type: a.type, hours: 0, flights: 0, first: '', last: '', nvg: 0, rounds: 0, ropes: 0, hoists: 0, patients: 0, drops: 0, formation: 0, regs: [] } as TypeStat,
+      preset: a as CrewAircraftPreset | null,
+    }));
+    return [...flown, ...unflown];
+  }, [stats.types, fleet]);
   const pageW = width - 28;
 
   return (
@@ -196,7 +209,7 @@ function CrewFleet({ headerRight }: { headerRight: React.ReactNode }) {
         {types.length === 0 ? (
           <View style={{ alignItems: 'center', paddingVertical: 44, paddingHorizontal: 22 }}>
             <Text style={{ fontFamily: FONT_SERIF, fontSize: 19, fontWeight: '600', color: Colors.textPrimary, textAlign: 'center' }}>No helicopters yet</Text>
-            <Text style={{ fontSize: 13, color: Colors.textSecondary, textAlign: 'center', marginTop: 4 }}>Your fleet builds itself from your flights: log a flight and the helicopter shows up here.</Text>
+            <Text style={{ fontSize: 13, color: Colors.textSecondary, textAlign: 'center', marginTop: 4 }}>Add the helicopters you fly. They then show up in Log flight.</Text>
           </View>
         ) : types.length === 1 ? (
           <TypeCard t={types[0].t} preset={types[0].preset} accent={accent} />
@@ -211,7 +224,23 @@ function CrewFleet({ headerRight }: { headerRight: React.ReactNode }) {
             </View>
           </>
         )}
+
+        {/* Add aircraft (= pilotens FleetView): tomt → CTA, annars knappen under karusellen. Väljaren: List / Search. */}
+        {types.length === 0 ? (
+          <TouchableOpacity onPress={() => setAdding(true)} activeOpacity={0.85} accessibilityRole="button"
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1, borderColor: accent + '55', backgroundColor: accent + '14' }}>
+            <Text style={{ flex: 1, fontSize: 14.5, fontWeight: '700', color: Colors.textPrimary }}>Add your first aircraft</Text>
+            <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity onPress={() => setAdding(true)} activeOpacity={0.8} accessibilityRole="button"
+            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14, paddingVertical: 13, borderRadius: 13, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface }}>
+            <Ionicons name="add" size={18} color={accent} />
+            <Text style={{ fontSize: 14, fontWeight: '700', color: accent }}>Add aircraft</Text>
+          </TouchableOpacity>
+        )}
       </ScrollView>
+      <CrewAddAircraft visible={adding} onClose={() => setAdding(false)} />
     </View>
   );
 }

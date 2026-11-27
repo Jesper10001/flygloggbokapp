@@ -7,6 +7,7 @@ import Svg, { Path, Rect, Line, G, Text as SvgText } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '../../constants/colors';
 import { FONT_MONO } from '../logbook-page/tokens';
+import { ct, useCrewSv } from '../../utils/crewLang';
 
 export const VW = 320, VH = 140;
 export const HULL = '#2A4E74';
@@ -21,6 +22,7 @@ export const ZONES: Zone[] = [
 ];
 
 export function SeatMap({ value, onChange }: { value: string; onChange: (seat: string) => void }) {
+  useCrewSv(); // sätena på svenska när det är valt i crew-Settings
   return (
     <View style={{ width: '100%', aspectRatio: VW / VH, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.elevated, overflow: 'hidden' }}>
       <Svg width="100%" height="100%" viewBox={`0 0 ${VW} ${VH}`}>
@@ -40,7 +42,7 @@ export function SeatMap({ value, onChange }: { value: string; onChange: (seat: s
                 ? <Rect x={z.rect[0]} y={z.rect[1]} width={z.rect[2]} height={z.rect[3]} rx={6} fill={fill} stroke={stroke} strokeWidth={1.2} />
                 : <Path d={z.path!} fill={fill} stroke={stroke} strokeWidth={1.2} />}
               <SvgText x={z.lx} y={z.ly + 3.5} textAnchor="middle" fontFamily={FONT_MONO} fontSize={10} fontWeight="700" letterSpacing={0.8}
-                fill={on ? Colors.primary : Colors.textSecondary}>{z.label}</SvgText>
+                fill={on ? Colors.primary : Colors.textSecondary}>{ct(z.label)}</SvgText>
             </G>
           );
         })}
@@ -52,6 +54,7 @@ export function SeatMap({ value, onChange }: { value: string; onChange: (seat: s
 
 /** Insights: samma kabin som värmekarta. pct per säte (0–100) styr fyllnaden; texten visar säte och andel. */
 export function SeatHeat({ pct }: { pct: Record<string, number> }) {
+  useCrewSv();
   return (
     <View style={{ width: '100%', aspectRatio: VW / VH }}>
       <Svg width="100%" height="100%" viewBox={`0 0 ${VW} ${VH}`}>
@@ -69,12 +72,12 @@ export function SeatHeat({ pct }: { pct: Record<string, number> }) {
                 : <Path d={z.path!} fill={fill} stroke={stroke} strokeWidth={1.2} />}
               {ramp ? (
                 <>
-                  <SvgText x={z.lx} y={z.ly - 3} textAnchor="middle" fontFamily={FONT_MONO} fontSize={9} fontWeight="700" fill="#FFFFFF">{z.label}</SvgText>
+                  <SvgText x={z.lx} y={z.ly - 3} textAnchor="middle" fontFamily={FONT_MONO} fontSize={9} fontWeight="700" fill="#FFFFFF">{ct(z.label)}</SvgText>
                   <SvgText x={z.lx} y={z.ly + 11} textAnchor="middle" fontFamily={FONT_MONO} fontSize={10} fontWeight="800" fill="#FFFFFF">{`${p}%`}</SvgText>
                 </>
               ) : (
                 <>
-                  <SvgText x={z.rect![0] + 10} y={z.ly + 3.5} fontFamily={FONT_MONO} fontSize={10} fontWeight="700" fill="#FFFFFF">{z.label}</SvgText>
+                  <SvgText x={z.rect![0] + 10} y={z.ly + 3.5} fontFamily={FONT_MONO} fontSize={10} fontWeight="700" fill="#FFFFFF">{ct(z.label)}</SvgText>
                   <SvgText x={z.rect![0] + z.rect![2] - 10} y={z.ly + 3.5} textAnchor="end" fontFamily={FONT_MONO} fontSize={11} fontWeight="800" fill="#FFFFFF">{`${p}%`}</SvgText>
                 </>
               )}

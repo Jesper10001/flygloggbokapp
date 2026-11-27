@@ -18,8 +18,10 @@ import { Colors } from '../../constants/colors';
 import { SlideToggle } from '../../components/logflight/SlideToggle';
 import { CondBar } from '../../components/logflight/CondBar';
 import { FONT_LED7, FONT_LED14 } from '../../components/logflight/tokens';
-import { CREW_COLORS, DAY_PARTS, formationPos } from '../../constants/crew';
-import { CREW_AIRCRAFT, crewPreset } from '../../constants/crewAircraft';
+import { CREW_COLORS, DAY_PARTS, formationPos, dayPartLabel } from '../../constants/crew';
+import { ct, useCrewSv } from '../../utils/crewLang';
+import { crewSpec, crewTypeKey } from '../../constants/crewAircraft';
+import { CrewAddAircraft } from '../../components/crew/CrewAddAircraft';
 import { SeatMap } from '../../components/crew/SeatMap';
 import { FormationPicker } from '../../components/crew/FormationPicker';
 import { PersonPicker } from '../../components/logflight/PersonPicker';
@@ -107,6 +109,10 @@ export default function CrewLogFlightScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
   const editId = params.id ? Number(params.id) : null;
   const reload = useCrewFlightStore((s) => s.load);
+  useCrewSv(); // momenten, sätena och dygnsdelarna på svenska när det är valt i crew-Settings
+  const fleet = useCrewFlightStore((s) => s.aircraft);
+  const loadAircraft = useCrewFlightStore((s) => s.loadAircraft);
+  useEffect(() => { loadAircraft(); }, [loadAircraft]);
   const [form, setForm] = useState<Form>(EMPTY);
   const [history, setHistory] = useState<CrewFlight[]>([]);
   const [showDate, setShowDate] = useState(false);
@@ -117,7 +123,7 @@ export default function CrewLogFlightScreen() {
   const [typeOpen, setTypeOpen] = useState(false);
   const [wingOpen, setWingOpen] = useState(false);
   const [addWing, setAddWing] = useState<{ visible: boolean; idx: number }>({ visible: false, idx: 0 });
-  const [otherType, setOtherType] = useState(''); // egen typ utanför förvalen
+  const [addingType, setAddingType] = useState(false); // Add aircraft (List / Search)
   const [saving, setSaving] = useState(false);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((p) => ({ ...p, [k]: v }));
   const st = styles;
@@ -137,8 +143,22 @@ export default function CrewLogFlightScreen() {
     })();
   }, [editId]);
 
-  // Rullistan: förvalen (HKP 14/15/16) först, sedan egna typer som flugits tidigare.
-  const otherTypes = useMemo(() => [...new Set(history.map((f) => f.aircraft_type).filter((t) => t && !crewPreset(t)))], [history]);
+  // Rullistan (2026-11-27): bara typer man lagt till i crew-flottan (Add aircraft → List/Search), senast tillagd
+  // först, sedan typer som flugits tidigare men inte lagts till. Förvalen HKP 14/15/16 ligger inte där från början.
+  const typeOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const out: { type: string; label: string; sub?: string }[] = [];
+    const push = (type: string) => {
+      const k = crewTypeKey(type);
+      if (!k || seen.has(k)) return;
+      seen.add(k);
+      const p = crewSpec(type, fleet);
+      out.push({ type: p?.type ?? type, label: p?.model ? `${p.type} · ${p.model}` : (p?.type ?? type), sub: p?.maker || undefined });
+    };
+    fleet.forEach((a) => push(a.type));
+    history.forEach((f) => push(f.aircraft_type));
+    return out;
+  }, [fleet, history]);
   const last = history[0];
   const named = form.crew.filter((c) => c.name.trim());
   // Wingmen man flugit med förut (bara crew-loggboken), senast först.
@@ -260,6 +280,7 @@ export default function CrewLogFlightScreen() {
         ) : null}
       </TouchableOpacity>
 
+      <CrewAddAircraft visible={addingType} onClose={() => setAddingType(false)} onAdded={(t) => set('type', t)} />
       <AddPilotModal visible={addWing.visible} title="Wingman" callsignOnly
         onClose={() => setAddWing((p) => ({ ...p, visible: false }))}
         onSave={(n) => { setWing(addWing.idx, n.toUpperCase()); setAddWing((p) => ({ ...p, visible: false })); }} />
@@ -301,7 +322,7 @@ export default function CrewLogFlightScreen() {
                   accessibilityRole="radio" accessibilityState={{ selected: on }}
                   style={[st.partBtn, on && { backgroundColor: Colors.primary, borderColor: Colors.primary }]}>
                   <Ionicons name={d.icon as any} size={13} color={on ? Colors.textInverse : Colors.textSecondary} />
-                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[st.partTxt, on && { color: Colors.textInverse }]}>{d.label}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[st.partTxt, on && { color: Colors.textInverse }]}>{dayPartLabel(d.key)}</Text>
                 </TouchableOpacity>
               );
             })}
@@ -348,7 +369,7 @@ export default function CrewLogFlightScreen() {
           {/* Aircraft type (rullista) + Wingman: pilotens PersonPicker utan roll, + lägger till fler (bara callsign) */}
           <View style={{ position: 'relative', zIndex: (typeOpen || wingOpen) ? 30 : undefined }}>
             <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
-              {pickBox('Aircraft type', crewPreset(form.type)?.type ?? form.type, 'Choose', typeOpen, () => { setWingOpen(false); setTypeOpen((o) => !o); })}
+              {pickBox('Aircraft type', crewSpec(form.type, fleet)?.type ?? form.type, 'Choose', typeOpen, () => { setWingOpen(false); setTypeOpen((o) => !o); })}
               <View style={{ flex: 1, zIndex: wingOpen ? 40 : undefined }}>
                 <Text style={st.cardFieldLabel}>Wingman</Text>
                 <View style={{ gap: 6 }}>
@@ -365,18 +386,13 @@ export default function CrewLogFlightScreen() {
             </View>
             {typeOpen && (
               <View style={[st.ddFlyout, { left: 0, right: 0, gap: 6 }]}>
-                {CREW_AIRCRAFT.map((p) => ddRow(p.type, `${p.type} · ${p.model}`, crewPreset(form.type)?.type === p.type,
-                  () => { set('type', p.type); setTypeOpen(false); }, p.maker))}
-                {otherTypes.map((t) => ddRow(t, t, form.type === t, () => { set('type', t); setTypeOpen(false); }))}
-                <View style={{ flexDirection: 'row', gap: 6 }}>
-                  <TextInput value={otherType} onChangeText={(v) => setOtherType(v.toUpperCase())} placeholder="Other type" placeholderTextColor={Colors.textMuted}
-                    autoCapitalize="characters" autoCorrect={false} style={[st.ddChip, st.ddInput]} returnKeyType="done"
-                    onSubmitEditing={() => { const t = otherType.trim(); if (t) { set('type', t); setOtherType(''); setTypeOpen(false); } }} />
-                  <TouchableOpacity style={[st.ddChip, { paddingHorizontal: 12 }]} activeOpacity={0.75}
-                    onPress={() => { const t = otherType.trim(); if (t) { set('type', t); setOtherType(''); setTypeOpen(false); } }}>
-                    <Ionicons name="add" size={18} color={Colors.primary} />
-                  </TouchableOpacity>
-                </View>
+                {typeOptions.map((o) => ddRow(o.type, o.label, crewTypeKey(form.type) === crewTypeKey(o.type),
+                  () => { set('type', o.type); setTypeOpen(false); }, o.sub))}
+                <TouchableOpacity style={[st.ddChip, { flexDirection: 'row', gap: 6 }]} activeOpacity={0.75}
+                  onPress={() => { setTypeOpen(false); setAddingType(true); }} accessibilityRole="button">
+                  <Ionicons name="add" size={16} color={Colors.primary} />
+                  <Text style={[st.ddChipText, { color: Colors.primary }]}>Add aircraft type</Text>
+                </TouchableOpacity>
               </View>
             )}
           </View>
@@ -398,7 +414,7 @@ export default function CrewLogFlightScreen() {
               <View key={m.key} style={{ gap: 9, paddingTop: i ? 10 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: Colors.border }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={[st.missionTitle, on && { color: Colors.textPrimary }]}>{m.title}</Text>
+                    <Text style={[st.missionTitle, on && { color: Colors.textPrimary }]}>{ct(m.title)}</Text>
                     <Text style={st.missionSub}>{m.sub}</Text>
                   </View>
                   <SlideToggle options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} value={on ? 'on' : 'off'}
@@ -412,7 +428,7 @@ export default function CrewLogFlightScreen() {
                       const setV = (n: number) => set(k, Math.max(0, Math.round(n)));
                       return (
                         <View key={k} style={st.missionSubCard}>
-                          <Text style={st.missionSubName} numberOfLines={1}>{name}</Text>
+                          <Text style={st.missionSubName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{ct(name)}</Text>
                           <CenterStepper value={v} onChange={setV} tint={m.color} />
                           <Text style={st.missionUnit}>{m.unit.toUpperCase()}</Text>
                           {m.quick ? (
@@ -539,7 +555,6 @@ const styles = StyleSheet.create({
   ddChipText: { fontFamily: MONO, fontSize: 12, fontWeight: '800', letterSpacing: 0.5, color: Colors.textSecondary },
   ddChipTextActive: { color: Colors.primary },
   ddSub: { fontSize: 10.5, color: Colors.textMuted, marginTop: 2 },
-  ddInput: { flex: 1, alignItems: 'stretch', color: Colors.textPrimary, fontFamily: MONO, fontSize: 12, fontWeight: '800', letterSpacing: 0.5, paddingVertical: 8 },
   pickBoxTap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, height: '100%' },
   roleGrid: { gap: 4 },
   roleRow: { flexDirection: 'row', gap: 4 },
