@@ -25,18 +25,20 @@ const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
 
 // Profiles (design B, användarbeslut 2026-11-27): grupperade efter hur länge sedan profilen flögs senast, i en
 // enda färg (appens cyan). Bara styrkan skiljer grupperna: full = senaste 30 dagarna, halv = 31–90, svag = äldre.
-const GROUPS: { title: string; o: number; test: (d: number) => boolean }[] = [
-  { title: 'LAST 30 DAYS', o: 1, test: (d) => d <= 30 },
-  { title: '31–90 DAYS', o: 0.55, test: (d) => d > 30 && d <= 90 },
-  { title: 'OVER 90 DAYS', o: 0.25, test: (d) => d > 90 },
+const GROUPS: { title: string; sv: string; o: number; test: (d: number) => boolean }[] = [
+  { title: 'LAST 30 DAYS', sv: 'SENASTE 30 DAGARNA', o: 1, test: (d) => d <= 30 },
+  { title: '31–90 DAYS', sv: '31–90 DAGAR', o: 0.55, test: (d) => d > 30 && d <= 90 },
+  { title: 'OVER 90 DAYS', sv: 'ÖVER 90 DAGAR', o: 0.25, test: (d) => d > 90 },
 ];
+// "Today" / "Idag" osv. när crew-språket är svenska.
+const agoSv = (d: number) => (d <= 0 ? 'Idag' : d === 1 ? 'Igår' : `${d} dagar sedan`);
 const TIMELINE_MAX = 150; // dagar; äldre hamnar längst till höger
 
 export function CrewInsights() {
   const C = useInsightsTheme();
   const S = useCrewFlightStore((s) => s.stats);
   const flights = useCrewFlightStore((s) => s.flights);
-  useCrewSv(); // profilernas namn och sätena följer crew-språket
+  const sv = useCrewSv(); // profilernas namn, gruppernas rubriker och sätena följer crew-språket
   const load = useCrewFlightStore((s) => s.load);
   const tabSpace = useTabBarSpace();
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -89,7 +91,7 @@ export function CrewInsights() {
 
       {/* Profiles (design B): tidslinje med en punkt per profil, sedan tre grupper med två rutor per rad. */}
       {profiles.length ? (
-        <Card title="PROFILES" sub="THIS YEAR">
+        <Card title={sv ? 'PROFILER' : 'PROFILES'} sub={sv ? 'I ÅR' : 'THIS YEAR'}>
           <View style={{ paddingHorizontal: 14, paddingTop: 14, paddingBottom: 14, gap: 16 }}>
             <View>
               <View style={{ height: 18 }}>
@@ -102,7 +104,7 @@ export function CrewInsights() {
                 })}
               </View>
               <View style={{ height: 12, marginTop: 4 }}>
-                <Text style={[st.cap8, { color: C.text2, position: 'absolute', left: 0 }]}>TODAY</Text>
+                <Text style={[st.cap8, { color: C.text2, position: 'absolute', left: 0 }]}>{sv ? 'IDAG' : 'TODAY'}</Text>
                 <Text style={[st.cap8, { color: C.text2, position: 'absolute', left: `${(30 / TIMELINE_MAX) * 100}%`, marginLeft: -10 }]}>30 D</Text>
                 <Text style={[st.cap8, { color: C.text2, position: 'absolute', left: `${(90 / TIMELINE_MAX) * 100}%`, marginLeft: -10 }]}>90 D</Text>
                 <Text style={[st.cap8, { color: C.text2, position: 'absolute', right: 0 }]}>{TIMELINE_MAX}+</Text>
@@ -116,7 +118,7 @@ export function CrewInsights() {
                 <View key={g.title} style={{ gap: 8 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.primary, opacity: g.o }} />
-                    <Text style={[st.cap, { color: C.text2 }]}>{g.title}</Text>
+                    <Text style={[st.cap, { color: C.text2 }]}>{sv ? g.sv : g.title}</Text>
                     <View style={{ flex: 1, height: 1, backgroundColor: C.separator }} />
                     <Text style={[st.cap, { color: C.text2 }]}>{items.length}</Text>
                   </View>
@@ -130,7 +132,7 @@ export function CrewInsights() {
                             {p.unit ? <Text style={{ fontSize: 9, fontWeight: '700', color: C.text2 }}> {p.unit}</Text> : null}
                           </Text>
                         </View>
-                        <Text style={[st.cap8, { color: p.daysAgo <= 30 ? C.primary : C.text2, letterSpacing: 0.5 }]}>{daysAgoLabel(p.daysAgo).toUpperCase()}</Text>
+                        <Text style={[st.cap8, { color: p.daysAgo <= 30 ? C.primary : C.text2, letterSpacing: 0.5 }]}>{(sv ? agoSv(p.daysAgo) : daysAgoLabel(p.daysAgo)).toUpperCase()}</Text>
                       </View>
                     ))}
                   </View>

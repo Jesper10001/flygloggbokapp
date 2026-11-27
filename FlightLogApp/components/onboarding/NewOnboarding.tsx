@@ -6,6 +6,8 @@
 //      och går att byta på en stillsam rad.
 //   3. Betalväggen (OnboardingPaywall, oförändrad design: användarens val 2026-11-16) med en rubrik som följer svaret.
 // Sedan direkt till det man valde: skanningen, importen, starttotalerna eller dashboarden, med rundturen som förut.
+// Crew (2026-11-27, användarbeslut): Helicopter leder till "Pilot eller crew?" (steget role). Crew har ingen betalvägg:
+// farkosten → rollen → var timmarna finns (fil eller precis börjat) → crew-importen (from=onboarding) eller crew-dashboarden.
 // Den som lägger till en andra roll (returning) eller redan betalar hoppar över betalväggen.
 // Svaren sparas i settings: onboarding_hours/onboarding_paper läses av rundturens "nästa steg" (TourHost),
 // onboarding_source och onboarding_goal för senare anpassning.
@@ -21,7 +23,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { AppBackground } from '../AppBackground';
 import { useTimeFormatStore } from '../../store/timeFormatStore';
-import { useAppModeStore } from '../../store/appModeStore';
+import { useAppModeStore, homeRoute } from '../../store/appModeStore';
 import { useProfileStore, type MainRole, type SubRole, type Profile, targetForProfile } from '../../store/profileStore';
 import { useRegulationStandardStore, type RegulationStandard } from '../../store/regulationStandardStore';
 import { useFlightStore } from '../../store/flightStore';
@@ -37,15 +39,16 @@ const MUTED = '#6E8FB0';
 const SOFT = '#CFE0EE';
 const SERIF = 'Fraunces';
 
-type Step = 'craft' | 'hours' | 'paywall';
-type Craft = 'heli' | 'plane' | 'drone';
+type Step = 'craft' | 'role' | 'hours' | 'paywall';
+type Craft = 'heli' | 'plane' | 'drone' | 'crew';
 type Where = 'paper' | 'digital' | 'totals' | 'start';
-type Dest = '/import/scan' | '/import/manual' | '/import' | '/drone-import' | '/drone-import/manual';
+type Dest = '/import/scan' | '/import/manual' | '/import' | '/drone-import' | '/drone-import/manual' | '/crew-import';
 
 const IMG: Record<Craft, ImageSourcePropType> = {
   heli: require('../../assets/onboarding/heli.png'),
   plane: require('../../assets/onboarding/plane.png'),
   drone: require('../../assets/onboarding/drone.png'),
+  crew: require('../../assets/onboarding/heli.png'),
 };
 const LOCKUP = require('../../assets/onboarding/blades-lockup.png');
 
@@ -54,13 +57,17 @@ const CRAFTS: { key: Craft; title: string; desc: string }[] = [
   { key: 'plane', title: 'Airplane', desc: 'Piston, turboprop and jet.' },
   { key: 'drone', title: 'Drone', desc: 'Hobby, commercial or military.' },
 ];
+// Efter Helicopter: pilot eller besättning.
+const ROLES: { key: Craft; title: string; desc: string }[] = [
+  { key: 'heli', title: 'Pilot', desc: 'You fly the helicopter. Single and multi engine, HEMS, offshore.' },
+  { key: 'crew', title: 'Crew', desc: 'Crew chief, door gunner, hoist operator, rescue swimmer.' },
+];
 const RULES: { k: RegulationStandard; name: string }[] = [
   { k: 'easa', name: 'EASA · Part-FCL' },
   { k: 'faa', name: 'FAA · Part 61' },
   { k: 'caa', name: 'UK CAA' },
   { k: 'other', name: 'Other or none' },
 ];
-const PROGRESS: Record<Step, number> = { craft: 1, hours: 2, paywall: 3 };   // betalväggen visar inget förlopp (egen design)
 
 // Regelverket gissas ur telefonens region (USA → FAA, Storbritannien → UK CAA, EASA-länderna → EASA), annars det
 // som redan är valt. Användaren kan byta på timmarskärmen.
@@ -103,14 +110,24 @@ export default function NewOnboarding({ preview = false }: { preview?: boolean }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const pilot = craft !== 'drone';
+  const crew = craft === 'crew';
+  const pilot = craft !== 'drone' && !crew;
   const rule = RULES.find((r) => r.k === rules) ?? RULES[0];
+  const curMode = useAppModeStore((s) => s.mode);
+  // Lägger man till en loggbok (returning) visas de man inte har: den andra rollen och crew (om man inte står i crew).
+  // Lägger man till en loggbok (returning): drönaren för en pilot, piloten för en drönarpilot; crew nås via Helicopter
+  // så länge man inte redan står i crew.
   const crafts = CRAFTS.filter((c) => !returning
-    || (currentProfile?.mainRole === 'pilot-manned' ? c.key === 'drone' : c.key !== 'drone'));
+    || (currentProfile?.mainRole === 'pilot-manned' ? c.key === 'drone' || (c.key === 'heli' && curMode !== 'crew') : c.key !== 'drone'));
+  const roles = ROLES.filter((r) => !returning || (r.key === 'crew' ? curMode !== 'crew' : currentProfile?.mainRole !== 'pilot-manned'));
+  const heliPath = craft === 'heli' || craft === 'crew';
+  const segs = heliPath && !crew ? 4 : 3;       // helikopterpilot: farkost, roll, timmar, betalvägg; crew: farkost, roll, timmar
+  const stepNo = step === 'craft' ? 1 : step === 'role' ? 2 : step === 'hours' ? (heliPath ? 3 : 2) : segs;
   const tap = () => { Haptics.selectionAsync().catch(() => {}); };
 
   // Vart svaret leder efter betalväggen. Pappersboken utan skanning → starttotalerna.
   const destFor = (w: Where | null): Dest | undefined => {
+    if (crew) return w === 'digital' ? '/crew-import' : undefined;
     if (w === 'paper') return pilot && SCAN_OPEN ? '/import/scan' : pilot ? '/import/manual' : '/drone-import/manual';
     if (w === 'digital') return pilot ? '/import' : '/drone-import';
     if (w === 'totals') return pilot ? '/import/manual' : '/drone-import/manual';
@@ -119,7 +136,14 @@ export default function NewOnboarding({ preview = false }: { preview?: boolean }
 
   const pickCraft = (k: Craft) => {
     tap();
-    if (craft && (craft === 'drone') !== (k === 'drone')) setWhere(null);
+    if (craft && craft !== k && !(k === 'heli' && craft === 'crew')) setWhere(null);
+    setCraft(k);
+    // Helicopter → välj pilot eller crew först.
+    timers.current.push(setTimeout(() => setStep(k === 'heli' ? 'role' : 'hours'), 260));
+  };
+  const pickRole = (k: Craft) => {
+    tap();
+    if (craft !== k) setWhere(null);
     setCraft(k);
     timers.current.push(setTimeout(() => setStep('hours'), 260));
   };
@@ -128,7 +152,8 @@ export default function NewOnboarding({ preview = false }: { preview?: boolean }
   const pickWhere = async (w: Where | null) => {
     tap();
     setWhere(w);
-    if (returning || paying) { finalize(w); return; }
+    // Crew hoppar alltid över betalväggen (användarbeslut 2026-11-27).
+    if (crew || returning || paying) { finalize(w); return; }
     let list = plans;
     if (list === null && plansPromise.current) {
       setWaiting(true);
@@ -144,6 +169,17 @@ export default function NewOnboarding({ preview = false }: { preview?: boolean }
     if (preview) { if (dest) router.replace(dest as any); else router.back(); return; }
     try {
       if (!craft) { router.replace('/(tabs)'); return; }
+      if (crew) {
+        // Crew rör inte en befintlig profil. Ny användare: helikopterprofil som grund, så att pilotläget fungerar om
+        // man byter dit senare (crew-läget läser den aldrig). Ingen rundtur finns för crew.
+        if (!useProfileStore.getState().profile) await useProfileStore.getState().setProfile({ mainRole: 'pilot-manned', subRole: 'rotary' });
+        await setSetting('onboarding_source', w && w !== 'start' ? `crew:${w}` : 'crew');
+        await useAppModeStore.getState().setMode('crew');
+        await setSetting('has_onboarded', '1');
+        await new Promise((r) => setTimeout(r, 100));
+        if (dest) router.replace(`${dest}?from=onboarding` as any); else router.replace(homeRoute('crew') as any);
+        return;
+      }
       const mainRole: MainRole = pilot ? 'pilot-manned' : 'pilot-unmanned';
       const subRole: SubRole = pilot ? (craft === 'heli' ? 'rotary' : 'fixed') : 'commercial';
       const profile: Profile = { mainRole, subRole };
@@ -175,20 +211,20 @@ export default function NewOnboarding({ preview = false }: { preview?: boolean }
     : where === 'start' ? ['Start your logbook the right way.', 'Every hour counts. From day one.']
     : ['Your whole flying life in one logbook.', craft === 'plane' ? 'From short hops to long cross-countries.' : 'From local circuits to long cross-countries.'];
 
-  const showBack = step === 'hours';
+  const showBack = step === 'hours' || step === 'role';
 
   return (
     <View style={{ flex: 1, backgroundColor: '#0A1628' }}>
       <AppBackground />
-      {step === 'hours' ? (
+      {step === 'hours' || step === 'role' ? (
         <View style={[s.top, { paddingTop: insets.top + 6 }]}>
           {showBack ? (
-            <Pressable onPress={() => setStep('craft')} style={s.icon} hitSlop={6} accessibilityRole="button" accessibilityLabel="Back">
+            <Pressable onPress={() => setStep(step === 'hours' && heliPath ? 'role' : 'craft')} style={s.icon} hitSlop={6} accessibilityRole="button" accessibilityLabel="Back">
               <Ionicons name="chevron-back" size={22} color={SOFT} />
             </Pressable>
           ) : <View style={s.icon} />}
-          <View style={s.segs} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 3, now: PROGRESS[step] }}>
-            {[1, 2, 3].map((n) => <View key={n} style={[s.seg, n <= PROGRESS[step] && s.segOn]} />)}
+          <View style={s.segs} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: segs, now: stepNo }}>
+            {Array.from({ length: segs }, (_, i) => i + 1).map((n) => <View key={n} style={[s.seg, n <= stepNo && s.segOn]} />)}
           </View>
           {preview
             ? <Pressable onPress={() => router.back()} style={s.icon} hitSlop={6} accessibilityRole="button" accessibilityLabel="Close the preview">
@@ -209,16 +245,18 @@ export default function NewOnboarding({ preview = false }: { preview?: boolean }
                 </Pressable>
               ) : null}
             </View>
-            <Text style={[s.h1, { marginTop: 40 }]}>{returning ? 'Add another logbook.' : 'One logbook for every pilot.'}</Text>
+            <Text style={[s.h1, { marginTop: 40 }]}>{returning ? 'Add another logbook.' : 'One logbook for everyone who flies.'}</Text>
             <Text style={s.sub}>{returning ? 'Your other logbook stays as it is.' : 'What do you fly? Blades sets up the right logbook for it.'}</Text>
             <View style={{ gap: 12, marginTop: 26 }}>
               {crafts.map((c) => (
-                <Pressable key={c.key} onPress={() => pickCraft(c.key)} style={({ pressed }) => [s.tile, (craft === c.key || pressed) && s.tileOn]}
+                <Pressable key={c.key} onPress={() => pickCraft(c.key)} style={({ pressed }) => [s.tile, (craft === c.key || (c.key === 'heli' && heliPath) || pressed) && s.tileOn]}
                   accessibilityRole="button" accessibilityLabel={`${c.title}. ${c.desc}`}>
-                  <Image source={IMG[c.key]} style={s.tileImg} resizeMode="contain" />
+                  <View style={s.tileImgBox}>
+                    <Image source={IMG[c.key]} style={s.tileImg} resizeMode="contain" />
+                  </View>
                   <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
                     <Text style={s.tileTitle}>{c.title}</Text>
-                    <Text style={s.tileDesc}>{c.desc}</Text>
+                    <Text style={s.tileDesc}>{c.key === 'heli' ? 'Pilot or crew. HEMS, offshore, military.' : c.desc}</Text>
                   </View>
                   <Ionicons name="chevron-forward" size={18} color={MUTED} />
                 </Pressable>
@@ -231,11 +269,39 @@ export default function NewOnboarding({ preview = false }: { preview?: boolean }
           </View>
         ) : null}
 
+        {step === 'role' ? (
+          <View style={{ flex: 1, paddingTop: insets.top + 64, paddingHorizontal: 22, paddingBottom: insets.bottom + 14 }}>
+            <Text style={s.h1}>Do you fly it, or crew it?</Text>
+            <Text style={s.sub}>Pilots and crew get different logbooks. You can add the other one later.</Text>
+            <View style={{ gap: 12, marginTop: 26 }}>
+              {roles.map((r) => (
+                <Pressable key={r.key} onPress={() => pickRole(r.key)} style={({ pressed }) => [s.tile, (craft === r.key || pressed) && s.tileOn]}
+                  accessibilityRole="button" accessibilityLabel={`${r.title}. ${r.desc}`}>
+                  <View style={s.tileImgBox}>
+                    <Image source={IMG.heli} style={s.tileImg} resizeMode="contain" />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                    <Text style={s.tileTitle}>{r.title}</Text>
+                    <Text style={s.tileDesc}>{r.desc}</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={MUTED} />
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
+
         {step === 'hours' ? (
           <View style={{ flex: 1 }}>
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: insets.top + 64, paddingHorizontal: 22, paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
-              <Text style={s.h1}>Where are your hours today?</Text>
+              <Text style={s.h1}>{crew ? 'Where are your crew hours today?' : 'Where are your hours today?'}</Text>
               <Text style={s.sub}>Blades brings them in, so your totals are right from the first day.</Text>
+              {crew ? (
+                <View style={{ gap: 10, marginTop: 22 }}>
+                  <Row icon="file-document-outline" title="In a spreadsheet or another logbook" desc="Import a CSV or Excel file and check it before it is saved." onPress={() => pickWhere('digital')} />
+                  <Row icon="plus-circle-outline" title="I'm just starting" desc="Your crew logbook starts at zero." onPress={() => pickWhere('start')} />
+                </View>
+              ) : (
               <View style={{ gap: 10, marginTop: 22 }} pointerEvents={waiting ? 'none' : 'auto'}>
                 {pilot ? (
                   <Row icon="book-open-variant" title="In a paper logbook"
@@ -246,8 +312,10 @@ export default function NewOnboarding({ preview = false }: { preview?: boolean }
                 <Row icon="pencil-outline" title="I'll type in my totals" desc="Enter the hours you have so far." onPress={() => pickWhere('totals')} />
                 <Row icon="plus-circle-outline" title="I'm just starting" desc="Your logbook starts at zero." onPress={() => pickWhere('start')} />
               </View>
+              )}
             </ScrollView>
             <View style={{ paddingHorizontal: 22, paddingBottom: insets.bottom + 10, gap: 6 }}>
+              {crew ? <Text style={[s.fine, { fontSize: 12.5, marginBottom: 4 }]}>Your crew logbook is kept apart from pilot hours.</Text> : null}
               {pilot ? (
                 <View style={s.rules}>
                   <Text style={{ fontSize: 13, color: SUB }}>Rules</Text>
@@ -299,7 +367,8 @@ const s = StyleSheet.create({
   fine: { textAlign: 'center', fontSize: 13, lineHeight: 19, color: MUTED },
   tile: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 112, paddingRight: 16, borderRadius: 20, backgroundColor: 'rgba(15,30,58,0.6)', borderWidth: 1, borderColor: 'rgba(127,168,200,0.18)', overflow: 'hidden' },
   tileOn: { borderColor: CYAN, backgroundColor: 'rgba(0,200,232,0.08)' },
-  tileImg: { width: 124, height: 124, marginLeft: -8 },
+  tileImgBox: { width: 118, height: 112 },
+  tileImg: { position: 'absolute', left: -8, top: -6, width: 124, height: 124 },
   tileTitle: { fontFamily: SERIF, fontSize: 22, fontWeight: '600', color: '#FFFFFF' },
   tileDesc: { fontSize: 13, lineHeight: 18, color: SUB },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 72, paddingVertical: 12, paddingLeft: 16, paddingRight: 14, borderRadius: 16, backgroundColor: 'rgba(15,30,58,0.6)', borderWidth: 1, borderColor: 'rgba(127,168,200,0.18)' },

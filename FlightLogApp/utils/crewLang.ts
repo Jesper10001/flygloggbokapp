@@ -22,6 +22,7 @@ const SV: Record<string, string> = {
   'winch': 'Vinsch', 'operator': 'Operatör', 'hoist operator': 'Vinschoperatör', 'rescue swimmer': 'Ytbärgare',
   'dust off': 'Sjuktransport', 'cargo': 'Last', 'sling load': 'Hänglast',
   // Landningar (2026-11-27): dag = Dag, mörker = Mörker; snö och stöttning (pinnacle).
+  'night': 'Mörker', 'formation': 'Förband', // profilerna och loggbokens filter (2026-11-27)
   'landings': 'Landningar', 'landing': 'Landning', 'snow': 'Snö', 'pinnacle': 'Stöttning',
   'landing day': 'Landning dag', 'landing night': 'Landning mörker', 'snow day': 'Snö dag', 'snow night': 'Snö mörker',
   'pinnacle day': 'Stöttning dag', 'pinnacle night': 'Stöttning mörker', 'of which': 'Varav',

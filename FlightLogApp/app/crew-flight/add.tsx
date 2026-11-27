@@ -476,35 +476,6 @@ export default function CrewLogFlightScreen() {
               </View>
             );
           })}
-          <View style={{ marginTop: 4 }}>
-            <Text style={st.cardFieldLabel}>Remarks</Text>
-            <TextInput value={form.remarks} onChangeText={(v) => set('remarks', v)} placeholder="Optional" placeholderTextColor={Colors.textMuted}
-              multiline style={st.remarks} />
-          </View>
-          {/* Bild / video (= pilotens Media): förhandsvisning med ✕, annars två knappar */}
-          <View style={{ marginTop: 4 }}>
-            <Text style={st.cardFieldLabel}>Photo / video</Text>
-            {form.media ? (
-              <View>
-                {form.mediaType === 'video'
-                  ? <FlightVideo uri={form.media} style={{ width: '100%', height: 180, borderRadius: 12 }} contentFit="cover" loop muted autoPlay />
-                  : <Image source={{ uri: form.media }} style={{ width: '100%', height: 180, borderRadius: 12 }} resizeMode="cover" />}
-                <TouchableOpacity onPress={() => setForm((p) => ({ ...p, media: '', mediaType: 'image' }))} accessibilityLabel="Remove photo"
-                  style={{ position: 'absolute', top: 8, right: 8, width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' }}>
-                  <Ionicons name="close" size={16} color="#fff" />
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                {(['image', 'video'] as const).map((t) => (
-                  <TouchableOpacity key={t} style={st.mediaBtn} onPress={() => pickMedia(t)} activeOpacity={0.75}>
-                    <Ionicons name={t === 'video' ? 'videocam-outline' : 'image-outline'} size={16} color={Colors.textMuted} />
-                    <Text style={{ color: Colors.textMuted, fontSize: 13, fontWeight: '600' }}>{t === 'video' ? 'Video' : 'Image'}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            )}
-          </View>
         </View>
 
         {/* ── Landings (2026-11-27, pilotens Take-off / landing-chip): dag/mörker, varav snö och stöttning ── */}
@@ -541,6 +512,39 @@ export default function CrewLogFlightScreen() {
               </View>
             </View>
           ))}
+        </View>
+
+        {/* ── Remarks + Photo / video: egen sektion längst ner, under Landings (användarbeslut 2026-11-27) ── */}
+        <View style={[st.card, { gap: 10, marginBottom: 12 }]}>
+          <View>
+            <Text style={st.cardFieldLabel}>Remarks</Text>
+            <TextInput value={form.remarks} onChangeText={(v) => set('remarks', v)} placeholder="Optional" placeholderTextColor={Colors.textMuted}
+              multiline style={st.remarks} />
+          </View>
+          {/* Bild / video (= pilotens Media): förhandsvisning med ✕, annars två knappar */}
+          <View style={{ marginTop: 4 }}>
+            <Text style={st.cardFieldLabel}>Photo / video</Text>
+            {form.media ? (
+              <View>
+                {form.mediaType === 'video'
+                  ? <FlightVideo uri={form.media} style={{ width: '100%', height: 180, borderRadius: 12 }} contentFit="cover" loop muted autoPlay />
+                  : <Image source={{ uri: form.media }} style={{ width: '100%', height: 180, borderRadius: 12 }} resizeMode="cover" />}
+                <TouchableOpacity onPress={() => setForm((p) => ({ ...p, media: '', mediaType: 'image' }))} accessibilityLabel="Remove photo"
+                  style={{ position: 'absolute', top: 8, right: 8, width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name="close" size={16} color="#fff" />
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {(['image', 'video'] as const).map((t) => (
+                  <TouchableOpacity key={t} style={st.mediaBtn} onPress={() => pickMedia(t)} activeOpacity={0.75}>
+                    <Ionicons name={t === 'video' ? 'videocam-outline' : 'image-outline'} size={16} color={Colors.textMuted} />
+                    <Text style={{ color: Colors.textMuted, fontSize: 13, fontWeight: '600' }}>{t === 'video' ? 'Video' : 'Image'}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+          </View>
         </View>
 
         <TouchableOpacity style={[st.saveBtn, (!form.min || saving) && { opacity: 0.45 }]} onPress={save} disabled={saving} activeOpacity={0.85}>
