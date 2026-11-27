@@ -28,6 +28,8 @@ import { parseCrew, type CrewFlight } from '../../db/crew';
 import { fmtHM, type TypeStat } from '../../utils/crewStats';
 import { crewPreset, crewSpec, crewTypeKey, type CrewAircraftPreset } from '../../constants/crewAircraft';
 import { CrewAddAircraft } from './CrewAddAircraft';
+import { FleetSpecInfoButton, type SpecRow } from '../FleetSpecInfo';
+import { fillAllPresetGaps } from '../../services/crewPresetFill';
 import { PhotoCreditLabel } from '../PhotoCreditLabel';
 import { ensureAircraftCutout } from '../../services/aircraftCutout';
 import { cardTouchProps, fleetScrollProps, useFleetHoldOpacity } from '../logbook-page/fleetHold';
@@ -170,6 +172,9 @@ function CrewFleet({ headerRight }: { headerRight: React.ReactNode }) {
   const tabSpace = useTabBarSpace();
   const [page, setPage] = useState(0);
   const [adding, setAdding] = useState(false);
+  const loadAircraft = useCrewFlightStore((s) => s.loadAircraft);
+  // Förval som lades till innan luckorna fylldes (t.ex. HKP 16 från notes 251) kompletteras när Fleet visas.
+  useEffect(() => { fillAllPresetGaps(fleet).then((ok) => { if (ok) loadAircraft(); }).catch(() => {}); }, [fleet.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // Typer man har flygtid i + typer man lagt till (Add aircraft → List/Search, även utan timmar). Specen kommer ur
   // crew-flottan (db/crewAircraft) eller förvalen; "HKP16" och "HKP 16" räknas som samma typ. Senast flugen först,
   // tillagda utan flygningar sist (senast tillagd först).
@@ -270,6 +275,18 @@ function TypeCard({ t, preset, accent }: { t: TypeStat; preset: CrewAircraftPres
   const imgH = imgW / (aspect || 1.5);
   const imgStyle = { position: 'absolute' as const, left: -(cw * (ZOOM - 1)) / 2, top: -Math.max(0, imgH - BANNER_H) * 0.42, width: imgW, height: imgH };
 
+  // Info-knappen: förvalets värden med källa, dina egna (HKP 15), smart searchens AI-uppskattningar i luckorna,
+  // eller saknas. En typ tillagd via Search har bara AI-värden.
+  const base = crewPreset(t.type);
+  const fromList = !!(base && preset && preset.source === base.source);
+  const specRows: SpecRow[] = preset ? ([
+    ['VNE', 'vneKt'], ['Cruise', 'cruiseKt'], ['Ceiling', 'ceilingFt'], ['MTOW', 'mtowKg'], ['Empty', 'emptyKg'],
+    ['Fuel', 'fuelL'], ['Range', 'rangeNm'], ['Endurance', 'enduranceH'], ['Consumption', 'consumption'],
+  ] as const).map(([label, k]) => ({
+    label,
+    status: fromList && Number(base![k]) > 0 ? (base!.userFields?.includes(k) ? 'user' : 'source') : Number(preset[k]) > 0 ? 'ai' : 'missing',
+  })) : [];
+
   // Samma fält, ordning och talformat som pilotens FleetCard (2026-11-27): VNE/Cruise/Ceiling, MTOW/Empty/Fuel,
   // Range/Endurance/Consumption. 0 = ingen källa → "—".
   const n = (v: number, d = 0) => (v ? v.toLocaleString('en-US', { maximumFractionDigits: d }) : '');
@@ -348,6 +365,8 @@ function TypeCard({ t, preset, accent }: { t: TypeStat; preset: CrewAircraftPres
             <Text style={{ fontFamily: FONT_MONO, fontSize: 8.5, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: Colors.textMuted }}>Last flown</Text>
             <Text style={{ fontFamily: FONT_MONO, fontSize: 11, fontWeight: '700', color: Colors.textSecondary, marginTop: 2 }}>{fmtDay(t.last)}</Text>
           </View>
+          {preset ? <FleetSpecInfoButton rows={specRows} editable={false} accent={accent}
+            uses={[['All fields', 'Shown on the card for reference. The crew logbook does not calculate with them.']]} /> : null}
         </View>
       </View>
     </View>

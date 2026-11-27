@@ -17,6 +17,7 @@ import { hasAiConsent } from '../../services/aiConsent';
 import { hasTokenQuota } from '../../utils/tokenGate';
 import { parseCredit } from '../../utils/photoCredit';
 import { FONT_SERIF, FONT_MONO } from '../logbook-page/tokens';
+import { fillPresetGaps } from '../../services/crewPresetFill';
 
 type Step = 'choose' | 'list';
 
@@ -49,6 +50,8 @@ export function CrewAddAircraft({ visible, onClose, onAdded }: {
     await loadAircraft();
     onClose();
     done(p.type);
+    // Luckorna (fält utan källa) fylls med smart search i bakgrunden, som när piloten lägger till en farkost.
+    fillPresetGaps(p.type).then((ok) => { if (ok) loadAircraft(); }).catch(() => {});
   };
 
   const openSearch = () => {

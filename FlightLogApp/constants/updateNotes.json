@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 254,
+      "date": "2026-11-27",
+      "notes": [
+        "New: An info button on Fleet cards shows where each spec comes from (published source, your value or AI estimate) and what the app uses it for.",
+        "Improved: Values you change with the pencil on a Fleet card are kept, even when specs are fetched again.",
+        "Improved: HKP 14, 15 and 16 in the crew list get every field filled, with smart search covering what no source publishes."
+      ]
+    },
+    {
       "id": 253,
       "date": "2026-11-27",
       "notes": [

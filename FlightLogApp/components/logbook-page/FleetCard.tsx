@@ -12,6 +12,7 @@ import type { AircraftRegistryEntry } from '../../db/flights';
 import { getAllAircraftTypes, getRegistrationsForType, updateAircraftFleetFields, persistAircraftFleetLookup, deleteRegistrationFromRegistry, deleteAircraftType, renameAircraftType, renameRegistration } from '../../db/flights';
 import { enrichAircraftFleet } from '../../services/aircraftLookup';
 import { similarGroups } from '../../services/registrationTwins';
+import { FleetSpecInfoButton, type SpecRow } from '../FleetSpecInfo';
 import { syncRegistrations, getKeptSimilar, keepSimilar } from '../../db/registrationTwins';
 import { isAiConsentError } from '../../services/aiConsent';
 import { useTourStore } from '../../store/tourStore';
@@ -167,11 +168,18 @@ export function FleetCard({ ac, accent, onSaved }: {
       const nv = val.trim().toUpperCase();
       if (nv && nv !== oldReg.toUpperCase()) await renameRegistration(oldReg, nv);
     }
-    if (!merging) await updateAircraftFleetFields(target, {
-      vne: parseFloat(s.vne) || 0, cruise_speed_kts: parseInt(s.cruise) || 0, ceiling_ft: parseInt(s.ceiling) || 0,
-      mtow: parseFloat(s.mtow) || 0, empty_weight_kg: parseFloat(s.empty) || 0, fuel_capacity_l: parseFloat(s.fuel) || 0,
-      range_nm: parseFloat(s.range) || 0, endurance_h: parseFloat(s.endur) || 0, fuel_burn: parseFloat(s.consum) || 0,
-    });
+    if (!merging) {
+      const next = {
+        vne: parseFloat(s.vne) || 0, cruise_speed_kts: parseInt(s.cruise) || 0, ceiling_ft: parseInt(s.ceiling) || 0,
+        mtow: parseFloat(s.mtow) || 0, empty_weight_kg: parseFloat(s.empty) || 0, fuel_capacity_l: parseFloat(s.fuel) || 0,
+        range_nm: parseFloat(s.range) || 0, endurance_h: parseFloat(s.endur) || 0, fuel_burn: parseFloat(s.consum) || 0,
+      };
+      // Fält man ändrat själv minns (user_fields): info-knappen visar dem som "Your value" och smart search skriver
+      // aldrig över dem.
+      const own = new Set((ac.user_fields || '').split(',').filter(Boolean));
+      for (const k of Object.keys(next) as (keyof typeof next)[]) if (next[k] !== (Number((ac as any)[k]) || 0)) own.add(k);
+      await updateAircraftFleetFields(target, { ...next, user_fields: [...own].join(',') });
+    }
     setRegEdits({});
     setRegs(await getRegistrationsForType(target));
     setEditing(false);
@@ -249,6 +257,13 @@ export function FleetCard({ ac, accent, onSaved }: {
   const imgW = cw * ZOOM;
   const imgH = imgW / (aspect || 1.5);
   const imgStyle = { position: 'absolute' as const, left: -(cw * (ZOOM - 1)) / 2, top: -Math.max(0, imgH - BANNER_H) * 0.42, width: imgW, height: imgH };
+
+  // Ursprung per fält: ändrat med pennan = ditt, annars från smart search (AI), tomt = saknas.
+  const ownFields = new Set((ac.user_fields || '').split(',').filter(Boolean));
+  const specRows: SpecRow[] = ([
+    ['VNE', 'vne'], ['Cruise', 'cruise_speed_kts'], ['Ceiling', 'ceiling_ft'], ['MTOW', 'mtow'], ['Empty', 'empty_weight_kg'],
+    ['Fuel', 'fuel_capacity_l'], ['Range', 'range_nm'], ['Endurance', 'endurance_h'], ['Consumption', 'fuel_burn'],
+  ] as const).map(([label, k]) => ({ label, status: ownFields.has(k) ? 'user' : (Number((ac as any)[k]) || 0) > 0 ? 'ai' : 'missing' }));
 
   const SPEC_GROUPS = [
     { g: 'Performance', items: [
@@ -466,6 +481,8 @@ export function FleetCard({ ac, accent, onSaved }: {
               <Text style={{ fontFamily: FONT_MONO, fontSize: 9, fontWeight: '800', letterSpacing: 0.4, textTransform: 'uppercase', color: Colors.danger }}>Remove type</Text>
             </TouchableOpacity>
           ) : null}
+          {/* Info: varifrån värdena kommer (AI-uppskattning, ditt värde, saknas) och vad de används till */}
+          {!editing ? <FleetSpecInfoButton rows={specRows} editable accent={accent} style={{ marginRight: 8 }} /> : null}
           <TouchableOpacity onPress={() => (editing ? savePerf() : setEditing(true))} activeOpacity={0.8}
             style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: editing ? accent : Colors.elevated, borderWidth: 1, borderColor: editing ? accent : Colors.border, alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name={editing ? 'checkmark' : 'create-outline'} size={15} color={editing ? Colors.background : Colors.textSecondary} />

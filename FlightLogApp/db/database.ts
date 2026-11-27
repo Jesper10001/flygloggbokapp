@@ -466,6 +466,9 @@ async function runMigrations(db: SqliteDb): Promise<void> {
   await addColumnIfMissingOnTable(db, 'aircraft_registry', 'fuel_capacity_l', 'REAL NOT NULL DEFAULT 0');
   await addColumnIfMissingOnTable(db, 'aircraft_registry', 'range_nm', 'REAL NOT NULL DEFAULT 0');
   await addColumnIfMissingOnTable(db, 'aircraft_registry', 'cutout_url', "TEXT NOT NULL DEFAULT ''");
+  // Fleet-fält användaren själv ändrat med pennan (2026-11-27), kommaseparerat (vne,cruise_speed_kts,…). Info-knappen
+  // visar dem som "Your value", och smart search skriver aldrig över dem.
+  await addColumnIfMissingOnTable(db, 'aircraft_registry', 'user_fields', "TEXT NOT NULL DEFAULT ''");
   // Flygplansfamilj (services/aircraftFamily.ts): varianter av samma modell (EC135T1, EC135T2) delar familj
   // ("EC135"). '' = egen typ. family_locked = 1: användaren har valt familjen själv (eller "egen typ"), så den
   // räknas inte om automatiskt.

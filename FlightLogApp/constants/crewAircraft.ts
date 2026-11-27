@@ -17,6 +17,7 @@ export type CrewAircraftPreset = {
   engines: string; ceilingFt: number; rangeNm: number; enduranceH: number;
   // Samma fält som pilotens Fleet-kort (2026-11-27): bränslekapacitet i liter och förbrukning (enhet l/h eller kg/h).
   fuelL: number; consumption: number; consumptionUnit: string;
+  userFields?: string[]; // fält med användarens egna värden (info-knappen visar dem som "Your value")
 };
 
 export const CREW_AIRCRAFT: CrewAircraftPreset[] = [
@@ -47,7 +48,7 @@ export const CREW_AIRCRAFT: CrewAircraftPreset[] = [
     engines: '2 × 418 kW', ceilingFt: 18373, rangeNm: 503, enduranceH: 3,
     // Bränslekapacitet och förbrukning: ingen källa för AW109 Power/LUH (Wikipedia saknar fälten, Leonardos
     // siffror gäller Trekker med tre tankval) → 0 tills ett källvärde finns.
-    fuelL: 0, consumption: 0, consumptionUnit: 'l/h',
+    fuelL: 0, consumption: 0, consumptionUnit: 'l/h', userFields: ['cruiseKt', 'enduranceH'],
   },
   {
     type: 'HKP 16', model: 'UH-60M', maker: 'Sikorsky',
@@ -87,7 +88,15 @@ export function crewSpec(type: string, added: CrewAircraftPreset[]): CrewAircraf
   const preset = crewPreset(type);
   // Lades typen till ur listan (samma källa som förvalet) gäller alltid förvalets aktuella värden, så rättade
   // eller kompletterade specar når även den som lade till typen tidigare. Sökta typer behåller sina egna.
-  if (a && preset && a.source === preset.source) return preset;
+  // Fält utan källa i förvalet (0) tar smart searchens värde ur raden (services/crewPresetFill), som i pilotens Fleet.
+  if (a && preset && a.source === preset.source) {
+    const out: CrewAircraftPreset = { ...preset };
+    for (const k of ['cruiseKt', 'vneKt', 'mtowKg', 'emptyKg', 'fuelL', 'ceilingFt', 'rangeNm', 'enduranceH', 'consumption'] as const) {
+      if (!(Number(preset[k]) > 0) && Number(a[k]) > 0) out[k] = Number(a[k]);
+    }
+    if (!(preset.consumption > 0) && a.consumption > 0 && a.consumptionUnit) out.consumptionUnit = a.consumptionUnit;
+    return out;
+  }
   return a ?? preset;
 }
 export const crewTypeKey = norm;
