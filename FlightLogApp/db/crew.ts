@@ -45,6 +45,7 @@ export type CrewFlight = {
   imc: number;            // instrumenttid (villkor, som night/nvg)
   t_pax: number; t_troop: number; t_patrol: number; t_police: number; // Transport
   t_door: number; t_mks: number;   // Skytte: dörrskytte, prickskytte
+  t_rope: number;                  // Firning (rappel, fast rope, ladder, FRIES) som del av passet
   t_medical: number;               // Sjuktransport (även utan patient)
   t_sling: number; t_bambi: number; // Last: hänglast, brandbalja
   door_blank: number; mks_blank: number; // 1 = skotten var lös ammunition
@@ -58,13 +59,19 @@ export type CrewFlight = {
 export type CrewFlightInput = Omit<CrewFlight, 'id' | 'created_at' | 'updated_at'>;
 
 /** Uppdragstiderna (decimaltimmar), i samma ordning som i Log flight. */
-export const MISSION_TIME_COLS = ['t_pax', 't_troop', 't_patrol', 't_police', 't_door', 't_mks', 't_medical', 't_sling', 't_bambi'] as const;
+export const MISSION_TIME_COLS = ['t_pax', 't_troop', 't_patrol', 't_police', 't_door', 't_mks', 't_rope', 't_medical', 't_sling', 't_bambi'] as const;
 export type MissionTimeCol = typeof MISSION_TIME_COLS[number];
 /** Tomma värden för de nya fälten (CSV-importen och andra som bygger en rad från grunden). */
 export const CREW_EXTRA_ZERO = {
-  imc: 0, t_pax: 0, t_troop: 0, t_patrol: 0, t_police: 0, t_door: 0, t_mks: 0, t_medical: 0, t_sling: 0, t_bambi: 0,
+  imc: 0, t_pax: 0, t_troop: 0, t_patrol: 0, t_police: 0, t_door: 0, t_mks: 0, t_rope: 0, t_medical: 0, t_sling: 0, t_bambi: 0,
   door_blank: 0, mks_blank: 0, pass_kind: '',
 };
+/** En tom crew-rad (alla fält noll/tomma); källan anges av den som skapar raden. */
+export const emptyCrewFlight = (): CrewFlightInput => ({
+  date: '', aircraft_type: '', registration: '', dep_place: '', arr_place: '', total_time: 0, night: 0, nvg: 0, training: 0, formation: 0, formation_pos: '', formation_no: 0, formation_size: 0,
+  role: '', seat: '', crew: '', marksman_rounds: 0, live_rounds: 0, rappels: 0, fast_ropes: 0, ladders: 0, fries: 0, ld_day: 0, ld_night: 0, ld_snow_day: 0, ld_snow_night: 0, ld_pin_day: 0, ld_pin_night: 0,
+  hoist_operator: 0, hoist_swimmer: 0, casevac: 0, medevac: 0, sling_loads: 0, bambi_drops: 0, photo_uri: '', media_type: 'image', day_part: '', remarks: '', source: 'manual', ...CREW_EXTRA_ZERO,
+});
 /** Syften där passet räknas som övning (training = 1); Insats och Helibeg är skarpa. */
 export const isTrainingKind = (k: string) => ['TRAINING', 'EXERCISE', 'INSTRUCTOR', 'STUDENT', 'CHECK'].includes(k);
 
@@ -145,10 +152,10 @@ export async function getCrewFlightCount(): Promise<number> {
 
 /** Underlag för dashboardens Flight load, samma beräkning som pilot- och drönarläget. */
 export function getCrewStressHours(): Promise<StressHours> {
-  return computeStressHours('crew_flights', '1 = 1');
+  return computeStressHours('crew_flights', "source != 'backfill'");
 }
 export function getCrewStressDaily(): Promise<Record<string, number>> {
-  return loadDailyHours('crew_flights', '1 = 1');
+  return loadDailyHours('crew_flights', "source != 'backfill'");
 }
 
 /** Antal importerade flygningar (Settings → "Remove imported flights"). */

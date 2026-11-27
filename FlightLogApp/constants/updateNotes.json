@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 261,
+      "date": "2026-11-27",
+      "notes": [
+        "New: Backfill missing hours in the crew logbook, and importing a file can add its older hours as previous experience.",
+        "New: Edit or remove a crew aircraft with the pencil on its Fleet card, and log rope work as part of the flight.",
+        "Improved: More Swedish in crew Log flight when Swedish is chosen."
+      ]
+    },
+    {
       "id": 260,
       "date": "2026-11-27",
       "notes": [

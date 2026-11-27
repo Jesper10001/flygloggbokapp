@@ -2,6 +2,7 @@
 // aircraft = crew-flottan man lagt till (db/crewAircraft), aldrig pilotens flotta.
 import { create } from 'zustand';
 import { getCrewFlights, type CrewFlight } from '../db/crew';
+import { syncCrewBackfillDate } from '../db/crewBackfill';
 import { getCrewAircraft } from '../db/crewAircraft';
 import { crewStats, type CrewStats } from '../utils/crewStats';
 import type { CrewAircraftPreset } from '../constants/crewAircraft';
@@ -24,6 +25,8 @@ export const useCrewFlightStore = create<CrewFlightStore>((set) => ({
   load: async () => {
     useCrewLang.getState().load(); // crew-språket (General i crew-Settings)
     try {
+      // Backfill-raden ligger alltid dagen före första flygningen (flyttas efter import/tidigare pass).
+      await syncCrewBackfillDate().catch(() => {});
       const [flights, aircraft] = await Promise.all([getCrewFlights(), getCrewAircraft().catch(() => [] as CrewAircraftPreset[])]);
       set({ flights, stats: crewStats(flights), aircraft, loaded: true });
     } catch {

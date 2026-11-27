@@ -8,7 +8,7 @@ type F = {
   night: number; nvg: number; formation: number; formation_pos: string; formation_no?: number;
   marksman_rounds: number; live_rounds: number; rappels: number; fast_ropes: number; ladders?: number; fries?: number;
   hoist_operator?: number; hoist_swimmer?: number; casevac?: number; medevac?: number; sling_loads?: number; bambi_drops?: number;
-  t_pax?: number; t_troop?: number; t_patrol?: number; t_police?: number; t_door?: number; t_mks?: number; t_medical?: number; t_sling?: number; t_bambi?: number;
+  t_pax?: number; t_troop?: number; t_patrol?: number; t_police?: number; t_door?: number; t_mks?: number; t_rope?: number; t_medical?: number; t_sling?: number; t_bambi?: number;
 };
 export type CrewHighlight = {
   main: { value: string; label: string; short: string; color: string } | null;
@@ -65,7 +65,7 @@ const MISSION_GROUPS: { name: string; subs: [string, (f: F) => number][] }[] = [
   // Transport har bara tid; övriga räknas som genomförda med antal ELLER tid (2026-11-27, importerade pass saknar ofta antal).
   { name: 'Transport', subs: [['Pax', (f) => n(f.t_pax)], ['Troops', (f) => n(f.t_troop)], ['Patrol', (f) => n(f.t_patrol)], ['Police', (f) => n(f.t_police)]] },
   { name: 'Fire', subs: [['Marksman', (f) => n(f.marksman_rounds) + n(f.t_mks)], ['Door gunnery', (f) => n(f.live_rounds) + n(f.t_door)]] },
-  { name: 'Rope', subs: [['Rappel', (f) => n(f.rappels)], ['Fast rope', (f) => n(f.fast_ropes)], ['Ladder', (f) => n(f.ladders)], ['FRIES', (f) => n(f.fries)]] },
+  { name: 'Rope', subs: [['Rappel', (f) => n(f.rappels)], ['Fast rope', (f) => n(f.fast_ropes)], ['Ladder', (f) => n(f.ladders)], ['FRIES', (f) => n(f.fries)], ['Rope', (f) => (n(f.rappels) + n(f.fast_ropes) + n(f.ladders) + n(f.fries) ? 0 : n(f.t_rope))]] },
   { name: 'Winch', subs: [['Hoist operator', (f) => n(f.hoist_operator)], ['Rescue swimmer', (f) => n(f.hoist_swimmer)]] },
   { name: 'Dust off', subs: [['CASEVAC', (f) => n(f.casevac)], ['MEDEVAC', (f) => n(f.medevac)], ['Medical', (f) => (n(f.casevac) + n(f.medevac) ? 0 : n(f.t_medical))]] },
   { name: 'Cargo', subs: [['Sling load', (f) => n(f.sling_loads) + n(f.t_sling)], ['Bambi bucket', (f) => n(f.bambi_drops) + n(f.t_bambi)]] },

@@ -10,8 +10,9 @@ export type CrewRow = {
   hoist_operator?: number; hoist_swimmer?: number; // vinsch (äldre rader saknar fälten)
   casevac?: number; medevac?: number; sling_loads?: number; bambi_drops?: number; // dust off, cargo
   // Uppdragstid och syfte (2026-11-27; äldre rader saknar fälten)
-  imc?: number; t_pax?: number; t_troop?: number; t_patrol?: number; t_police?: number; t_door?: number; t_mks?: number;
+  imc?: number; t_pax?: number; t_troop?: number; t_patrol?: number; t_police?: number; t_door?: number; t_mks?: number; t_rope?: number;
   t_medical?: number; t_sling?: number; t_bambi?: number; door_blank?: number; mks_blank?: number; pass_kind?: string;
+  source?: string; // 'backfill' = tidigare erfarenhet (klumpsumma): räknas i totalerna, aldrig i år/perioder/antal flygningar
 };
 
 export type Bucket = { key: string; hours: number; flights: number };
@@ -64,8 +65,12 @@ export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats 
   };
 
   for (const r of rows) {
-    const h = n(r.total_time), d = r.date || '';
-    const ytd = d.startsWith(year);
+    const h = n(r.total_time), d0 = r.date || '';
+    // Backfill (2026-11-27): bara alltid-totaler och farkosttyp; datumet är bara en plats i loggboken.
+    const bf = r.source === 'backfill';
+    if (bf) s.flights--;
+    const d = bf ? '' : d0;
+    const ytd = !!d && d.startsWith(year);
     const rounds = n(r.marksman_rounds) + n(r.live_rounds);
     const hoists = n(r.hoist_operator) + n(r.hoist_swimmer);
     const patients = n(r.casevac) + n(r.medevac);
@@ -73,9 +78,9 @@ export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats 
     const ropes = n(r.rappels) + n(r.fast_ropes) + n(r.ladders) + n(r.fries);
     s.total += h;
     if (ytd) { s.ytd += h; s.nvgYtd += n(r.nvg); s.nightYtd += n(r.night); s.marksmanYtd += n(r.marksman_rounds); s.liveYtd += n(r.live_rounds); s.rappelsYtd += n(r.rappels); s.fastRopesYtd += n(r.fast_ropes); s.hoistOpYtd += n(r.hoist_operator); s.hoistSwimYtd += n(r.hoist_swimmer); s.patientsYtd += patients; s.dropsYtd += drops; }
-    if (d >= c3) s.m3 += h;
-    if (d >= c6) s.m6 += h;
-    if (d >= c12) s.m12 += h;
+    if (d && d >= c3) s.m3 += h;
+    if (d && d >= c6) s.m6 += h;
+    if (d && d >= c12) s.m12 += h;
     s.night += n(r.night); s.nvg += n(r.nvg);
     if (n(r.training)) s.training += h; else s.operational += h;
     s.marksman += n(r.marksman_rounds); s.live += n(r.live_rounds);
@@ -96,13 +101,13 @@ export function crewStats(rows: CrewRow[], today: Date = new Date()): CrewStats 
     const tk = (r.aircraft_type || '').trim().toUpperCase();
     if (tk) {
       const t = types.get(tk) ?? { type: tk, hours: 0, flights: 0, first: '', last: '', nvg: 0, rounds: 0, ropes: 0, hoists: 0, patients: 0, drops: 0, formation: 0, regs: [] };
-      t.hours += h; t.flights++; if (d > t.last) t.last = d; if (d && (!t.first || d < t.first)) t.first = d;
+      t.hours += h; if (!bf) t.flights++; if (d > t.last) t.last = d; if (d && (!t.first || d < t.first)) t.first = d;
       t.nvg += n(r.nvg); t.rounds += rounds; t.ropes += ropes; t.hoists += hoists; t.patients += patients; t.drops += drops; if (n(r.formation)) t.formation++;
       const rk = (r.registration || '').trim().toUpperCase();
       if (rk) {
         let rg = t.regs.find((x) => x.reg === rk);
         if (!rg) { rg = { reg: rk, hours: 0, flights: 0, last: '' }; t.regs.push(rg); }
-        rg.hours += h; rg.flights++; if (d > rg.last) rg.last = d;
+        rg.hours += h; if (!bf) rg.flights++; if (d > rg.last) rg.last = d;
       }
       types.set(tk, t);
     }
@@ -133,7 +138,7 @@ export function fmtHM(h: number): string {
 // vinsch, rescue swimmer, CASEVAC, MEDEVAC, sling load, Bambi bucket): årets total, vilka av årets månader den
 // flögs, och hur många dagar sedan senaste gången. Sorterad med den senast genomförda överst. Nya typer i
 // crew_flights läggs till i PROFILES så växer listan.
-export type ProfileKey = 'nvg' | 'night' | 'imc' | 'pax' | 'troop' | 'patrol' | 'police' | 'medical' | 'doorBlank' | 'mksBlank' | 'formation' | 'marksman' | 'door' | 'rappel' | 'fastrope' | 'ladder' | 'fries' | 'ldDay' | 'ldNight' | 'snowDay' | 'snowNight' | 'pinDay' | 'pinNight' | 'hoist' | 'swimmer' | 'casevac' | 'medevac' | 'sling' | 'bambi';
+export type ProfileKey = 'nvg' | 'night' | 'imc' | 'ropeTime' | 'pax' | 'troop' | 'patrol' | 'police' | 'medical' | 'doorBlank' | 'mksBlank' | 'formation' | 'marksman' | 'door' | 'rappel' | 'fastrope' | 'ladder' | 'fries' | 'ldDay' | 'ldNight' | 'snowDay' | 'snowNight' | 'pinDay' | 'pinNight' | 'hoist' | 'swimmer' | 'casevac' | 'medevac' | 'sling' | 'bambi';
 type ProfileRow = CrewRow & { hoist_operator?: number; hoist_swimmer?: number; casevac?: number; medevac?: number; sling_loads?: number; bambi_drops?: number };
 export const PROFILES: { key: ProfileKey; name: string; unit: 'h' | 'fl' | ''; value: (r: ProfileRow) => number }[] = [
   { key: 'nvg', name: 'NVG', unit: 'h', value: (r) => n(r.nvg) },
@@ -145,6 +150,7 @@ export const PROFILES: { key: ProfileKey; name: string; unit: 'h' | 'fl' | ''; v
   { key: 'patrol', name: 'Patrol', unit: 'h', value: (r) => n(r.t_patrol) },
   { key: 'police', name: 'Police', unit: 'h', value: (r) => n(r.t_police) },
   { key: 'medical', name: 'Medical', unit: 'h', value: (r) => n(r.t_medical) },
+  { key: 'ropeTime', name: 'Rope', unit: 'h', value: (r) => n(r.t_rope) },
   { key: 'formation', name: 'Formation', unit: 'fl', value: (r) => (n(r.formation) ? 1 : 0) },
   // Skott: skarpa och lösa var för sig (door_blank/mks_blank = lös ammunition).
   { key: 'marksman', name: 'Marksman', unit: '', value: (r) => (n(r.mks_blank) ? 0 : n(r.marksman_rounds)) },
@@ -178,6 +184,7 @@ export function crewProfiles(rows: ProfileRow[], today: Date = new Date()): Prof
     let ytd = 0, last = '';
     const months = Array(12).fill(false) as boolean[];
     for (const r of rows) {
+      if (r.source === 'backfill') continue; // tidigare erfarenhet har inget "senast"
       const v = p.value(r);
       if (!(v > 0) || !r.date) continue;
       if (r.date > last) last = r.date;

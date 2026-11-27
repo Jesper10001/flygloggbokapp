@@ -388,6 +388,7 @@ export default function RootLayout() {
         <Stack.Screen name="crew-flight/detail/[id]" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="crew-9line" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="crew-import" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="crew-backfill" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="settings/auditlog" options={{ title: 'Change log', presentation: 'modal' }} />
         <Stack.Screen name="settings/custom-export" options={{ title: 'Custom export', presentation: 'modal' }} />
         <Stack.Screen name="settings/premium" options={{ title: 'Premium', headerShown: false }} />

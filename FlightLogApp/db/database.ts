@@ -772,7 +772,7 @@ async function runMigrations(db: SqliteDb): Promise<void> {
   // högst passets tid men de får överlappa. imc = instrumenttid (villkor som natt/NVG). pass_kind = passets syfte
   // (TRAINING, EXERCISE, OPERATION, TASKING, INSTRUCTOR, STUDENT, CHECK; '' = ej angivet). door_blank/mks_blank = 1
   // när skotten var lös ammunition.
-  for (const c of ['imc', 't_pax', 't_troop', 't_patrol', 't_police', 't_door', 't_mks', 't_medical', 't_sling', 't_bambi']) {
+  for (const c of ['imc', 't_pax', 't_troop', 't_patrol', 't_police', 't_door', 't_mks', 't_rope', 't_medical', 't_sling', 't_bambi']) {
     await addColumnIfMissingOnTable(db, 'crew_flights', c, `REAL NOT NULL DEFAULT 0`);
   }
   await addColumnIfMissingOnTable(db, 'crew_flights', 'door_blank', `INTEGER NOT NULL DEFAULT 0`);
@@ -809,6 +809,8 @@ async function runMigrations(db: SqliteDb): Promise<void> {
   await addColumnIfMissingOnTable(db, 'crew_aircraft', 'consumption_unit', `TEXT NOT NULL DEFAULT ''`);
   await addColumnIfMissingOnTable(db, 'crew_aircraft', 'spec_sources', `TEXT NOT NULL DEFAULT ''`); // källkontroll (JSON)
   await addColumnIfMissingOnTable(db, 'crew_aircraft', 'wiki_title', `TEXT NOT NULL DEFAULT ''`); // från smart search
+  // Användarens egna värden (pennan på Fleet-kortet, 2026-11-27): JSON { vneKt: 190, … }; vinner över förval/sökning.
+  await addColumnIfMissingOnTable(db, 'crew_aircraft', 'user_vals', `TEXT NOT NULL DEFAULT ''`);
 
   // AI-inlärning: sparar bekräftade mappningar så nästa skanning blir bättre
   await db.execAsync(`

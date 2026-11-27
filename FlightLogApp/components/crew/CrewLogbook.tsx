@@ -5,7 +5,7 @@
 //           registreringar med prickad linje). Inga bilder lånas från pilotens Fleet: loggböckerna hålls isär.
 // Crew har ingen fysisk loggbok, så Book (uppslagen, skanning) finns inte här.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView, useWindowDimensions, Image, Animated, Dimensions } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, ScrollView, useWindowDimensions, Image, Animated, Dimensions, Alert } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -29,7 +29,7 @@ import { fmtHM, type TypeStat } from '../../utils/crewStats';
 import { crewPreset, crewSpec, crewTypeKey, type CrewAircraftPreset } from '../../constants/crewAircraft';
 import { CrewAddAircraft } from './CrewAddAircraft';
 import { FleetSpecInfoButton, type SpecField } from '../FleetSpecInfo';
-import { setCrewAircraftSources } from '../../db/crewAircraft';
+import { setCrewAircraftSources, setCrewAircraftUserVals, deleteCrewAircraft, renameCrewAircraft } from '../../db/crewAircraft';
 import { fillAllPresetGaps } from '../../services/crewPresetFill';
 import { PhotoCreditLabel } from '../PhotoCreditLabel';
 import { ensureAircraftCutout } from '../../services/aircraftCutout';
@@ -285,30 +285,66 @@ function TypeCard({ t, preset, accent }: { t: TypeStat; preset: CrewAircraftPres
     ['Fuel', 'fuelL', 'L'], ['Range', 'rangeNm', 'NM'], ['Endurance', 'enduranceH', 'h'], ['Consumption', 'consumption', preset.consumptionUnit || 'l/h'],
   ] as const).map(([label, key, unit]) => {
     const sourced = fromList && Number(base![key]) > 0;
+    const mine = typeof preset.userVals?.[key] === 'number'; // ändrat med pennan
     return { label, key, unit, value: Number(preset[key]) || 0,
-      own: sourced && !!base!.userFields?.includes(key), source: sourced ? base!.sources?.[key] : undefined };
+      own: mine || (sourced && !!base!.userFields?.includes(key)), source: !mine && sourced ? base!.sources?.[key] : undefined };
   }) : [];
   const wikiQueries = preset ? [preset.wikiTitle || '', `${preset.maker} ${preset.model}`.trim() || t.type, `${t.type} helicopter`] : [];
+
+  // Pennan (2026-11-27, = pilotens FleetCard): redigera värdena och typnamnet; Remove type bara när inga timmar finns.
+  // Egna värden sparas separat (crew_aircraft.user_vals) och vinner över förvalet och smart search.
+  const reloadStore = () => { const st = useCrewFlightStore.getState(); st.loadAircraft(); st.load(); };
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [typeName, setTypeName] = useState(t.type);
+  const KEYS = ['vneKt', 'cruiseKt', 'ceilingFt', 'mtowKg', 'emptyKg', 'fuelL', 'rangeNm', 'enduranceH', 'consumption'] as const;
+  const spec: CrewAircraftPreset = preset ?? { type: t.type, model: '', maker: '', image: '', credit: null, source: '', cruiseKt: 0, vneKt: 0, maxKt: 0,
+    mtowKg: 0, emptyKg: 0, rotorM: 0, engines: '', ceilingFt: 0, rangeNm: 0, enduranceH: 0, fuelL: 0, consumption: 0, consumptionUnit: 'l/h' };
+  const startEdit = () => {
+    setDraft(Object.fromEntries(KEYS.map((k) => [k, Number(spec[k]) ? String(spec[k]) : ''])));
+    setTypeName(t.type);
+    setEditing(true);
+  };
+  const saveEdit = async () => {
+    const vals: Partial<Record<string, number>> = { ...(spec.userVals ?? {}) };
+    for (const k of KEYS) {
+      const raw = (draft[k] ?? '').replace(/\s/g, '').replace(',', '.');
+      const v = raw ? parseFloat(raw) : 0;
+      if (isNaN(v) || v < 0) { Alert.alert('Invalid value', 'Enter numbers only.'); return; }
+      if (Math.abs(v - (Number(spec[k]) || 0)) > 1e-9) vals[k] = v;
+    }
+    try {
+      await setCrewAircraftUserVals(spec, vals);
+      const nt = typeName.trim().toUpperCase();
+      if (nt && crewTypeKey(nt) !== crewTypeKey(t.type)) await renameCrewAircraft({ ...spec, ...Object.fromEntries(Object.entries(vals)) }, t.type, nt);
+      setEditing(false);
+      reloadStore();
+    } catch (e: any) { Alert.alert('Could not save', e?.message ?? 'Try again.'); }
+  };
+  const removeType = () => Alert.alert(`Remove ${t.type}?`, 'It is removed from your crew fleet. You can add it again later.', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Remove', style: 'destructive', onPress: async () => { await deleteCrewAircraft(t.type).catch(() => {}); setEditing(false); reloadStore(); } },
+  ]);
 
   // Samma fält, ordning och talformat som pilotens FleetCard (2026-11-27): VNE/Cruise/Ceiling, MTOW/Empty/Fuel,
   // Range/Endurance/Consumption. 0 = ingen källa → "—".
   const n = (v: number, d = 0) => (v ? v.toLocaleString('en-US', { maximumFractionDigits: d }) : '');
-  const groups: { g: string; icon: keyof typeof Ionicons.glyphMap; items: { label: string; value: string; unit: string }[] }[] = [
-    ...(preset ? [
+  const groups: { g: string; icon: keyof typeof Ionicons.glyphMap; items: { k?: string; label: string; value: string; unit: string }[] }[] = [
+    ...(preset || editing ? [
       { g: 'Performance', icon: 'speedometer-outline' as const, items: [
-        { label: 'VNE', value: n(preset.vneKt), unit: 'kt' },
-        { label: 'Cruise', value: n(preset.cruiseKt), unit: 'kt' },
-        { label: 'Ceiling', value: n(preset.ceilingFt), unit: 'ft' },
+        { k: 'vneKt', label: 'VNE', value: editing ? (draft.vneKt ?? '') : n(spec.vneKt), unit: 'kt' },
+        { k: 'cruiseKt', label: 'Cruise', value: editing ? (draft.cruiseKt ?? '') : n(spec.cruiseKt), unit: 'kt' },
+        { k: 'ceilingFt', label: 'Ceiling', value: editing ? (draft.ceilingFt ?? '') : n(spec.ceilingFt), unit: 'ft' },
       ] },
       { g: 'Weights', icon: 'barbell-outline' as const, items: [
-        { label: 'MTOW', value: n(preset.mtowKg), unit: 'kg' },
-        { label: 'Empty', value: n(preset.emptyKg), unit: 'kg' },
-        { label: 'Fuel', value: n(preset.fuelL), unit: 'L' },
+        { k: 'mtowKg', label: 'MTOW', value: editing ? (draft.mtowKg ?? '') : n(spec.mtowKg), unit: 'kg' },
+        { k: 'emptyKg', label: 'Empty', value: editing ? (draft.emptyKg ?? '') : n(spec.emptyKg), unit: 'kg' },
+        { k: 'fuelL', label: 'Fuel', value: editing ? (draft.fuelL ?? '') : n(spec.fuelL), unit: 'L' },
       ] },
       { g: 'Range & endurance', icon: 'navigate-outline' as const, items: [
-        { label: 'Range', value: n(preset.rangeNm), unit: 'NM' },
-        { label: 'Endurance', value: n(preset.enduranceH, 1), unit: 'h' },
-        { label: 'Consumption', value: n(preset.consumption), unit: preset.consumptionUnit || 'l/h' },
+        { k: 'rangeNm', label: 'Range', value: editing ? (draft.rangeNm ?? '') : n(spec.rangeNm), unit: 'NM' },
+        { k: 'enduranceH', label: 'Endurance', value: editing ? (draft.enduranceH ?? '') : n(spec.enduranceH, 1), unit: 'h' },
+        { k: 'consumption', label: 'Consumption', value: editing ? (draft.consumption ?? '') : n(spec.consumption), unit: spec.consumptionUnit || 'l/h' },
       ] },
     ] : []),
   ];
@@ -339,7 +375,12 @@ function TypeCard({ t, preset, accent }: { t: TypeStat; preset: CrewAircraftPres
         <View style={{ marginBottom: 3, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: Colors.separator }}>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10 }}>
             <View style={{ flex: 1 }}>
-              <Text numberOfLines={1} style={{ fontFamily: FONT_SERIF, fontSize: 27, fontWeight: '600', color: Colors.textPrimary, letterSpacing: -0.3 }}>{t.type}</Text>
+              {editing ? (
+                <TextInput value={typeName} onChangeText={(v) => setTypeName(v.toUpperCase())} autoCapitalize="characters" autoCorrect={false} accessibilityLabel="Type name"
+                  style={{ fontFamily: FONT_SERIF, fontSize: 27, fontWeight: '600', color: Colors.textPrimary, letterSpacing: -0.3, borderBottomWidth: 1, borderBottomColor: accent, paddingVertical: 0 }} />
+              ) : (
+                <Text numberOfLines={1} style={{ fontFamily: FONT_SERIF, fontSize: 27, fontWeight: '600', color: Colors.textPrimary, letterSpacing: -0.3 }}>{t.type}</Text>
+              )}
               {preset ? <Text numberOfLines={1} style={{ fontSize: 12, color: Colors.textMuted, marginTop: 3 }}>{preset.maker} {preset.model}</Text> : null}
             </View>
             <Text style={{ fontFamily: FONT_SERIF, fontSize: 24, fontWeight: '600', color: Colors.textPrimary, letterSpacing: -0.3 }}>
@@ -354,7 +395,8 @@ function TypeCard({ t, preset, accent }: { t: TypeStat; preset: CrewAircraftPres
               <Text style={{ fontFamily: FONT_MONO, fontSize: 8.5, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', color: accent }}>{group.g}</Text>
             </View>
             <View style={{ flexDirection: 'row' }}>
-              {group.items.map((it, i) => <Stat key={it.label} first={i === 0} label={it.label} value={it.value} unit={it.unit} editing={false} onChange={() => {}} />)}
+              {group.items.map((it, i) => <Stat key={it.label} first={i === 0} label={it.label} value={it.value} unit={it.unit} editing={editing}
+                onChange={(v) => it.k && setDraft((p) => ({ ...p, [it.k!]: v }))} />)}
             </View>
           </View>
         ))}
@@ -368,9 +410,26 @@ function TypeCard({ t, preset, accent }: { t: TypeStat; preset: CrewAircraftPres
             <Text style={{ fontFamily: FONT_MONO, fontSize: 8.5, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: Colors.textMuted }}>Last flown</Text>
             <Text style={{ fontFamily: FONT_MONO, fontSize: 11, fontWeight: '700', color: Colors.textSecondary, marginTop: 2 }}>{fmtDay(t.last)}</Text>
           </View>
-          {preset ? <FleetSpecInfoButton fields={specFields} editable={false} wikiQueries={wikiQueries} cached={preset.specSources} accent={accent}
+          {editing && !(t.hours > 0) ? (
+            <TouchableOpacity onPress={removeType} activeOpacity={0.8} accessibilityRole="button"
+              style={{ height: 28, paddingHorizontal: 10, borderRadius: 8, backgroundColor: Colors.danger + '1A', borderWidth: 1, borderColor: Colors.danger + '88', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 5, marginRight: 8 }}>
+              <Ionicons name="trash-outline" size={13} color={Colors.danger} />
+              <Text style={{ fontFamily: FONT_MONO, fontSize: 9, fontWeight: '800', letterSpacing: 0.4, textTransform: 'uppercase', color: Colors.danger }}>Remove type</Text>
+            </TouchableOpacity>
+          ) : null}
+          {preset && !editing ? <FleetSpecInfoButton fields={specFields} editable wikiQueries={wikiQueries} cached={preset.specSources} accent={accent} style={{ marginRight: 8 }}
             onCache={(json) => { setCrewAircraftSources(preset.type, json).catch(() => {}); }}
             uses={[['All fields', 'Shown on the card for reference. The crew logbook does not calculate with them.']]} /> : null}
+          {editing ? (
+            <TouchableOpacity onPress={() => setEditing(false)} activeOpacity={0.8} accessibilityLabel="Cancel editing"
+              style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: Colors.elevated, borderWidth: 1, borderColor: Colors.border, alignItems: 'center', justifyContent: 'center', marginRight: 8 }}>
+              <Ionicons name="close" size={15} color={Colors.textSecondary} />
+            </TouchableOpacity>
+          ) : null}
+          <TouchableOpacity onPress={() => (editing ? saveEdit() : startEdit())} activeOpacity={0.8} accessibilityLabel={editing ? 'Save aircraft' : 'Edit aircraft'}
+            style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: editing ? accent : Colors.elevated, borderWidth: 1, borderColor: editing ? accent : Colors.border, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name={editing ? 'checkmark' : 'create-outline'} size={15} color={editing ? Colors.background : Colors.textSecondary} />
+          </TouchableOpacity>
         </View>
       </View>
     </View>

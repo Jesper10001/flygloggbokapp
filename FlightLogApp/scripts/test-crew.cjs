@@ -104,6 +104,8 @@ eq('flugen förvalstyp utan att vara tillagd', crewSpec('hkp15', [])?.model, 'AW
 eq('okänd typ', crewSpec('R44', added), null);
 eq('luckor fylls ur raden, källvärden vinner', (() => { const src = 'https://en.wikipedia.org/wiki/Sikorsky_UH-60_Black_Hawk'; const x = crewSpec('HKP 16', [{ type: 'HKP 16', source: src, emptyKg: 1, enduranceH: 2.3, fuelL: 1360, consumption: 600, consumptionUnit: 'l/h', cruiseKt: 150 }]); return [x.emptyKg, x.enduranceH, x.fuelL, x.consumption, x.cruiseKt]; })(), [5650, 2.3, 1360, 600, 152]);
 eq('tillagd ur listan följer förvalets aktuella spec', crewSpec('HKP 16', [{ type: 'HKP 16', model: 'UH-60M', source: 'https://en.wikipedia.org/wiki/Sikorsky_UH-60_Black_Hawk', emptyKg: 0 }])?.emptyKg, 5650);
+eq('egna värden (pennan) vinner över förvalet', (() => { const x = crewSpec('HKP 16', [{ type: 'HKP 16', model: 'UH-60M', source: 'https://en.wikipedia.org/wiki/Sikorsky_UH-60_Black_Hawk', userVals: { cruiseKt: 140, emptyKg: 0 } }]); return [x.cruiseKt, x.emptyKg, x.vneKt]; })(), [140, 0, 193]);
+eq('egna värden på sökt typ', crewSpec('NH90', [{ type: 'NH90', model: 'NH90 TTH', rangeNm: 400, userVals: { rangeNm: 432 } }]).rangeNm, 432);
 
 console.log('7. Crew-språket: bara momenten, säten och dygnsdelar');
 {
@@ -202,6 +204,30 @@ console.log('11. Flygtidsuppföljning (påhittat exempel, inga riktiga namn)');
   eq('namn + lessons learned', a.remarks, 'DSK tillämpat · Bra pass');
   eq('UAV-fliken räknas', r.uavRows, 1);
   eq('inte formatet', parseFtuWorkbook([{ name: 'x', rows: [['Date', 'Total'], ['2026-01-01', 1]] }]), null);
+}
+
+console.log('12. Backfill (tidigare erfarenhet)');
+{
+  const { sumCrewFields } = load('db/crewBackfill.ts');
+  const today = new Date(2026, 10, 26);
+  const real = row({ date: '2026-11-20', total_time: 2, nvg: 1, live_rounds: 100, aircraft_type: 'HKP 15' });
+  const bfMain = row({ date: '2026-11-19', total_time: 400, nvg: 50, live_rounds: 5000, aircraft_type: 'HKP 15', source: 'backfill' });
+  const bfBlank = row({ date: '2026-11-19', live_rounds: 300, door_blank: 1, source: 'backfill' });
+  const S = crewStats([real, bfMain, bfBlank], today);
+  eq('antal flygningar utan backfill', S.flights, 1);
+  near('total med backfill', S.total, 402);
+  near('i år och 3 mån utan backfill', S.ytd + S.m3, 4);
+  eq('månader utan backfill', Object.values(S.monthly), [2]);
+  near('farkosttypen får timmarna', S.types[0].hours, 402);
+  eq('typens flygningar utan backfill', S.types[0].flights, 1);
+  eq('profiler hoppar över backfill', crewProfiles([real, bfMain], today).find((p) => p.key === 'door').ytd, 100);
+  const v = sumCrewFields([bfMain, bfBlank]);
+  eq('backfillens fält', [v.total, v.nvg, v.door_live, v.door_blank], [400, 50, 5000, 300]);
+  // Filens "Från <år>"-rad blir värden för backfillen
+  const H = ['', '', 'HKP 16', 'NVG', 'TRUPPTRANSPORT', 'TOTAL HKP TID', 'Vänsterskytt', 'Högerskytt', 'Lösammo', 'BB-CYKLER'];
+  const r = parseFtuWorkbook([{ name: '2019', rows: [H, ['', 'Total tid:', 10, 1, 1, 10], ['', 'Från 2018:', 8, 2, 3, 8, 500, 400, 50, 7], ['', 'Övning/Uppdrag/Pass', 2, 0, 0, 2], [45000, 'Pass', 2, '', '', 2]] }]);
+  eq('från-raden fält för fält', [r.broughtForward, r.broughtForwardType, r.broughtForwardValues.nvg, r.broughtForwardValues.t_troop, r.broughtForwardValues.door_live, r.broughtForwardValues.door_blank, r.broughtForwardValues.bambi_drops],
+    [8, 'HKP 16', 2, 3, 900, 50, 7]);
 }
 
 console.log(fails ? `\n${fails} FEL` : '\nAlla tester gick igenom');

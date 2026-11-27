@@ -21,6 +21,7 @@ export type CrewAircraftPreset = {
   sources?: Partial<Record<string, { label: string; url: string }>>; // källa per fält (info-knappen)
   specSources?: string;  // senaste källkontrollen mot Wikipedia för sökta typer (JSON, services/wikiSpecs)
   wikiTitle?: string;    // Wikipedia-titeln smart search angav (källkontrollens första sökord)
+  userVals?: Partial<Record<string, number>>; // användarens egna värden (pennan i Fleet), vinner över allt annat
 };
 const WP_NH90 = { label: 'Wikipedia · NHIndustries NH90', url: 'https://en.wikipedia.org/wiki/NHIndustries_NH90' };
 const SV_NH90 = { label: 'Svenska Wikipedia · hkp 14', url: 'https://sv.wikipedia.org/wiki/NHIndustries_NH90' };
@@ -108,8 +109,17 @@ export function crewSpec(type: string, added: CrewAircraftPreset[]): CrewAircraf
       if (!(Number(preset[k]) > 0) && Number(a[k]) > 0) out[k] = Number(a[k]);
     }
     if (!(preset.consumption > 0) && a.consumption > 0 && a.consumptionUnit) out.consumptionUnit = a.consumptionUnit;
-    return out;
+    return withUserVals(out, a.userVals);
   }
-  return a ?? preset;
+  return a ? withUserVals({ ...a }, a.userVals) : preset;
+}
+/** Användarens egna värden (pennan på Fleet-kortet) ovanpå förval/sökning; fälten markeras som egna i info-knappen. */
+function withUserVals(p: CrewAircraftPreset, vals?: Partial<Record<string, number>>): CrewAircraftPreset {
+  if (!vals) return p;
+  const keys = Object.keys(vals).filter((k) => typeof vals[k] === 'number');
+  if (!keys.length) return p;
+  const out: any = { ...p, userVals: vals };
+  for (const k of keys) out[k] = vals[k];
+  return out;
 }
 export const crewTypeKey = norm;

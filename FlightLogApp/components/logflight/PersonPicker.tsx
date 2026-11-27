@@ -30,7 +30,7 @@ const abbrev = (s: string) => {
 
 export function PersonPicker({
   name, roleKey, roleOptions, saved, byAircraft, currentAircraft, placeholder,
-  onPick, onChangeRole, onAddNew, onAddMore, onRemove, onToggle, hideRole, palette, acIcon,
+  onPick, onChangeRole, onAddNew, onAddMore, onRemove, onToggle, hideRole, palette, acIcon, emptyText,
 }: {
   name: string;
   roleKey: string;
@@ -48,6 +48,7 @@ export function PersonPicker({
   onToggle?: (open: boolean) => void;
   palette?: Partial<PickerPalette>; // utelämnad = pilotens färger (Colors)
   acIcon?: ReactNode;               // ersätter heli/fixed-wing-glyfen på farkostraderna
+  emptyText?: string;               // texten när listan är tom (crew: "No saved crew chiefs yet" osv.)
 }) {
   const [nameOpen, setNameOpen] = useState(false);
   const [roleOpen, setRoleOpen] = useState(false);
@@ -162,7 +163,7 @@ export function PersonPicker({
             ) : null}
             {advanced ? (
               (saved.length === 0 && orderedAircraft.length === 0) ? (
-                <Text style={{ fontFamily: 'JetBrainsMono', fontSize: 10, color: P.muted, padding: 2 }}>No saved pilots yet</Text>
+                <Text style={{ fontFamily: 'JetBrainsMono', fontSize: 10, color: P.muted, padding: 2 }}>{emptyText ?? 'No saved pilots yet'}</Text>
               ) : (
               <>
                 {saved.length > 0 && (
@@ -194,7 +195,7 @@ export function PersonPicker({
               )
             ) : (
               saved.length === 0
-                ? <Text style={{ fontFamily: 'JetBrainsMono', fontSize: 10, color: P.muted, padding: 2 }}>No saved names</Text>
+                ? <Text style={{ fontFamily: 'JetBrainsMono', fontSize: 10, color: P.muted, padding: 2 }}>{emptyText ?? 'No saved names'}</Text>
                 : (
                   <View style={{ flexDirection: 'row', gap: 6 }}>
                     {simpleCols.map((col, ci) => (

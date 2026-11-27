@@ -16,6 +16,7 @@ import { Colors } from '../constants/colors';
 import { parseCrewCsv, pickCrewFile, type CrewCsvResult, type FtuResult } from '../services/crewCsv';
 import { getCrewFlights, insertCrewFlights, type CrewFlightInput } from '../db/crew';
 import { useCrewFlightStore } from '../store/crewFlightStore';
+import { getCrewBackfill, setCrewBackfill, ZERO_CREW_BACKFILL, type CrewBackfill } from '../db/crewBackfill';
 import { fmtHM } from '../utils/crewStats';
 import { HowItWorks } from '../components/HowItWorks';
 import { ReportHero, SectionLabel, TotalsGrid, ListRow, SaveFooter, FOOTER_SPACE, periodOf, type ReportTheme } from '../components/import/ImportReport';
@@ -54,6 +55,10 @@ export default function CrewImportScreen() {
   const [file, setFile] = useState<string | null>(null);
   const [res, setRes] = useState<(CrewCsvResult & { fresh: CrewFlightInput[]; dups: number }) | null>(null);
   const [ftu, setFtu] = useState<FtuResult | null>(null);
+  // Äldre timmar (2026-11-27): användaren väljer om filens "Från <år>"-rad ska bli tidigare erfarenhet (backfill).
+  const [addBf, setAddBf] = useState(false);
+  const [bfExisting, setBfExisting] = useState(0); // timmar som redan ligger som backfill (ersätts om man lägger till)
+  const [bfAdded, setBfAdded] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<number | null>(null);
 
@@ -65,6 +70,8 @@ export default function CrewImportScreen() {
       setBusy(true);
       const parsed: CrewCsvResult = f.ftu ? { rows: f.ftu.rows, skipped: 0, columns: [] } : parseCrewCsv(f.text);
       setFtu(f.ftu ?? null);
+      setAddBf(false); setBfAdded(0);
+      setBfExisting((await getCrewBackfill().catch(() => null))?.values.total ?? 0);
       const existing = new Set((await getCrewFlights()).map(key));
       const fresh = parsed.rows.filter((r) => !existing.has(key(r)));
       setFile(f.name);
@@ -80,6 +87,11 @@ export default function CrewImportScreen() {
     setBusy(true);
     try {
       const n = await insertCrewFlights(res.fresh);
+      // Efter passen, så att backfill-raden hamnar dagen före det första.
+      if (addBf && ftu?.broughtForwardValues) {
+        await setCrewBackfill({ ...ZERO_CREW_BACKFILL, ...(ftu.broughtForwardValues as Partial<CrewBackfill>) }, ftu.broughtForwardType);
+        setBfAdded(ftu.broughtForwardValues.total || 0);
+      }
       await reload();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       setDone(n);
@@ -125,8 +137,14 @@ export default function CrewImportScreen() {
             <Ionicons name="checkmark-circle" size={44} color={Colors.success} />
             <Text style={{ fontSize: 22, fontWeight: '800', color: Colors.textPrimary }}>{done} {done === 1 ? 'flight' : 'flights'} imported</Text>
             <Text style={{ color: Colors.textSecondary, fontSize: 13, textAlign: 'center', lineHeight: 18 }}>They are in your crew logbook now. You can remove them again under Settings → Remove imported flights.</Text>
+            {bfAdded > 0 ? <Text style={{ color: Colors.textSecondary, fontSize: 13, textAlign: 'center', lineHeight: 18 }}>{fmtHM(bfAdded)} h from before the file were added as previous experience.</Text> : null}
             <TouchableOpacity style={st.primary} onPress={() => { if (fromOnboarding) { router.replace('/(tabs)/crew-log' as any); return; } router.back(); setTimeout(() => router.push('/(tabs)/crew-log' as any), 250); }}>
               <Text style={st.primaryText}>Open logbook</Text>
+            </TouchableOpacity>
+            {/* Äldre timmar som inte finns i filen: klumpsumma per fält (backfill, som i pilotläget). */}
+            <TouchableOpacity style={st.chooseOtherBtn} onPress={() => router.push('/crew-backfill' as any)} activeOpacity={0.7} hitSlop={8}>
+              <Ionicons name="calculator-outline" size={15} color={Colors.primary} />
+              <Text style={[st.chooseOtherText, { color: Colors.primary }]}>{bfAdded > 0 ? 'Check previous experience' : 'Hours from before this file? Backfill them'}</Text>
             </TouchableOpacity>
           </View>
         ) : !showReport ? (
@@ -193,11 +211,36 @@ export default function CrewImportScreen() {
                     </View>
                   );
                 })}
-                {ftu.broughtForward > 0 ? <Text style={st.bulletDesc}><Text style={{ color: Colors.textPrimary, fontWeight: '700' }}>{fmtHM(ftu.broughtForward)} h</Text> from before the first flight are in the file's totals but not as flights, so they are not imported.</Text> : null}
+                {ftu.broughtForward > 0 && !ftu.broughtForwardValues ? <Text style={st.bulletDesc}><Text style={{ color: Colors.textPrimary, fontWeight: '700' }}>{fmtHM(ftu.broughtForward)} h</Text> from before the first flight are in the file's totals but not as flights.</Text> : null}
                 {ftu.sameDay > 0 ? <Text style={st.bulletDesc}><Text style={{ color: Colors.textPrimary, fontWeight: '700' }}>{ftu.sameDay}</Text> flights have no date of their own and take the date from the row above.</Text> : null}
                 {ftu.capped > 0 ? <Text style={st.bulletDesc}><Text style={{ color: Colors.warning, fontWeight: '700' }}>{ftu.capped}</Text> {ftu.capped === 1 ? 'time was' : 'times were'} longer than the flight and {ftu.capped === 1 ? 'is' : 'are'} cut to the flight time.</Text> : null}
                 {callsigns > 0 ? <Text style={st.bulletDesc}><Text style={{ color: Colors.textPrimary, fontWeight: '700' }}>{callsigns}</Text> callsigns from BFH, STM and TIF/US become crew you can pick in Log flight.</Text> : null}
                 {ftu.uavRows > 0 ? <Text style={st.bulletDesc}><Text style={{ color: Colors.textPrimary, fontWeight: '700' }}>{ftu.uavRows}</Text> drone flights on the UAV tab belong in the drone logbook and are not imported here.</Text> : null}
+              </View>
+            ) : null}
+
+            {ftu?.broughtForwardValues ? (
+              // Frågan (användarbeslut 2026-11-27): de äldre timmarna utan pass som en klumpsumma (backfill)?
+              <View style={[st.infoCard, { borderColor: Colors.primary + '55' }]}>
+                <Text style={st.infoTitle}>Hours from before the first flight</Text>
+                <Text style={st.bulletDesc}>
+                  The file carries <Text style={{ color: Colors.textPrimary, fontWeight: '700' }}>{fmtHM(ftu.broughtForward)} h</Text> forward from before its first flight{ftu.broughtForwardType ? ` (${ftu.broughtForwardType})` : ''}, with NVG, transport, rounds and more, but no flights. Add them as previous experience? They count in your totals, not in this year.
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  {([[true, 'Add as previous experience'], [false, "Don't add"]] as const).map(([v, label]) => (
+                    <TouchableOpacity key={label} onPress={() => { Haptics.selectionAsync().catch(() => {}); setAddBf(v); }} activeOpacity={0.8}
+                      accessibilityRole="radio" accessibilityState={{ selected: addBf === v }}
+                      style={{ flex: 1, minHeight: 42, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, borderWidth: 1,
+                        borderColor: addBf === v ? Colors.primary : Colors.border, backgroundColor: addBf === v ? Colors.primary + '1F' : Colors.elevated }}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', textAlign: 'center', color: addBf === v ? Colors.textPrimary : Colors.textSecondary }}>{label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                {addBf && bfExisting > 0 ? <Text style={[st.bulletDesc, { color: Colors.warning }]}>This replaces the {fmtHM(bfExisting)} h of previous experience you already have.</Text> : null}
+              </View>
+            ) : !ftu ? (
+              <View style={st.infoCard}>
+                <Text style={st.bulletDesc}><Text style={{ color: Colors.textPrimary, fontWeight: '700' }}>Hours from before this file?</Text> After saving you can add them as a lump sum under Backfill missing hours.</Text>
               </View>
             ) : null}
 

@@ -54,8 +54,8 @@ const CARD_H = 104;
 type Key = 'marksman' | 'live' | 'rappels' | 'fastRopes' | 'ladders' | 'fries' | 'hoistOp' | 'hoistSwim' | 'casevac' | 'medevac' | 'sling' | 'bambi';
 type Group = 'transport' | 'shoot' | 'rope' | 'winch' | 'dustoff' | 'cargo';
 // Uppdragstid i minuter per del (sparas som t_<del> i decimaltimmar).
-type MKey = 'pax' | 'troop' | 'patrol' | 'police' | 'door' | 'mks' | 'medical' | 'sling' | 'bambi';
-const M_ZERO: Record<MKey, number> = { pax: 0, troop: 0, patrol: 0, police: 0, door: 0, mks: 0, medical: 0, sling: 0, bambi: 0 };
+type MKey = 'pax' | 'troop' | 'patrol' | 'police' | 'door' | 'mks' | 'rope' | 'medical' | 'sling' | 'bambi';
+const M_ZERO: Record<MKey, number> = { pax: 0, troop: 0, patrol: 0, police: 0, door: 0, mks: 0, rope: 0, medical: 0, sling: 0, bambi: 0 };
 const TRANSPORT: [MKey, string][] = [['pax', 'Pax'], ['troop', 'Troops'], ['patrol', 'Patrol'], ['police', 'Police']];
 // Räknaren som hör till en stapel: stapeln visas när räknaren är över noll (eller tid redan finns).
 const BAR_OF: Partial<Record<Key, MKey>> = { live: 'door', marksman: 'mks', sling: 'sling', bambi: 'bambi' };
@@ -91,7 +91,7 @@ const fromFlight = (f: CrewFlight): Form => {
   const crew = parseCrew(f.crew).map((m) => (m.seat === 'WINGMAN' ? { ...m, seat: '' } : m));
   const mt: Record<MKey, number> = {
     pax: toMin(f.t_pax), troop: toMin(f.t_troop), patrol: toMin(f.t_patrol), police: toMin(f.t_police),
-    door: toMin(f.t_door), mks: toMin(f.t_mks), medical: toMin(f.t_medical), sling: toMin(f.t_sling), bambi: toMin(f.t_bambi),
+    door: toMin(f.t_door), mks: toMin(f.t_mks), rope: toMin(f.t_rope), medical: toMin(f.t_medical), sling: toMin(f.t_sling), bambi: toMin(f.t_bambi),
   };
   return {
     imcMin: toMin(f.imc), kind: f.pass_kind || (f.training ? 'TRAINING' : ''), mt,
@@ -105,7 +105,7 @@ const fromFlight = (f: CrewFlight): Form => {
     hoistOp: f.hoist_operator || 0, hoistSwim: f.hoist_swimmer || 0,
     casevac: f.casevac || 0, medevac: f.medevac || 0, sling: f.sling_loads || 0, bambi: f.bambi_drops || 0,
     on: { transport: mt.pax + mt.troop + mt.patrol + mt.police > 0,
-      shoot: f.marksman_rounds > 0 || f.live_rounds > 0 || mt.door + mt.mks > 0, rope: f.rappels > 0 || f.fast_ropes > 0 || (f.ladders || 0) > 0 || (f.fries || 0) > 0, winch: (f.hoist_operator || 0) > 0 || (f.hoist_swimmer || 0) > 0,
+      shoot: f.marksman_rounds > 0 || f.live_rounds > 0 || mt.door + mt.mks > 0, rope: f.rappels > 0 || f.fast_ropes > 0 || (f.ladders || 0) > 0 || (f.fries || 0) > 0 || mt.rope > 0, winch: (f.hoist_operator || 0) > 0 || (f.hoist_swimmer || 0) > 0,
       dustoff: (f.casevac || 0) > 0 || (f.medevac || 0) > 0 || mt.medical > 0, cargo: (f.sling_loads || 0) > 0 || (f.bambi_drops || 0) > 0 || mt.sling + mt.bambi > 0 },
     remarks: f.remarks,
   };
@@ -284,7 +284,7 @@ export default function CrewLogFlightScreen() {
         const tr = form.on.transport, sh = form.on.shoot, cg = form.on.cargo;
         return {
           t_pax: h('pax', tr && form.tr.pax), t_troop: h('troop', tr && form.tr.troop), t_patrol: h('patrol', tr && form.tr.patrol), t_police: h('police', tr && form.tr.police),
-          t_door: h('door', sh), t_mks: h('mks', sh), t_medical: h('medical', form.on.dustoff), t_sling: h('sling', cg), t_bambi: h('bambi', cg),
+          t_door: h('door', sh), t_mks: h('mks', sh), t_rope: h('rope', form.on.rope), t_medical: h('medical', form.on.dustoff), t_sling: h('sling', cg), t_bambi: h('bambi', cg),
           door_blank: sh && form.doorBlank ? 1 : 0, mks_blank: sh && form.mksBlank ? 1 : 0,
         };
       })(),
@@ -382,10 +382,10 @@ export default function CrewLogFlightScreen() {
               <Text style={st.totalLbl}>Total flight time</Text>
             </View>
             <View style={{ flex: 1, justifyContent: 'space-between' }}>
-              {([['DEP', 'dep'], ['ARR', 'arr']] as const).map(([lbl, k]) => (
+              {([[sv ? 'AVG' : 'DEP', 'dep'], [sv ? 'ANK' : 'ARR', 'arr']] as const).map(([lbl, k]) => (
                 <View key={k} style={{ gap: 3, zIndex: k === 'dep' ? 2 : 1 }}>
                   <Text style={st.legLbl}>{lbl}</Text>
-                  <TextInput value={form[k]} onChangeText={(v) => set(k, v)} placeholder="Place" placeholderTextColor={Colors.textMuted}
+                  <TextInput value={form[k]} onChangeText={(v) => set(k, v)} placeholder={sv ? 'Plats' : 'Place'} placeholderTextColor={Colors.textMuted}
                     autoCapitalize="words" autoCorrect={false} returnKeyType="done" maxLength={40}
                     style={st.placeIn} accessibilityLabel={k === 'dep' ? 'Departure place' : 'Arrival place'} />
                 </View>
@@ -461,7 +461,7 @@ export default function CrewLogFlightScreen() {
 
         {/* ── Single ship / Formation (där piloten har VFR/IFR, samma växel) ── */}
         <View style={{ paddingHorizontal: 4, marginTop: 2, marginBottom: 6 }}>
-          <SlideToggle block sans size="md" options={[{ value: 'single', label: 'Single ship' }, { value: 'form', label: ct('Formation') }]}
+          <SlideToggle block sans size="md" options={[{ value: 'single', label: sv ? 'Singelmaskin' : 'Single ship' }, { value: 'form', label: ct('Formation') }]}
             value={form.formation ? 'form' : 'single'} onChange={(v) => setForm((p) => ({ ...p, formation: v === 'form', pos: v === 'form' ? (p.fNo === 1 ? 'LEAD' : p.fNo > 1 ? 'TRAIL' : '') : '' }))}
             activeColor={Colors.success} />
           {form.formation && (
@@ -495,7 +495,7 @@ export default function CrewLogFlightScreen() {
         <View style={[st.card, { gap: 12, marginBottom: 12 }, (typeOpen || wingOpen) ? { zIndex: 20 } : null]}>
           <View style={{ position: 'relative', zIndex: typeOpen ? 30 : undefined }}>
             <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
-              {pickBox('Aircraft type', crewSpec(form.type, fleet)?.type ?? form.type, 'Choose', typeOpen, () => { setWingOpen(false); setTypeOpen((o) => !o); })}
+              {pickBox(sv ? 'Farkost' : 'Aircraft type', crewSpec(form.type, fleet)?.type ?? form.type, sv ? 'Välj' : 'Choose', typeOpen, () => { setWingOpen(false); setTypeOpen((o) => !o); })}
               <View style={{ flex: 1 }}>
                 <Text style={st.cardFieldLabel}>{sv ? 'Individ' : 'Registration'}</Text>
                 <TextInput value={form.reg} onChangeText={(v) => set('reg', v)} placeholder={sv ? 'Nr' : 'Tail no.'} placeholderTextColor={Colors.textMuted}
@@ -518,7 +518,7 @@ export default function CrewLogFlightScreen() {
 
           {/* Your seat: helikoptern ovanifrån, tryck där du satt */}
           <View>
-            <Text style={st.cardFieldLabel}>Your seat</Text>
+            <Text style={st.cardFieldLabel}>{sv ? 'Din plats' : 'Your seat'}</Text>
             <SeatMap value={form.seat} onChange={(k) => set('seat', k)} />
           </View>
 
@@ -528,6 +528,7 @@ export default function CrewLogFlightScreen() {
               {form.crew.map((m, i) => (
                 <PersonPicker key={i} name={m.name} roleKey={m.seat === 'CP' ? 'SIC' : m.seat} roleOptions={roleOpts} saved={savedCrew}
                   byAircraft={crewByType} currentAircraft={(form.type || '').toUpperCase()} placeholder="C/S"
+                  emptyText={m.seat === 'PIC' || m.seat === 'SIC' || m.seat === 'CP' ? 'No saved pilots yet' : m.seat === 'MS' ? 'No saved crew chiefs yet' : 'No saved crew yet'}
                   onPick={(n, r) => setMember(i, { name: n, ...(m.seat ? {} : r ? { seat: r } : {}) })}
                   onChangeRole={(k) => setMember(i, { seat: k })}
                   onAddNew={() => setAddWing({ visible: true, idx: i })}
@@ -543,7 +544,7 @@ export default function CrewLogFlightScreen() {
             vid sida. Under räknarna en tidsstapel per del ("del av pass"): börjar på hela passet, högst passets tid,
             får överlappa andra uppdrag. Transport har bara tid: fyra knappar, varje vald får en stapel. ── */}
         <View style={[st.card, { gap: 10, marginBottom: 12 }]}>
-          <Text style={st.cardFieldLabel}>Mission</Text>
+          <Text style={st.cardFieldLabel}>{sv ? 'Uppdrag / Profiler' : 'Mission / Procedures'}</Text>
           {MISSIONS.map((m, i) => {
             const on = form.on[m.key];
             const partLbl = (name: string) => `${ct(name)} (${ct('part of flight')})`;
@@ -554,8 +555,8 @@ export default function CrewLogFlightScreen() {
             // Staplar under räknarna: skytte/last när räknaren är över noll eller tid finns, sjuktransport alltid.
             const bars: [MKey, string][] = m.key === 'shoot' ? [['door', 'Door gunnery'], ['mks', 'Marksman']]
               : m.key === 'cargo' ? [['sling', 'Sling load'], ['bambi', 'Bambi bucket']]
-              : m.key === 'dustoff' ? [['medical', 'Medical']] : [];
-            const shownBars = bars.filter(([k]) => m.key === 'dustoff' || form.mt[k] > 0
+              : m.key === 'dustoff' ? [['medical', 'Medical']] : m.key === 'rope' ? [['rope', 'Rope']] : [];
+            const shownBars = bars.filter(([k]) => m.key === 'dustoff' || m.key === 'rope' || form.mt[k] > 0
               || (k === 'door' && form.live > 0) || (k === 'mks' && form.marksman > 0) || (k === 'sling' && form.sling > 0) || (k === 'bambi' && form.bambi > 0));
             return (
               <View key={m.key} style={{ gap: 9, paddingTop: i ? 10 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: Colors.border }}>
@@ -567,9 +568,10 @@ export default function CrewLogFlightScreen() {
                   <SlideToggle options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} value={on ? 'on' : 'off'}
                     onChange={(x) => {
                       Haptics.selectionAsync().catch(() => {});
-                      // Sjuktransport på: stapeln börjar på hela passet (tid kan loggas även utan patient).
+                      // Sjuktransport/Firning på: stapeln börjar på hela passet (tid kan loggas även utan antal).
                       setForm((p) => ({ ...p, on: { ...p.on, [m.key]: x === 'on' },
-                        mt: m.key === 'dustoff' && x === 'on' && p.mt.medical === 0 ? { ...p.mt, medical: p.min } : p.mt }));
+                        mt: x === 'on' && ((m.key === 'dustoff' && p.mt.medical === 0) || (m.key === 'rope' && p.mt.rope === 0))
+                          ? { ...p.mt, [m.key === 'rope' ? 'rope' : 'medical']: p.min } : p.mt }));
                     }}
                     activeColor={on ? m.color : Colors.textMuted} />
                 </View>
@@ -674,13 +676,13 @@ export default function CrewLogFlightScreen() {
         {/* ── Remarks + Photo / video: egen sektion längst ner, under Landings (användarbeslut 2026-11-27) ── */}
         <View style={[st.card, { gap: 10, marginBottom: 12 }]}>
           <View>
-            <Text style={st.cardFieldLabel}>Remarks</Text>
-            <TextInput value={form.remarks} onChangeText={(v) => set('remarks', v)} placeholder="Optional" placeholderTextColor={Colors.textMuted}
+            <Text style={st.cardFieldLabel}>{sv ? 'Anteckningar' : 'Remarks'}</Text>
+            <TextInput value={form.remarks} onChangeText={(v) => set('remarks', v)} placeholder={sv ? 'Valfritt' : 'Optional'} placeholderTextColor={Colors.textMuted}
               multiline style={st.remarks} />
           </View>
           {/* Bild / video (= pilotens Media): förhandsvisning med ✕, annars två knappar */}
           <View style={{ marginTop: 4 }}>
-            <Text style={st.cardFieldLabel}>Photo / video</Text>
+            <Text style={st.cardFieldLabel}>{sv ? 'Media' : 'Photo / video'}</Text>
             {form.media ? (
               <View>
                 {form.mediaType === 'video'

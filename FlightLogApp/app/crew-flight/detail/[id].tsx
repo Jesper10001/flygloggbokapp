@@ -53,7 +53,8 @@ export default function CrewFlightDetailScreen() {
 
   const dateLong = new Date(f.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
   const preset = crewSpec(f.aircraft_type, fleet);
-  const type = preset?.type ?? (f.aircraft_type || 'Helicopter');
+  // Backfill-raden (tidigare erfarenhet) heter så i rubriken och redigeras i Backfill missing hours.
+  const type = f.source === 'backfill' ? 'Previous experience' : (preset?.type ?? (f.aircraft_type || 'Helicopter'));
   // Platsen är fritext (jämförs inte mot flygplatsregistret).
   const route = f.dep_place || f.arr_place ? (f.dep_place && f.arr_place && f.dep_place !== f.arr_place ? `${f.dep_place} → ${f.arr_place}` : (f.dep_place || f.arr_place)) : '';
   const pos = formationPos(f.formation_pos);
@@ -77,7 +78,7 @@ export default function CrewFlightDetailScreen() {
     { title: ct('Transport'), color: Colors.primary, rows: [[ct('Pax'), t(f.t_pax)], [ct('Troops'), t(f.t_troop)], [ct('Patrol'), t(f.t_patrol)], [ct('Police'), t(f.t_police)]] },
     { title: 'Formation', color: CREW_COLORS.formation, rows: [['Position', num(f.formation) ? formation : DASH]] },
     { title: ct('Fire'), color: CREW_COLORS.marksman, rows: [[ct('Door gunnery'), ammo(f.live_rounds, f.door_blank)], [`${ct('Door gunnery')} · ${sv ? 'tid' : 'time'}`, t(f.t_door)], [ct('Marksman'), ammo(f.marksman_rounds, f.mks_blank)], [`${ct('Marksman')} · ${sv ? 'tid' : 'time'}`, t(f.t_mks)]] },
-    { title: ct('Rope'), color: CREW_COLORS.rappel, rows: [[ct('Rappel'), cnt(f.rappels)], [ct('Fast rope'), cnt(f.fast_ropes)], [ct('Ladder'), cnt(f.ladders)], ['FRIES', cnt(f.fries)]] },
+    { title: ct('Rope'), color: CREW_COLORS.rappel, rows: [[ct('Rappel'), cnt(f.rappels)], [ct('Fast rope'), cnt(f.fast_ropes)], [ct('Ladder'), cnt(f.ladders)], ['FRIES', cnt(f.fries)], [sv ? 'Tid' : 'Time', t(f.t_rope)]] },
     { title: ct('Winch'), color: CREW_COLORS.winch, rows: [[ct('Operator'), cnt(f.hoist_operator)], [ct('Rescue swimmer'), cnt(f.hoist_swimmer)]] },
     { title: ct('Dust off'), color: CREW_COLORS.dustoff, rows: [['CASEVAC', cnt(f.casevac)], ['MEDEVAC', cnt(f.medevac)], [sv ? 'Tid' : 'Time', t(f.t_medical)]] },
     { title: ct('Landings'), color: Colors.primary, rows: [[sv ? 'Dag' : 'Day', cnt(f.ld_day)], [sv ? 'Mörker' : 'Night', cnt(f.ld_night)], [`${ct('Snow')} · ${sv ? 'dag' : 'day'}`, cnt(f.ld_snow_day)], [`${ct('Snow')} · ${sv ? 'mörker' : 'night'}`, cnt(f.ld_snow_night)], [`${ct('Pinnacle')} · ${sv ? 'dag' : 'day'}`, cnt(f.ld_pin_day)], [`${ct('Pinnacle')} · ${sv ? 'mörker' : 'night'}`, cnt(f.ld_pin_night)]] },
@@ -117,7 +118,7 @@ export default function CrewFlightDetailScreen() {
             <Text style={{ fontFamily: FONT_MONO, fontSize: 18, fontWeight: '700', color: accent }}>{fmtHM(f.total_time)}</Text>
             <Text style={{ fontFamily: FONT_MONO, fontSize: 8, color: Colors.textMuted, letterSpacing: 1 }}>TOTAL</Text>
           </View>
-          <TouchableOpacity onPress={() => router.push(`/crew-flight/add?id=${id}` as any)} activeOpacity={0.7} hitSlop={6} accessibilityRole="button" accessibilityLabel="Edit flight"
+          <TouchableOpacity onPress={() => router.push((f.source === 'backfill' ? '/crew-backfill' : `/crew-flight/add?id=${id}`) as any)} activeOpacity={0.7} hitSlop={6} accessibilityRole="button" accessibilityLabel="Edit flight"
             style={{ height: 34, paddingHorizontal: 13, borderRadius: 9, justifyContent: 'center', backgroundColor: accent + '18', borderWidth: 1, borderColor: accent + '88' }}>
             <Text style={{ fontSize: 14, fontWeight: '700', color: accent }}>Edit</Text>
           </TouchableOpacity>

@@ -54,6 +54,7 @@ const ALIASES: [Field, string[]][] = [
   ['t_police', ['policetime', 'polis', 'polistid']],
   ['t_door', ['doorgunnerytime', 'dörrskyttetid']],
   ['t_mks', ['marksmantime', 'prickskyttetid']],
+  ['t_rope', ['ropetime', 'firningtid', 'ropingtime']],
   ['t_medical', ['medicaltime', 'dustofftime', 'sjukvård', 'sjukvard', 'sjuktransporttid']],
   ['t_sling', ['slingloadtime', 'hänglasttid']],
   ['t_bambi', ['bambibuckettime', 'brandbaljatid']],
@@ -103,10 +104,10 @@ export function parseDate(v: string): string {
 }
 
 // De nya fälten (2026-11-27) tomma; samma som CREW_EXTRA_ZERO i db/crew men här så att tolkningen saknar databasberoende.
-const EXTRA = (): Pick<CrewFlightInput, 'imc' | 't_pax' | 't_troop' | 't_patrol' | 't_police' | 't_door' | 't_mks' | 't_medical' | 't_sling' | 't_bambi' | 'door_blank' | 'mks_blank' | 'pass_kind'> => ({
-  imc: 0, t_pax: 0, t_troop: 0, t_patrol: 0, t_police: 0, t_door: 0, t_mks: 0, t_medical: 0, t_sling: 0, t_bambi: 0, door_blank: 0, mks_blank: 0, pass_kind: '',
+const EXTRA = (): Pick<CrewFlightInput, 'imc' | 't_pax' | 't_troop' | 't_patrol' | 't_police' | 't_door' | 't_mks' | 't_rope' | 't_medical' | 't_sling' | 't_bambi' | 'door_blank' | 'mks_blank' | 'pass_kind'> => ({
+  imc: 0, t_pax: 0, t_troop: 0, t_patrol: 0, t_police: 0, t_door: 0, t_mks: 0, t_rope: 0, t_medical: 0, t_sling: 0, t_bambi: 0, door_blank: 0, mks_blank: 0, pass_kind: '',
 });
-const TIME_FIELDS = ['imc', 't_pax', 't_troop', 't_patrol', 't_police', 't_door', 't_mks', 't_medical', 't_sling', 't_bambi'] as const;
+const TIME_FIELDS = ['imc', 't_pax', 't_troop', 't_patrol', 't_police', 't_door', 't_mks', 't_rope', 't_medical', 't_sling', 't_bambi'] as const;
 const PASS_EN: Record<string, string> = { training: 'TRAINING', exercise: 'EXERCISE', operation: 'OPERATION', tasking: 'TASKING', instructor: 'INSTRUCTOR', student: 'STUDENT', check: 'CHECK',
   träning: 'TRAINING', övning: 'EXERCISE', insats: 'OPERATION', helibeg: 'TASKING', instruktör: 'INSTRUCTOR', elev: 'STUDENT', kontroll: 'CHECK' };
 
@@ -179,7 +180,7 @@ export function parseCrewCsv(text: string): CrewCsvResult {
         }
         case 'day_part': { const u = v.trim().toUpperCase(); r.day_part = ['MORNING', 'FORENOON', 'AFTERNOON', 'NIGHT'].includes(u) ? u : /^(MORGON)/.test(u) ? 'MORNING' : /^(FÖRMIDDAG|FORMIDDAG)/.test(u) ? 'FORENOON' : /^(EFTERMIDDAG)/.test(u) ? 'AFTERNOON' : /^(NATT|KVÄLL|KVALL)/.test(u) ? 'NIGHT' : ''; break; }
         case 'remarks': r.remarks = v; break;
-        case 'imc': case 't_pax': case 't_troop': case 't_patrol': case 't_police': case 't_door': case 't_mks': case 't_medical': case 't_sling': case 't_bambi': r[f] = parseHours(v); break;
+        case 'imc': case 't_pax': case 't_troop': case 't_patrol': case 't_police': case 't_door': case 't_mks': case 't_rope': case 't_medical': case 't_sling': case 't_bambi': r[f] = parseHours(v); break;
         case 'door_blank': case 'mks_blank': r[f] = yes(v) || /^(blank|lös|los)$/i.test(v.trim()) ? 1 : 0; break;
         case 'pass_kind': r.pass_kind = PASS_EN[v.trim().toLowerCase()] ?? ''; break;
         default: extra.push(`${h}: ${v}`);
@@ -199,7 +200,7 @@ export function parseCrewCsv(text: string): CrewCsvResult {
 
 const HEAD = ['Date', 'Aircraft', 'Registration', 'From', 'To', 'Total', 'Night', 'NVG', 'Training', 'Formation', 'Position', 'Role', 'Seat',
   'Marksman rounds', 'Door gunnery rounds', 'Rappels', 'Fast ropes', 'Ladder', 'FRIES', 'Landings day', 'Landings night', 'Snow day', 'Snow night', 'Pinnacle day', 'Pinnacle night', 'Hoists (operator)', 'Hoists (rescue swimmer)', 'CASEVAC patients', 'MEDEVAC patients', 'Sling load drops', 'Bambi bucket drops', 'Time of day', 'Crew', 'Remarks',
-  'Instrument', 'Pass', 'Pax time', 'Troops time', 'Patrol time', 'Police time', 'Door gunnery time', 'Marksman time', 'Medical time', 'Sling load time', 'Bambi bucket time', 'Door gunnery blank', 'Marksman blank'];
+  'Instrument', 'Pass', 'Pax time', 'Troops time', 'Patrol time', 'Police time', 'Door gunnery time', 'Marksman time', 'Medical time', 'Sling load time', 'Bambi bucket time', 'Door gunnery blank', 'Marksman blank', 'Rope time'];
 const PASS_OUT: Record<string, string> = { TRAINING: 'Training', EXERCISE: 'Exercise', OPERATION: 'Operation', TASKING: 'Tasking', INSTRUCTOR: 'Instructor', STUDENT: 'Student', CHECK: 'Check' };
 const cell = (v: string | number) => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const hm = (h: number) => { const t = Math.round((Number(h) || 0) * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
@@ -211,7 +212,7 @@ export function crewCsvText(flights: CrewFlight[], parseCrewFn: (j: string) => C
     lines.push([f.date, f.aircraft_type, f.registration, f.dep_place ?? '', f.arr_place ?? '', hm(f.total_time), hm(f.night), hm(f.nvg), f.training ? 'Yes' : 'No',
       f.formation ? 'Yes' : 'No', f.formation_pos, f.role, f.seat, f.marksman_rounds, f.live_rounds, f.rappels, f.fast_ropes, f.ladders || 0, f.fries || 0, f.ld_day || 0, f.ld_night || 0, f.ld_snow_day || 0, f.ld_snow_night || 0, f.ld_pin_day || 0, f.ld_pin_night || 0, f.hoist_operator || 0, f.hoist_swimmer || 0, f.casevac || 0, f.medevac || 0, f.sling_loads || 0, f.bambi_drops || 0, f.day_part ? f.day_part.charAt(0) + f.day_part.slice(1).toLowerCase() : '', crew, f.remarks,
       hm(f.imc), PASS_OUT[f.pass_kind] ?? '', hm(f.t_pax), hm(f.t_troop), hm(f.t_patrol), hm(f.t_police), hm(f.t_door), hm(f.t_mks), hm(f.t_medical), hm(f.t_sling), hm(f.t_bambi),
-      f.door_blank ? 'Yes' : 'No', f.mks_blank ? 'Yes' : 'No']
+      f.door_blank ? 'Yes' : 'No', f.mks_blank ? 'Yes' : 'No', hm(f.t_rope)]
       .map(cell).join(','));
   }
   return lines.join('\n');
@@ -230,6 +231,9 @@ export type FtuResult = {
   rows: CrewFlightInput[];
   sheets: { name: string; flights: number; hours: number; fileHours: number }[]; // fileHours = flikens periodrad
   broughtForward: number;  // "Från <år>" i den äldsta fliken: timmar före filens första pass
+  // Samma rad fält för fält (nycklar = db/crewBackfill CrewBackfill) och farkosttypen med flest timmar, för backfill.
+  broughtForwardValues: Record<string, number> | null;
+  broughtForwardType: string;
   sameDay: number;         // pass som ärvde datumet från raden ovanför
   capped: number;          // tider längre än passet som kortades
   callsigns: number;       // unika callsigns i besättningskolumnerna
@@ -256,7 +260,7 @@ const FTU_TIME: Record<string, 't_police' | 't_troop' | 't_patrol' | 't_pax' | '
 const FTU_KIND: [RegExp, string][] = [[/^träning/, 'TRAINING'], [/^instruktör/, 'INSTRUCTOR'], [/^elev/, 'STUDENT'], [/^kontroll/, 'CHECK'], [/^helibeg/, 'TASKING'], [/^insats/, 'OPERATION'], [/^övning/, 'EXERCISE']];
 
 export function parseFtuWorkbook(sheets: FtuSheet[]): FtuResult | null {
-  const out: FtuResult = { rows: [], sheets: [], broughtForward: 0, sameDay: 0, capped: 0, callsigns: 0, uavRows: 0 };
+  const out: FtuResult = { rows: [], sheets: [], broughtForward: 0, broughtForwardValues: null, broughtForwardType: '', sameDay: 0, capped: 0, callsigns: 0, uavRows: 0 };
   const callsigns = new Set<string>();
   let oldestFirst = '';
   for (const sh of sheets) {
@@ -278,7 +282,26 @@ export function parseFtuWorkbook(sheets: FtuSheet[]): FtuResult | null {
       const r = sh.rows[ri] || [];
       const label = low(r[1]);
       if (/^total tid/.test(label)) continue;
-      if (/^från /.test(label)) { if (!oldestFirst || sh.name < oldestFirst) { oldestFirst = sh.name; out.broughtForward = numOf(r[ti]); } continue; }
+      if (/^från /.test(label)) {
+        if (!oldestFirst || sh.name < oldestFirst) {
+          oldestFirst = sh.name;
+          out.broughtForward = numOf(r[ti]);
+          // Raden fält för fält (samma tolkning som passen; TRUPP & PAX räknas inte, den överlappar Pax/Trupp).
+          const v = (h: string) => numOf(r[col(h)]);
+          const t: Record<string, number> = { total: numOf(r[ti]) };
+          H.forEach((h, i) => { const k = FTU_TIME[h]; if (k && i !== ti && numOf(r[i]) > 0) t[k] = numOf(r[i]); });
+          t.door_live = Math.round(v('vänsterskytt') + v('högerskytt') + v('hkp-skytt'));
+          t.mks_live = Math.round(v('psk-skytt'));
+          t.door_blank = Math.round(v('lösammo'));
+          t.bambi_drops = Math.round(v('bb-cykler'));
+          t.sling_loads = Math.round(v('hänglastcykel'));
+          t.hoist_operator = Math.round(v('vinsch'));
+          out.broughtForwardValues = t.total > 0 ? t : null;
+          let bt = 0; out.broughtForwardType = '';
+          for (const i of types) { const x = numOf(r[i]); if (x > bt) { bt = x; out.broughtForwardType = String(sh.rows[hi][i]).trim().toUpperCase(); } }
+        }
+        continue;
+      }
       if (/^övning\/uppdrag\/pass/.test(label)) { fileHours = numOf(r[ti]); continue; }
       const total = numOf(r[ti]);
       if (!(total > 0)) continue;
