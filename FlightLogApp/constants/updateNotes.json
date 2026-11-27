@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 260,
+      "date": "2026-11-27",
+      "notes": [
+        "New: Crew Log flight has time bars for each mission, part of the flight, plus Transport (pax, troops, patrol, police) and live or blank rounds.",
+        "New: Kind of flight (training, exercise, operation, tasking and more), an Instrument bar and crew picked like in the pilot logbook.",
+        "New: Import a Flygtidsuppfoljning Excel file with all its tabs, checked against each tab's own total."
+      ]
+    },
+    {
       "id": 259,
       "date": "2026-11-27",
       "notes": [

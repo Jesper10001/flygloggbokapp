@@ -8,6 +8,7 @@ type F = {
   night: number; nvg: number; formation: number; formation_pos: string; formation_no?: number;
   marksman_rounds: number; live_rounds: number; rappels: number; fast_ropes: number; ladders?: number; fries?: number;
   hoist_operator?: number; hoist_swimmer?: number; casevac?: number; medevac?: number; sling_loads?: number; bambi_drops?: number;
+  t_pax?: number; t_troop?: number; t_patrol?: number; t_police?: number; t_door?: number; t_mks?: number; t_medical?: number; t_sling?: number; t_bambi?: number;
 };
 export type CrewHighlight = {
   main: { value: string; label: string; short: string; color: string } | null;
@@ -61,11 +62,13 @@ export function crewPlace(f: { dep_place?: string; arr_place?: string }): string
 // Fler moment → kategorierna i Log flights ordning, "Dust off / Cargo" (Marksman + Door gunnery = "Fire").
 // Inga moment → null (kortet visar då helikoptertypen).
 const MISSION_GROUPS: { name: string; subs: [string, (f: F) => number][] }[] = [
-  { name: 'Fire', subs: [['Marksman', (f) => n(f.marksman_rounds)], ['Door gunnery', (f) => n(f.live_rounds)]] },
+  // Transport har bara tid; övriga räknas som genomförda med antal ELLER tid (2026-11-27, importerade pass saknar ofta antal).
+  { name: 'Transport', subs: [['Pax', (f) => n(f.t_pax)], ['Troops', (f) => n(f.t_troop)], ['Patrol', (f) => n(f.t_patrol)], ['Police', (f) => n(f.t_police)]] },
+  { name: 'Fire', subs: [['Marksman', (f) => n(f.marksman_rounds) + n(f.t_mks)], ['Door gunnery', (f) => n(f.live_rounds) + n(f.t_door)]] },
   { name: 'Rope', subs: [['Rappel', (f) => n(f.rappels)], ['Fast rope', (f) => n(f.fast_ropes)], ['Ladder', (f) => n(f.ladders)], ['FRIES', (f) => n(f.fries)]] },
   { name: 'Winch', subs: [['Hoist operator', (f) => n(f.hoist_operator)], ['Rescue swimmer', (f) => n(f.hoist_swimmer)]] },
-  { name: 'Dust off', subs: [['CASEVAC', (f) => n(f.casevac)], ['MEDEVAC', (f) => n(f.medevac)]] },
-  { name: 'Cargo', subs: [['Sling load', (f) => n(f.sling_loads)], ['Bambi bucket', (f) => n(f.bambi_drops)]] },
+  { name: 'Dust off', subs: [['CASEVAC', (f) => n(f.casevac)], ['MEDEVAC', (f) => n(f.medevac)], ['Medical', (f) => (n(f.casevac) + n(f.medevac) ? 0 : n(f.t_medical))]] },
+  { name: 'Cargo', subs: [['Sling load', (f) => n(f.sling_loads) + n(f.t_sling)], ['Bambi bucket', (f) => n(f.bambi_drops) + n(f.t_bambi)]] },
 ];
 /** tr = översättningen (utils/crewLang ct) när kortet visar svenska; standard = som det är (testerna). */
 export function crewMissionTitle(f: F, tr: (s: string) => string = (s) => s): string | null {

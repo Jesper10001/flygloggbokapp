@@ -10,8 +10,8 @@ const load = (file) => {
   new Function('module', 'exports', 'require', js)(M, M.exports, (m) => (m.startsWith('.') ? {} : stub()));
   return M.exports;
 };
-const { crewStats, darkHours, fmtHM, crewProfiles, daysAgoLabel } = load('utils/crewStats.ts');
-const { parseCrewCsv, crewCsvText, parseHours, parseDate } = load('services/crewCsv.ts');
+const { crewStats, darkHours, fmtHM, crewProfiles, daysAgoLabel, passHours } = load('utils/crewStats.ts');
+const { parseCrewCsv, crewCsvText, parseHours, parseDate, parseFtuWorkbook } = load('services/crewCsv.ts');
 
 let fails = 0;
 const eq = (label, got, want) => {
@@ -114,7 +114,7 @@ console.log('7. Crew-språket: bara momenten, säten och dygnsdelar');
   new Function('module', 'exports', 'require', js)(M, M.exports, (m) => (m === 'zustand' ? zustand : {}));
   const { ct, dayPartSv } = M.exports;
   eq('svenska', ['Fire', 'Marksman', 'Door gunnery', 'Rope', 'Rappel', 'Fast rope', 'Winch', 'Operator', 'Rescue swimmer', 'Dust off', 'CASEVAC', 'MEDEVAC', 'Cargo', 'Sling load', 'Bambi bucket', 'LEFT', 'Middle', 'Right', 'Ramp', 'Night', 'Formation'].map(ct),
-    ['Skytte', 'Prickskytte', 'Dörrskytte', 'Firning', 'Firning med rep', 'Fast rope', 'Vinsch', 'Operatör', 'Ytbärgare', 'Sjuktransport', 'CASEVAC', 'MEDEVAC', 'Last', 'Hänglast', 'Bambi bucket', 'VÄNSTER', 'Mitten', 'Höger', 'Ramp', 'Mörker', 'Förband']);
+    ['Skytte', 'Prickskytte', 'Dörrskytte', 'Firning', 'Firning med rep', 'Fast rope', 'Vinsch', 'Operatör', 'Ytbärgare', 'Sjuktransport', 'CASEVAC', 'MEDEVAC', 'Last', 'Hänglast', 'Brandbalja', 'VÄNSTER', 'Mitten', 'Höger', 'Ramp', 'Mörker', 'Förband']);
   eq('dygnsdelar', ['MORNING', 'FORENOON', 'AFTERNOON', 'NIGHT'].map(dayPartSv), ['Morgon', 'Förmiddag', 'Eftermiddag', 'Natt']);
   eq('stege', [ct('Ladder'), ct('FRIES')], ['Stege', 'FRIES']);
   eq('passets namn på svenska', [crewMissionTitle({ hoist_swimmer: 1 }, ct), crewMissionTitle({ casevac: 1, sling_loads: 2 }, ct)], ['Ytbärgare', 'Sjuktransport / Last']);
@@ -154,6 +154,54 @@ console.log('8. Källkontroll mot Wikipedia (specifikationsmallen)');
   eq('NH90 (km, m, timmar)', parseAircraftSpecs(nh90), { ceilingFt: 19685, emptyKg: 6400, rangeNm: 432, enduranceH: 5 });
   eq('ingen mall', parseAircraftSpecs('Bara text'), {});
   eq('lika inom avrundning', [sameValue(9979, 9979.0), sameValue(19600, 19685), sameValue(130, 152), sameValue(3, 0)], [true, true, false, false]);
+}
+
+
+console.log('10. Uppdragstid, Pass och Skarp/Lös (CSV tur och retur)');
+{
+  const csv = 'Date,Total,Instrument,Pass,Pax time,Troops time,Door gunnery rounds,Door gunnery time,Door gunnery blank\n2026-11-20,1:30,0:20,Helibeg,0:45,2:00,300,1:00,Yes';
+  const r = parseCrewCsv(csv).rows[0];
+  near('instrument', r.imc, 20 / 60);
+  eq('pass + training', [r.pass_kind, r.training], ['TASKING', 0]);
+  near('pax', r.t_pax, 0.75);
+  near('trupp kapad till passet', r.t_troop, 1.5);
+  eq('lös dörrskytte', [r.live_rounds, r.door_blank], [300, 1]);
+  const full = { ...r, id: 1, crew: '' };
+  const back = parseCrewCsv(crewCsvText([full], () => [])).rows[0];
+  eq('tur och retur', [back.pass_kind, back.door_blank, Math.round(back.t_pax * 60), Math.round(back.t_door * 60), Math.round(back.imc * 60)], ['TASKING', 1, 45, 60, 20]);
+  const P = crewProfiles([row({ date: '2026-11-20', live_rounds: 300, door_blank: 1, marksman_rounds: 40, t_pax: 0.5 })], new Date(2026, 10, 26));
+  eq('profiler skarp/lös', P.filter((p) => ['door', 'doorBlank', 'marksman', 'pax'].includes(p.key)).map((p) => [p.key, p.ytd]), [['pax', 0.5], ['marksman', 40], ['doorBlank', 300]]);
+  eq('timmar per pass', passHours([row({ total_time: 1, pass_kind: 'EXERCISE' }), row({ total_time: 2, pass_kind: 'TRAINING' }), row({ total_time: 0.5, pass_kind: 'EXERCISE' })]),
+    [{ key: 'TRAINING', hours: 2 }, { key: 'EXERCISE', hours: 1.5 }]);
+}
+
+console.log('11. Flygtidsuppföljning (påhittat exempel, inga riktiga namn)');
+{
+  const H = ['Minuter', '', 'HKP 16', 'HKP 15', 'POLIS', 'TRUPPTRANSPORT', 'INSTRUMENT', 'DÖRRSKYTTE', 'TOTAL HKP TID', 'Träning', 'Helibeg', 'Övning (uppdrag)', 'NVG', 'Vänster bak', 'Höger bak', 'TRUPP & PAX', 'Vänsterskytt', 'HKP-skytt', 'PSK-skytt', 'Lösammo', 'Flygmaskin', 'BFH', 'STM', 'TIF/US', ''];
+  const blank = () => H.map(() => '');
+  const at = (o) => { const r = blank(); for (const [k, v] of Object.entries(o)) r[k === 'A' ? 0 : k === 'B' ? 1 : k === 'L' ? H.length - 1 : H.indexOf(k)] = v; return r; };
+  const rows = [
+    blank(), blank(), H,
+    at({ B: 'Total tid:', 'TOTAL HKP TID': 12.4 }), at({ B: 'Från 2018:', 'TOTAL HKP TID': 8 }), at({ B: 'Övning/Uppdrag/Pass', 'TOTAL HKP TID': 4.4, L: 'LESSONS LEARNED/Beskrivning' }),
+    at({ A: 45000, B: 'DSK tillämpat', 'HKP 15': 1.5, DÖRRSKYTTE: 1.5, 'TOTAL HKP TID': 1.5, 'Övning (uppdrag)': 1.5, 'TRUPP & PAX': 5, 'HKP-skytt': 900, BFH: 'AAA', STM: 'BBB', 'TIF/US': 'CCC/DDD', L: 'Bra pass' }),
+    at({ B: 'Trupptransport', 'HKP 16': 1.2, POLIS: 0.4, TRUPPTRANSPORT: 1.2, INSTRUMENT: 0.3, 'TOTAL HKP TID': 1.2, Helibeg: 1.2, 'Vänster bak': 1.2, Lösammo: 200, Flygmaskin: 7 }),
+    at({ A: 45001, B: 'NVG rote', 'HKP 16': 1.7, 'TOTAL HKP TID': 1.7, Träning: 1.7, NVG: 1.7, 'Höger bak': 1.7, 'PSK-skytt': 60 }),
+    at({ A: 45002, B: 'Inställt', 'TOTAL HKP TID': 0 }),
+  ];
+  const r = parseFtuWorkbook([{ name: '2023', rows }, { name: 'UAV', rows: [[''], ['Datum (yymmdd)', 'MRPAS'], ['', 'Typ'], ['260209', 'UAV06A']] }]);
+  eq('pass och kontroll', [r.rows.length, r.sheets[0].flights, Math.round(r.sheets[0].hours * 10) / 10, r.sheets[0].fileHours, r.broughtForward], [3, 3, 4.4, 4.4, 8]);
+  eq('datum + samma dag', [r.rows.map((x) => x.date), r.sameDay], [['2023-03-15', '2023-03-15', '2023-03-16'], 1]);
+  eq('farkost + individ', r.rows.map((x) => [x.aircraft_type, x.registration]), [['HKP 15', ''], ['HKP 16', '7'], ['HKP 16', '']]);
+  const [a, b, c] = r.rows;
+  eq('HKP-skytt = högerskytt', [a.live_rounds, a.seat, a.t_door, a.door_blank], [900, 'RIGHT', 1.5, 0]);
+  eq('TRUPP & PAX som tid, kapad', [a.t_pax, r.capped], [1.5, 1]);
+  eq('syfte', r.rows.map((x) => [x.pass_kind, x.training]), [['EXERCISE', 1], ['TASKING', 0], ['TRAINING', 1]]);
+  eq('transport + instrument + lösa', [b.t_police, b.t_troop, b.t_pax, b.imc, b.live_rounds, b.door_blank, b.seat], [0.4, 1.2, 0, 0.3, 200, 1, 'LEFT']);
+  eq('prickskytte + NVG', [c.marksman_rounds, c.nvg, c.seat], [60, 1.7, 'RIGHT']);
+  eq('besättning (callsigns)', [JSON.parse(a.crew), r.callsigns], [[{ name: 'CCC', seat: 'MS' }, { name: 'DDD', seat: 'MS' }, { name: 'AAA', seat: 'PIC' }, { name: 'BBB', seat: 'SIC' }], 4]);
+  eq('namn + lessons learned', a.remarks, 'DSK tillämpat · Bra pass');
+  eq('UAV-fliken räknas', r.uavRows, 1);
+  eq('inte formatet', parseFtuWorkbook([{ name: 'x', rows: [['Date', 'Total'], ['2026-01-01', 1]] }]), null);
 }
 
 console.log(fails ? `\n${fails} FEL` : '\nAlla tester gick igenom');

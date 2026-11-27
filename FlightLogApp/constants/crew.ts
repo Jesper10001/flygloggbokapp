@@ -24,6 +24,38 @@ const OLD_SEATS: Record<string, string> = { CABIN: 'Middle', COCKPIT: 'Cockpit' 
 /** Övrig besättning: platsen/funktionen som växlas med ett tryck. */
 export const CREW_MEMBER_SEATS = ['PIC', 'CP', 'CC', 'DG', 'MKS', 'HOIST', 'MED'];
 
+/** Besättningens roller i Log flight (2026-11-27, pilotens PersonPicker med roll-pill). Svenska förkortningar när
+ *  svenska är valt: US (uppdragsspecialist), BFH (befälhavare), STM (styrman). Äldre CP visas som SIC. */
+export const CREW_ROLE_OPTS: { key: string; en: string; sv: string }[] = [
+  { key: 'MS', en: 'MS', sv: 'US' },
+  { key: 'PIC', en: 'PIC', sv: 'BFH' },
+  { key: 'SIC', en: 'SIC', sv: 'STM' },
+  { key: 'TECH', en: 'TECH', sv: 'TIF' },
+  { key: 'DG', en: 'DG', sv: 'DSK' },
+  { key: 'MKS', en: 'MKS', sv: 'PSK' },
+  { key: 'HOIST', en: 'HOIST', sv: 'VINSCH' },
+  { key: 'MED', en: 'MED', sv: 'SJV' },
+];
+export const crewRoleShort = (k: string, sv: boolean) => {
+  const key = k === 'CP' ? 'SIC' : k;
+  const o = CREW_ROLE_OPTS.find((r) => r.key === key);
+  return o ? (sv ? o.sv : o.en) : key === 'WINGMAN' ? 'Wingman' : key;
+};
+/** Nya pass börjar med andra uppdragsspecialisten överst, sedan PIC och SIC. */
+export const DEFAULT_CREW_ROWS = ['MS', 'PIC', 'SIC'];
+
+/** Passets syfte (ett val). Svenska namnen ur uppdragsspecialistens loggbok. */
+export const PASS_KINDS: { key: string; en: string; sv: string }[] = [
+  { key: 'TRAINING', en: 'Training', sv: 'Träning' },
+  { key: 'EXERCISE', en: 'Exercise', sv: 'Övning' },
+  { key: 'OPERATION', en: 'Operation', sv: 'Insats' },
+  { key: 'TASKING', en: 'Tasking', sv: 'Helibeg' },
+  { key: 'INSTRUCTOR', en: 'Instructor', sv: 'Instruktör' },
+  { key: 'STUDENT', en: 'Student', sv: 'Elev' },
+  { key: 'CHECK', en: 'Check', sv: 'Kontroll' },
+];
+export const passKindLabel = (k: string, sv: boolean) => { const o = PASS_KINDS.find((p) => p.key === k); return o ? (sv ? o.sv : o.en) : ''; };
+
 export const seatLabel = (k: string) => ct(CREW_SEATS.find((s) => s.key === k)?.label ?? OLD_SEATS[k] ?? (k || '—'));
 export const seatShort = (k: string) => ct(CREW_SEATS.find((s) => s.key === k)?.short ?? (OLD_SEATS[k]?.toUpperCase()) ?? (k || '—'));
 /** Förbandsplatsen: LEAD eller TRAIL (äldre WING visas som TRAIL). */

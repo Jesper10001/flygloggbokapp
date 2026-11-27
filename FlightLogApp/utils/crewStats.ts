@@ -9,6 +9,9 @@ export type CrewRow = {
   ld_day?: number; ld_night?: number; ld_snow_day?: number; ld_snow_night?: number; ld_pin_day?: number; ld_pin_night?: number; // landningar
   hoist_operator?: number; hoist_swimmer?: number; // vinsch (äldre rader saknar fälten)
   casevac?: number; medevac?: number; sling_loads?: number; bambi_drops?: number; // dust off, cargo
+  // Uppdragstid och syfte (2026-11-27; äldre rader saknar fälten)
+  imc?: number; t_pax?: number; t_troop?: number; t_patrol?: number; t_police?: number; t_door?: number; t_mks?: number;
+  t_medical?: number; t_sling?: number; t_bambi?: number; door_blank?: number; mks_blank?: number; pass_kind?: string;
 };
 
 export type Bucket = { key: string; hours: number; flights: number };
@@ -130,14 +133,24 @@ export function fmtHM(h: number): string {
 // vinsch, rescue swimmer, CASEVAC, MEDEVAC, sling load, Bambi bucket): årets total, vilka av årets månader den
 // flögs, och hur många dagar sedan senaste gången. Sorterad med den senast genomförda överst. Nya typer i
 // crew_flights läggs till i PROFILES så växer listan.
-export type ProfileKey = 'nvg' | 'night' | 'formation' | 'marksman' | 'door' | 'rappel' | 'fastrope' | 'ladder' | 'fries' | 'ldDay' | 'ldNight' | 'snowDay' | 'snowNight' | 'pinDay' | 'pinNight' | 'hoist' | 'swimmer' | 'casevac' | 'medevac' | 'sling' | 'bambi';
+export type ProfileKey = 'nvg' | 'night' | 'imc' | 'pax' | 'troop' | 'patrol' | 'police' | 'medical' | 'doorBlank' | 'mksBlank' | 'formation' | 'marksman' | 'door' | 'rappel' | 'fastrope' | 'ladder' | 'fries' | 'ldDay' | 'ldNight' | 'snowDay' | 'snowNight' | 'pinDay' | 'pinNight' | 'hoist' | 'swimmer' | 'casevac' | 'medevac' | 'sling' | 'bambi';
 type ProfileRow = CrewRow & { hoist_operator?: number; hoist_swimmer?: number; casevac?: number; medevac?: number; sling_loads?: number; bambi_drops?: number };
 export const PROFILES: { key: ProfileKey; name: string; unit: 'h' | 'fl' | ''; value: (r: ProfileRow) => number }[] = [
   { key: 'nvg', name: 'NVG', unit: 'h', value: (r) => n(r.nvg) },
   { key: 'night', name: 'Night', unit: 'h', value: (r) => n(r.night) },
+  { key: 'imc', name: 'Instrument', unit: 'h', value: (r) => n(r.imc) },
+  // Transport och sjuktransport räknas i tid (2026-11-27).
+  { key: 'pax', name: 'Pax', unit: 'h', value: (r) => n(r.t_pax) },
+  { key: 'troop', name: 'Troops', unit: 'h', value: (r) => n(r.t_troop) },
+  { key: 'patrol', name: 'Patrol', unit: 'h', value: (r) => n(r.t_patrol) },
+  { key: 'police', name: 'Police', unit: 'h', value: (r) => n(r.t_police) },
+  { key: 'medical', name: 'Medical', unit: 'h', value: (r) => n(r.t_medical) },
   { key: 'formation', name: 'Formation', unit: 'fl', value: (r) => (n(r.formation) ? 1 : 0) },
-  { key: 'marksman', name: 'Marksman', unit: '', value: (r) => n(r.marksman_rounds) },
-  { key: 'door', name: 'Door gunnery', unit: '', value: (r) => n(r.live_rounds) },
+  // Skott: skarpa och lösa var för sig (door_blank/mks_blank = lös ammunition).
+  { key: 'marksman', name: 'Marksman', unit: '', value: (r) => (n(r.mks_blank) ? 0 : n(r.marksman_rounds)) },
+  { key: 'door', name: 'Door gunnery', unit: '', value: (r) => (n(r.door_blank) ? 0 : n(r.live_rounds)) },
+  { key: 'mksBlank', name: 'Marksman · blank', unit: '', value: (r) => (n(r.mks_blank) ? n(r.marksman_rounds) : 0) },
+  { key: 'doorBlank', name: 'Door gunnery · blank', unit: '', value: (r) => (n(r.door_blank) ? n(r.live_rounds) : 0) },
   { key: 'rappel', name: 'Rappel', unit: '', value: (r) => n(r.rappels) },
   { key: 'fastrope', name: 'Fast rope', unit: '', value: (r) => n(r.fast_ropes) },
   { key: 'ladder', name: 'Ladder', unit: '', value: (r) => n(r.ladders) },
@@ -177,6 +190,13 @@ export function crewProfiles(rows: ProfileRow[], today: Date = new Date()): Prof
   }
   // Senast genomförd överst; samma dag → ordningen i PROFILES.
   return out.sort((a, b) => b.last.localeCompare(a.last));
+}
+
+/** Timmar per passets syfte (Insights → Pass), störst först; '' = ej angivet. */
+export function passHours(rows: CrewRow[]): { key: string; hours: number }[] {
+  const m = new Map<string, number>();
+  for (const r of rows) { const k = r.pass_kind || ''; m.set(k, (m.get(k) ?? 0) + n(r.total_time)); }
+  return [...m.entries()].map(([key, hours]) => ({ key, hours })).sort((a, b) => b.hours - a.hours);
 }
 
 /** "Today", "Yesterday", "12 days ago". */

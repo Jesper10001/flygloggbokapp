@@ -768,6 +768,18 @@ async function runMigrations(db: SqliteDb): Promise<void> {
   await addColumnIfMissingOnTable(db, 'crew_flights', 'ld_snow_night', `INTEGER NOT NULL DEFAULT 0`);
   await addColumnIfMissingOnTable(db, 'crew_flights', 'ld_pin_day', `INTEGER NOT NULL DEFAULT 0`);
   await addColumnIfMissingOnTable(db, 'crew_flights', 'ld_pin_night', `INTEGER NOT NULL DEFAULT 0`);
+  // Uppdragstid (2026-11-27, efter en uppdragsspecialists Flygtidsuppföljning): decimaltimmar per uppdrag, var och en
+  // högst passets tid men de får överlappa. imc = instrumenttid (villkor som natt/NVG). pass_kind = passets syfte
+  // (TRAINING, EXERCISE, OPERATION, TASKING, INSTRUCTOR, STUDENT, CHECK; '' = ej angivet). door_blank/mks_blank = 1
+  // när skotten var lös ammunition.
+  for (const c of ['imc', 't_pax', 't_troop', 't_patrol', 't_police', 't_door', 't_mks', 't_medical', 't_sling', 't_bambi']) {
+    await addColumnIfMissingOnTable(db, 'crew_flights', c, `REAL NOT NULL DEFAULT 0`);
+  }
+  await addColumnIfMissingOnTable(db, 'crew_flights', 'door_blank', `INTEGER NOT NULL DEFAULT 0`);
+  await addColumnIfMissingOnTable(db, 'crew_flights', 'mks_blank', `INTEGER NOT NULL DEFAULT 0`);
+  await addColumnIfMissingOnTable(db, 'crew_flights', 'pass_kind', `TEXT NOT NULL DEFAULT ''`);
+  // Äldre flygningar med Training-markering får syftet Training (training räknas sedan ur pass_kind vid sparning).
+  await db.runAsync(`UPDATE crew_flights SET pass_kind = 'TRAINING' WHERE pass_kind = '' AND training = 1`).catch(() => {});
   // Crew-flottan (2026-11-27): helikoptertyper man lagt till (Add aircraft → List eller Search). Egen tabell, aldrig
   // pilotens aircraft_registry. Specen kommer ur förvalen (constants/crewAircraft) eller smart search; 0 = okänt.
   await db.execAsync(`

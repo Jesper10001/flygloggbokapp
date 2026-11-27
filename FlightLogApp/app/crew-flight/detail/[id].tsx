@@ -12,7 +12,7 @@ import { Colors } from '../../../constants/colors';
 import { FONT_SERIF, FONT_MONO, NIGHT_BADGE, NVG_BADGE } from '../../../components/logbook-page/tokens';
 import { getCrewFlight, deleteCrewFlight, parseCrew, type CrewFlight } from '../../../db/crew';
 import { useCrewFlightStore } from '../../../store/crewFlightStore';
-import { CREW_COLORS, formationPos, roleLong, seatLabel, dayPartLabel } from '../../../constants/crew';
+import { CREW_COLORS, formationPos, roleLong, seatLabel, dayPartLabel, passKindLabel, crewRoleShort } from '../../../constants/crew';
 import { ct, useCrewSv } from '../../../utils/crewLang';
 import { crewSpec } from '../../../constants/crewAircraft';
 import { fmtHM } from '../../../utils/crewStats';
@@ -63,6 +63,8 @@ export default function CrewFlightDetailScreen() {
   const t = (h: number) => (h > 0 ? fmtHM(h) : DASH);
   const cnt = (v: number) => (v > 0 ? String(v) : DASH);
   const crew = parseCrew(f.crew);
+  // Skott med Skarp/Lös och uppdragstid ("del av pass"), 2026-11-27.
+  const ammo = (n: number, blank: number) => (n > 0 ? `${n} · ${ct(blank ? 'Blank' : 'Live')}` : DASH);
 
   const sections: { title: string; color?: string; rows: [string, string][] }[] = [
     { title: 'Aircraft', rows: [['Type', type], ['Model', (preset ? `${preset.maker} ${preset.model}`.trim() : '') || DASH], ['Registration', f.registration || DASH]] },
@@ -70,16 +72,17 @@ export default function CrewFlightDetailScreen() {
       ['Departure', f.dep_place || DASH],
       ['Arrival', f.arr_place || DASH],
     ] as [string, string][] }] : []),
-    { title: 'You', rows: [['Role', f.role ? roleLong(f.role) : DASH], ['Seat', f.seat ? seatLabel(f.seat) : DASH], ['Flight', num(f.training) ? 'Training' : DASH]] },
-    { title: 'Time', rows: [['Time of day', dayPartLabel(f.day_part) || DASH], ['Total', t(f.total_time)], ['Night', t(f.night)], ['NVG', t(f.nvg)]] },
+    { title: 'You', rows: [['Role', f.role ? roleLong(f.role) : DASH], ['Seat', f.seat ? seatLabel(f.seat) : DASH], ['Flight', f.pass_kind ? passKindLabel(f.pass_kind, sv) : num(f.training) ? 'Training' : DASH]] },
+    { title: 'Time', rows: [['Time of day', dayPartLabel(f.day_part) || DASH], ['Total', t(f.total_time)], ['Night', t(f.night)], ['NVG', t(f.nvg)], ['Instrument', t(f.imc)]] },
+    { title: ct('Transport'), color: Colors.primary, rows: [[ct('Pax'), t(f.t_pax)], [ct('Troops'), t(f.t_troop)], [ct('Patrol'), t(f.t_patrol)], [ct('Police'), t(f.t_police)]] },
     { title: 'Formation', color: CREW_COLORS.formation, rows: [['Position', num(f.formation) ? formation : DASH]] },
-    { title: ct('Fire'), color: CREW_COLORS.marksman, rows: [[ct('Marksman'), cnt(f.marksman_rounds)], [ct('Door gunnery'), cnt(f.live_rounds)]] },
+    { title: ct('Fire'), color: CREW_COLORS.marksman, rows: [[ct('Door gunnery'), ammo(f.live_rounds, f.door_blank)], [`${ct('Door gunnery')} · ${sv ? 'tid' : 'time'}`, t(f.t_door)], [ct('Marksman'), ammo(f.marksman_rounds, f.mks_blank)], [`${ct('Marksman')} · ${sv ? 'tid' : 'time'}`, t(f.t_mks)]] },
     { title: ct('Rope'), color: CREW_COLORS.rappel, rows: [[ct('Rappel'), cnt(f.rappels)], [ct('Fast rope'), cnt(f.fast_ropes)], [ct('Ladder'), cnt(f.ladders)], ['FRIES', cnt(f.fries)]] },
     { title: ct('Winch'), color: CREW_COLORS.winch, rows: [[ct('Operator'), cnt(f.hoist_operator)], [ct('Rescue swimmer'), cnt(f.hoist_swimmer)]] },
-    { title: ct('Dust off'), color: CREW_COLORS.dustoff, rows: [['CASEVAC', cnt(f.casevac)], ['MEDEVAC', cnt(f.medevac)]] },
+    { title: ct('Dust off'), color: CREW_COLORS.dustoff, rows: [['CASEVAC', cnt(f.casevac)], ['MEDEVAC', cnt(f.medevac)], [sv ? 'Tid' : 'Time', t(f.t_medical)]] },
     { title: ct('Landings'), color: Colors.primary, rows: [[sv ? 'Dag' : 'Day', cnt(f.ld_day)], [sv ? 'Mörker' : 'Night', cnt(f.ld_night)], [`${ct('Snow')} · ${sv ? 'dag' : 'day'}`, cnt(f.ld_snow_day)], [`${ct('Snow')} · ${sv ? 'mörker' : 'night'}`, cnt(f.ld_snow_night)], [`${ct('Pinnacle')} · ${sv ? 'dag' : 'day'}`, cnt(f.ld_pin_day)], [`${ct('Pinnacle')} · ${sv ? 'mörker' : 'night'}`, cnt(f.ld_pin_night)]] },
-    { title: ct('Cargo'), color: CREW_COLORS.cargo, rows: [[ct('Sling load'), cnt(f.sling_loads)], ['Bambi bucket', cnt(f.bambi_drops)]] },
-    ...(crew.length ? [{ title: crew.every((m) => m.seat === 'WINGMAN') ? 'Wingman' : 'Crew', rows: crew.map((m, i) => [m.seat && m.seat !== 'WINGMAN' ? m.seat : (crew.length > 1 ? `Wingman ${i + 1}` : 'Callsign'), m.name] as [string, string]) }] : []),
+    { title: ct('Cargo'), color: CREW_COLORS.cargo, rows: [[ct('Sling load'), cnt(f.sling_loads)], [`${ct('Sling load')} · ${sv ? 'tid' : 'time'}`, t(f.t_sling)], [ct('Bambi bucket'), cnt(f.bambi_drops)], [`${ct('Bambi bucket')} · ${sv ? 'tid' : 'time'}`, t(f.t_bambi)]] },
+    ...(crew.length ? [{ title: crew.every((m) => m.seat === 'WINGMAN') ? 'Wingman' : 'Crew', rows: crew.map((m, i) => [m.seat && m.seat !== 'WINGMAN' ? `${crewRoleShort(m.seat, sv)}${crew.filter((x) => x.seat === m.seat).length > 1 ? ` ${crew.filter((x, j) => x.seat === m.seat && j <= i).length}` : ''}` : (crew.length > 1 ? `Wingman ${i + 1}` : 'Callsign'), m.name] as [string, string]) }] : []),
   ];
   // Bara fält med data; tomma kort döljs (= pilotens kompakta vy).
   const visible = sections.map((s) => ({ ...s, rows: s.rows.filter(([, v]) => v && v !== DASH) })).filter((s) => s.rows.length > 0);

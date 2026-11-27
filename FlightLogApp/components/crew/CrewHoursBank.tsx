@@ -30,7 +30,13 @@ export function CrewHoursBank() {
       { title: 'Seat', unit: 'h', items: CREW_SEATS.map((s) => ({ label: seatLabel(s.key), v: hoursWhere((f) => seatOf(f) === s.key) })) },
       { title: 'Conditions', unit: 'h', items: [
         { label: 'Night', v: sum((f) => n(f.night)) }, { label: 'NVG', v: sum((f) => n(f.nvg)) },
+        { label: 'Instrument', v: sum((f) => n(f.imc)) },
         { label: 'Formation', v: hoursWhere((f) => !!n(f.formation)) }, { label: 'Training', v: hoursWhere((f) => !!n(f.training)) },
+      ] },
+      // Transport i tid (2026-11-27).
+      { title: ct('Transport'), unit: 'h', items: [
+        { label: ct('Pax'), v: sum((f) => n(f.t_pax)) }, { label: ct('Troops'), v: sum((f) => n(f.t_troop)) },
+        { label: ct('Patrol'), v: sum((f) => n(f.t_patrol)) }, { label: ct('Police'), v: sum((f) => n(f.t_police)) },
       ] },
       { title: 'Flights', unit: '', items: [
         { label: 'All', v: rows.length }, { label: 'Night', v: rows.filter((f) => n(f.night) > 0).length },

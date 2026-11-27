@@ -15,7 +15,8 @@ import { useInsightsTheme } from '../insights/insightsTheme';
 import { HeroTotals } from '../insights/HeroTotals';
 import { useTabBarSpace } from '../GlassTabBar';
 import { useCrewFlightStore } from '../../store/crewFlightStore';
-import { fmtHM, crewProfiles, daysAgoLabel } from '../../utils/crewStats';
+import { fmtHM, crewProfiles, daysAgoLabel, passHours } from '../../utils/crewStats';
+import { passKindLabel } from '../../constants/crew';
 import { SeatHeat } from './SeatMap';
 import { CrewHoursBank } from './CrewHoursBank';
 import { ct, useCrewSv } from '../../utils/crewLang';
@@ -58,6 +59,10 @@ export function CrewInsights() {
   // Profilerna: alla typer man genomfört, senast genomförd överst (utils/crewStats crewProfiles).
   const profiles = crewProfiles(flights);
   const curM = new Date().getMonth();
+  // Pass (2026-11-27): timmar per passets syfte, en färg i olika styrka (som Profiles). Visas när något pass har ett syfte.
+  const kinds = passHours(flights).filter((k) => k.key);
+  const kindsTotal = kinds.reduce((a, k) => a + k.hours, 0);
+  const KIND_O = [1, 0.75, 0.55, 0.4, 0.3, 0.22, 0.15];
 
   const Card = ({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) => (
     <View style={[st.card, { backgroundColor: C.card, borderColor: C.border }]}>
@@ -139,6 +144,24 @@ export function CrewInsights() {
                 </View>
               );
             })}
+          </View>
+        </Card>
+      ) : null}
+      {kinds.length ? (
+        <Card title={sv ? 'PASS' : 'KIND OF FLIGHT'} sub={sv ? 'ALLA TIMMAR' : 'ALL HOURS'}>
+          <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, gap: 12 }}>
+            <View style={{ flexDirection: 'row', height: 12, borderRadius: 6, overflow: 'hidden', gap: 2 }}>
+              {kinds.map((k, i) => <View key={k.key} style={{ flex: Math.max(k.hours, kindsTotal * 0.006), backgroundColor: C.primary, opacity: KIND_O[i] ?? 0.15 }} />)}
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 }}>
+              {kinds.map((k, i) => (
+                <View key={k.key} style={{ width: '50%', flexDirection: 'row', alignItems: 'center', gap: 7, paddingRight: 10 }}>
+                  <View style={{ width: 9, height: 9, borderRadius: 2, backgroundColor: C.primary, opacity: KIND_O[i] ?? 0.15 }} />
+                  <Text numberOfLines={1} style={{ flex: 1, color: C.text, fontSize: 12.5 }}>{passKindLabel(k.key, sv)}</Text>
+                  <Text style={{ fontFamily: MONO, fontSize: 12, fontWeight: '700', color: C.text }}>{fmtHM(k.hours)}</Text>
+                </View>
+              ))}
+            </View>
           </View>
         </Card>
       ) : null}

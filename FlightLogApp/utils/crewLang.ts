@@ -15,7 +15,7 @@ export const useCrewLang = create<CrewLang>((set) => ({
 /** Komponenter som visar översatta moment prenumererar med den här så att de ritas om vid språkbyte. */
 export const useCrewSv = () => useCrewLang((s) => s.sv);
 
-// Användarens lista. CASEVAC, MEDEVAC, Bambi bucket, Fast rope, FRIES, Single ship och Formation är samma på svenska.
+// Användarens lista. CASEVAC, MEDEVAC, Fast rope, FRIES, Single ship och Formation är samma på svenska.
 const SV: Record<string, string> = {
   'fire': 'Skytte', 'rounds fired': 'Skytte', 'marksman': 'Prickskytte', 'door gunnery': 'Dörrskytte',
   'rope': 'Firning', 'rappel': 'Firning med rep', 'ladder': 'Stege',
@@ -27,6 +27,11 @@ const SV: Record<string, string> = {
   'landing day': 'Landning dag', 'landing night': 'Landning mörker', 'snow day': 'Snö dag', 'snow night': 'Snö mörker',
   'pinnacle day': 'Stöttning dag', 'pinnacle night': 'Stöttning mörker', 'of which': 'Varav',
   'left': 'Vänster', 'middle': 'Mitten', 'right': 'Höger', 'ramp': 'Ramp',
+  // Uppdragstid (2026-11-27, uppdragsspecialistens egna ord): Transport, skarp/lös, brandbalja, instrument.
+  'transport': 'Transport', 'pax': 'Pax', 'troops': 'Trupp', 'patrol': 'Patrull', 'police': 'Polis',
+  'live': 'Skarp', 'blank': 'Lös', 'bambi bucket': 'Brandbalja', 'instrument': 'Instrument',
+  'part of flight': 'del av pass', 'pass': 'Pass', 'medical': 'Sjuktransport',
+  'marksman · blank': 'Prickskytte · lös', 'door gunnery · blank': 'Dörrskytte · lös',
 };
 const DAY_SV: Record<string, string> = { MORNING: 'Morgon', FORENOON: 'Förmiddag', AFTERNOON: 'Eftermiddag', NIGHT: 'Natt' };
 

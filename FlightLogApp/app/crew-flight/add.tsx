@@ -6,6 +6,12 @@
 // Ingen Quicklog/Full- eller Operational/Training-rad och ingen roll-väljare (användarbeslut 2026-11-26):
 // en redigerad flygning behåller sina gamla värden för övning och roll; nya får rollen från senaste flygningen.
 // Förslagen (typer, registreringar, namn) kommer bara ur crew-loggboken: inget lånas från pilot eller drönare.
+// 2026-11-27 (efter en uppdragsspecialists Flygtidsuppföljning, artifact CnoH4DdEG7R4csm9Re1JBF):
+//   - Instrument-knapp bredvid Mörker med egen stapel; kortet Pass (passets syfte, ett val) ersätter Training.
+//   - Wingman ersatt av pilotens besättningsväljare med roll-pill: US/MS överst, sedan PIC och SIC, + för fler.
+//   - Mission: ny grupp Transport (Pax, Trupp, Patrull, Polis) med tidsstaplar; Skytte med Skarp/Lös per del;
+//     tidsstaplar ("del av pass") för skytte, sjuktransport och last. Stapeln börjar på hela passet, får överlappa
+//     andra uppdrag och blir aldrig längre än passet.
 import { useEffect, useMemo, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Platform, Modal, Pressable, KeyboardAvoidingView, Alert, LayoutAnimation, Image,
@@ -18,7 +24,8 @@ import { Colors } from '../../constants/colors';
 import { SlideToggle } from '../../components/logflight/SlideToggle';
 import { CondBar } from '../../components/logflight/CondBar';
 import { FONT_LED7, FONT_LED14 } from '../../components/logflight/tokens';
-import { CREW_COLORS, DAY_PARTS, formationPos, dayPartLabel } from '../../constants/crew';
+import { CREW_COLORS, DAY_PARTS, formationPos, dayPartLabel, CREW_ROLE_OPTS, DEFAULT_CREW_ROWS, PASS_KINDS } from '../../constants/crew';
+import type { AircraftPilots } from '../../components/logflight/PersonPicker';
 import { ct, useCrewSv } from '../../utils/crewLang';
 import { crewSpec, crewTypeKey } from '../../constants/crewAircraft';
 import { CrewAddAircraft } from '../../components/crew/CrewAddAircraft';
@@ -31,7 +38,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { FlightVideo } from '../../components/FlightVideo';
 import {
-  getCrewFlight, getCrewFlights, insertCrewFlight, updateCrewFlight, deleteCrewFlight, parseCrew,
+  getCrewFlight, getCrewFlights, insertCrewFlight, updateCrewFlight, deleteCrewFlight, parseCrew, isTrainingKind,
   type CrewFlight, type CrewFlightInput, type CrewMember,
 } from '../../db/crew';
 import { useCrewFlightStore } from '../../store/crewFlightStore';
@@ -45,7 +52,14 @@ const PLACE_H = 34;
 const CARD_H = 104;
 
 type Key = 'marksman' | 'live' | 'rappels' | 'fastRopes' | 'ladders' | 'fries' | 'hoistOp' | 'hoistSwim' | 'casevac' | 'medevac' | 'sling' | 'bambi';
-type Group = 'shoot' | 'rope' | 'winch' | 'dustoff' | 'cargo';
+type Group = 'transport' | 'shoot' | 'rope' | 'winch' | 'dustoff' | 'cargo';
+// Uppdragstid i minuter per del (sparas som t_<del> i decimaltimmar).
+type MKey = 'pax' | 'troop' | 'patrol' | 'police' | 'door' | 'mks' | 'medical' | 'sling' | 'bambi';
+const M_ZERO: Record<MKey, number> = { pax: 0, troop: 0, patrol: 0, police: 0, door: 0, mks: 0, medical: 0, sling: 0, bambi: 0 };
+const TRANSPORT: [MKey, string][] = [['pax', 'Pax'], ['troop', 'Troops'], ['patrol', 'Patrol'], ['police', 'Police']];
+// Räknaren som hör till en stapel: stapeln visas när räknaren är över noll (eller tid redan finns).
+const BAR_OF: Partial<Record<Key, MKey>> = { live: 'door', marksman: 'mks', sling: 'sling', bambi: 'bambi' };
+const newCrewRows = (): CrewMember[] => DEFAULT_CREW_ROWS.map((seat) => ({ name: '', seat }));
 // Landningar (2026-11-27): dag/mörker, varav snö och stöttning. Undergruppen ingår i landningarna.
 type LdKey = 'ld_day' | 'ld_night' | 'ld_snow_day' | 'ld_snow_night' | 'ld_pin_day' | 'ld_pin_night';
 const LD_ZERO: Record<LdKey, number> = { ld_day: 0, ld_night: 0, ld_snow_day: 0, ld_snow_night: 0, ld_pin_day: 0, ld_pin_night: 0 };
@@ -64,24 +78,35 @@ type Form = {
   date: string; type: string; reg: string; dep: string; arr: string; part: string; media: string; mediaType: 'image' | 'video'; min: number; nightMin: number; nvgMin: number; training: boolean;
   formation: boolean; pos: 'LEAD' | 'TRAIL' | ''; fNo: number; fSize: number; role: string; seat: string; crew: CrewMember[];
   marksman: number; live: number; rappels: number; fastRopes: number; ladders: number; fries: number; ld: Record<LdKey, number>; hoistOp: number; hoistSwim: number; casevac: number; medevac: number; sling: number; bambi: number; on: Record<Group, boolean>; remarks: string;
+  imcMin: number; kind: string; mt: Record<MKey, number>; tr: Record<'pax' | 'troop' | 'patrol' | 'police', boolean>; doorBlank: boolean; mksBlank: boolean;
 };
 const EMPTY = (): Form => ({
   date: localIso(new Date()), type: '', reg: '', dep: '', arr: '', part: '', media: '', mediaType: 'image', min: 0, nightMin: 0, nvgMin: 0, training: false, formation: false, pos: '', fNo: 0, fSize: 0,
-  role: 'CC', seat: '', crew: [{ name: '', seat: 'WINGMAN' }], marksman: 0, live: 0, rappels: 0, fastRopes: 0, ladders: 0, fries: 0, ld: { ...LD_ZERO }, hoistOp: 0, hoistSwim: 0, casevac: 0, medevac: 0, sling: 0, bambi: 0,
-  on: { shoot: false, rope: false, winch: false, dustoff: false, cargo: false }, remarks: '',
+  role: 'CC', seat: '', crew: newCrewRows(), marksman: 0, live: 0, rappels: 0, fastRopes: 0, ladders: 0, fries: 0, ld: { ...LD_ZERO }, hoistOp: 0, hoistSwim: 0, casevac: 0, medevac: 0, sling: 0, bambi: 0,
+  on: { transport: false, shoot: false, rope: false, winch: false, dustoff: false, cargo: false }, remarks: '',
+  imcMin: 0, kind: '', mt: { ...M_ZERO }, tr: { pax: false, troop: false, patrol: false, police: false }, doorBlank: false, mksBlank: false,
 });
 const fromFlight = (f: CrewFlight): Form => {
-  const crew = parseCrew(f.crew);
+  // Äldre Wingman-rader får ingen roll (pillen visar då bara rutan); övriga behåller sin.
+  const crew = parseCrew(f.crew).map((m) => (m.seat === 'WINGMAN' ? { ...m, seat: '' } : m));
+  const mt: Record<MKey, number> = {
+    pax: toMin(f.t_pax), troop: toMin(f.t_troop), patrol: toMin(f.t_patrol), police: toMin(f.t_police),
+    door: toMin(f.t_door), mks: toMin(f.t_mks), medical: toMin(f.t_medical), sling: toMin(f.t_sling), bambi: toMin(f.t_bambi),
+  };
   return {
+    imcMin: toMin(f.imc), kind: f.pass_kind || (f.training ? 'TRAINING' : ''), mt,
+    tr: { pax: mt.pax > 0, troop: mt.troop > 0, patrol: mt.patrol > 0, police: mt.police > 0 },
+    doorBlank: !!f.door_blank, mksBlank: !!f.mks_blank,
     date: f.date, type: f.aircraft_type, reg: f.registration, dep: f.dep_place || '', arr: f.arr_place || '', part: f.day_part || '', media: f.photo_uri || '', mediaType: f.media_type === 'video' ? 'video' : 'image', min: toMin(f.total_time), nightMin: toMin(f.night), nvgMin: toMin(f.nvg),
     training: !!f.training, formation: !!f.formation, pos: (formationPos(f.formation_pos) as Form['pos']) || '',
     fNo: f.formation_no || (formationPos(f.formation_pos) === 'LEAD' ? 1 : 0), fSize: f.formation_size || 0, role: f.role || 'CC', seat: f.seat || '',
-    crew: crew.length ? crew : [{ name: '', seat: 'WINGMAN' }], marksman: f.marksman_rounds, live: f.live_rounds, rappels: f.rappels, fastRopes: f.fast_ropes, ladders: f.ladders || 0, fries: f.fries || 0,
+    crew: crew.length ? crew : newCrewRows(), marksman: f.marksman_rounds, live: f.live_rounds, rappels: f.rappels, fastRopes: f.fast_ropes, ladders: f.ladders || 0, fries: f.fries || 0,
     ld: { ld_day: f.ld_day || 0, ld_night: f.ld_night || 0, ld_snow_day: f.ld_snow_day || 0, ld_snow_night: f.ld_snow_night || 0, ld_pin_day: f.ld_pin_day || 0, ld_pin_night: f.ld_pin_night || 0 },
     hoistOp: f.hoist_operator || 0, hoistSwim: f.hoist_swimmer || 0,
     casevac: f.casevac || 0, medevac: f.medevac || 0, sling: f.sling_loads || 0, bambi: f.bambi_drops || 0,
-    on: { shoot: f.marksman_rounds > 0 || f.live_rounds > 0, rope: f.rappels > 0 || f.fast_ropes > 0 || (f.ladders || 0) > 0 || (f.fries || 0) > 0, winch: (f.hoist_operator || 0) > 0 || (f.hoist_swimmer || 0) > 0,
-      dustoff: (f.casevac || 0) > 0 || (f.medevac || 0) > 0, cargo: (f.sling_loads || 0) > 0 || (f.bambi_drops || 0) > 0 },
+    on: { transport: mt.pax + mt.troop + mt.patrol + mt.police > 0,
+      shoot: f.marksman_rounds > 0 || f.live_rounds > 0 || mt.door + mt.mks > 0, rope: f.rappels > 0 || f.fast_ropes > 0 || (f.ladders || 0) > 0 || (f.fries || 0) > 0, winch: (f.hoist_operator || 0) > 0 || (f.hoist_swimmer || 0) > 0,
+      dustoff: (f.casevac || 0) > 0 || (f.medevac || 0) > 0 || mt.medical > 0, cargo: (f.sling_loads || 0) > 0 || (f.bambi_drops || 0) > 0 || mt.sling + mt.bambi > 0 },
     remarks: f.remarks,
   };
 };
@@ -89,15 +114,16 @@ const fromFlight = (f: CrewFlight): Form => {
 // Mission i grupper (användarbeslut 2026-11-26: Fire, Rope, Winch, Dust off, Cargo): varje grupp slås på med Off/On och visar sina två delar
 // sida vid sida med var sin räknare. Shooting och Rope sparas i de gamla fälten, Winch i hoist_operator/hoist_swimmer.
 const MISSIONS: { key: Group; title: string; sub: string; unit: string; color: string; quick?: number[]; subs: [Key, string, string?][] }[] = [ // tredje = egen enhet (annars gruppens)
-  { key: 'shoot', title: 'Fire', sub: 'Rounds fired from the aircraft', unit: 'Rounds', color: CREW_COLORS.marksman, quick: [10, 50, 100],
-    subs: [['marksman', 'Marksman'], ['live', 'Door gunnery']] },
+  { key: 'transport', title: 'Transport', sub: 'Time with pax or troops, on patrol or police tasks', unit: '', color: Colors.primary, subs: [] },
+  { key: 'shoot', title: 'Fire', sub: 'Rounds, live or blank, and time', unit: 'Rounds', color: CREW_COLORS.marksman, quick: [10, 50, 100],
+    subs: [['live', 'Door gunnery'], ['marksman', 'Marksman']] },
   { key: 'rope', title: 'Rope', sub: 'Rappel and fast-rope descents, ladder and FRIES pickups', unit: 'Descents', color: CREW_COLORS.rappel,
     subs: [['rappels', 'Rappel'], ['fastRopes', 'Fast rope'], ['ladders', 'Ladder', 'Pickups'], ['fries', 'FRIES', 'Pickups']] },
   { key: 'winch', title: 'Winch', sub: 'Hoists as operator or rescue swimmer', unit: 'Hoists', color: CREW_COLORS.winch,
     subs: [['hoistOp', 'Operator'], ['hoistSwim', 'Rescue swimmer']] },
-  { key: 'dustoff', title: 'Dust off', sub: 'Patients flown, CASEVAC or MEDEVAC', unit: 'Patients', color: CREW_COLORS.dustoff,
+  { key: 'dustoff', title: 'Dust off', sub: 'Patients and time, even without a patient', unit: 'Patients', color: CREW_COLORS.dustoff,
     subs: [['casevac', 'CASEVAC'], ['medevac', 'MEDEVAC']] },
-  { key: 'cargo', title: 'Cargo', sub: 'Drops with sling load or Bambi bucket', unit: 'Drops', color: CREW_COLORS.cargo,
+  { key: 'cargo', title: 'Cargo', sub: 'Drops and time with sling load or Bambi bucket', unit: 'Drops', color: CREW_COLORS.cargo,
     subs: [['sling', 'Sling load'], ['bambi', 'Bambi bucket']] },
 ];
 
@@ -135,6 +161,8 @@ export default function CrewLogFlightScreen() {
   // Night ops: Night- och NVG-staplarna rullas ut med knappen; öppen direkt om flygningen redan har natt/NVG.
   const [nightOpen, setNightOpen] = useState(false);
   const nightShown = nightOpen || form.nightMin > 0 || form.nvgMin > 0;
+  const [imcOpen, setImcOpen] = useState(false);
+  const imcShown = imcOpen || form.imcMin > 0;
   const [typeOpen, setTypeOpen] = useState(false);
   const [wingOpen, setWingOpen] = useState(false);
   const [addWing, setAddWing] = useState<{ visible: boolean; idx: number }>({ visible: false, idx: 0 });
@@ -176,17 +204,39 @@ export default function CrewLogFlightScreen() {
   }, [fleet, history]);
   const last = history[0];
   const named = form.crew.filter((c) => c.name.trim());
-  // Wingmen man flugit med förut (bara crew-loggboken), senast först.
-  const savedWingmen = useMemo(() => {
+  // Besättning man flugit med förut (bara crew-loggboken; importen lägger dit callsigns ur filen): senast först med
+  // senaste rollen, och per farkosttyp (= pilotens second pilot-lista).
+  const { savedCrew, crewByType } = useMemo(() => {
     const seen = new Set<string>();
-    const out: { name: string }[] = [];
-    for (const f of history) for (const m of parseCrew(f.crew)) if (m.name && !seen.has(m.name)) { seen.add(m.name); out.push({ name: m.name }); }
-    return out;
+    const recent: { name: string; role?: string }[] = [];
+    const byType = new Map<string, Set<string>>();
+    for (const f of history) for (const m of parseCrew(f.crew)) {
+      if (!m.name) continue;
+      if (!seen.has(m.name)) { seen.add(m.name); recent.push({ name: m.name, role: m.seat && m.seat !== 'WINGMAN' ? (m.seat === 'CP' ? 'SIC' : m.seat) : undefined }); }
+      const t = (f.aircraft_type || '').toUpperCase();
+      if (t) { if (!byType.has(t)) byType.set(t, new Set()); byType.get(t)!.add(m.name); }
+    }
+    const groups: AircraftPilots[] = [...byType.entries()].map(([aircraft, s]) => ({ aircraft, pilots: [...s].sort(), isHeli: true }));
+    return { savedCrew: recent, crewByType: groups };
   }, [history]);
-  const setWing = (i: number, name: string) => setForm((p) => ({ ...p, crew: p.crew.map((c, j) => (j === i ? { name, seat: 'WINGMAN' } : c)) }));
+  const roleOpts = useMemo(() => CREW_ROLE_OPTS.map((o) => ({ key: o.key, short: sv ? o.sv : o.en, label: sv ? `${o.sv} · ${o.en}` : o.en })), [sv]);
+  const setMember = (i: number, patch: Partial<CrewMember>) => setForm((p) => ({ ...p, crew: p.crew.map((c, j) => (j === i ? { ...c, ...patch } : c)) }));
 
   const pctOf = (m: number) => (form.min > 0 ? Math.round((m / form.min) * 100) : 0);
-  const setTime = (m: number) => setForm((p) => ({ ...p, min: Math.max(0, m), nightMin: Math.min(p.nightMin, Math.max(0, m)), nvgMin: Math.min(p.nvgMin, Math.max(0, m)) }));
+  // Ny total tid: villkorsstaplarna kapas; en uppdragsstapel som låg på hela passet följer med, övriga kapas.
+  const setTime = (m: number) => setForm((p) => {
+    const t = Math.max(0, m);
+    const mt = { ...p.mt };
+    (Object.keys(mt) as MKey[]).forEach((k) => { mt[k] = mt[k] === p.min ? t : Math.min(mt[k], t); });
+    return { ...p, min: t, nightMin: Math.min(p.nightMin, t), nvgMin: Math.min(p.nvgMin, t), imcMin: Math.min(p.imcMin, t), mt };
+  });
+  const setMt = (k: MKey, minutes: number) => setForm((p) => ({ ...p, mt: { ...p.mt, [k]: Math.max(0, Math.min(p.min, minutes)) } }));
+  // Räknare 0 → mer: stapeln som hör till börjar på hela passet.
+  const setCount = (k: Key, v: number) => setForm((p) => {
+    const bar = BAR_OF[k];
+    const mt = bar && (p[k] as number) === 0 && v > 0 && p.mt[bar] === 0 ? { ...p.mt, [bar]: p.min } : p.mt;
+    return { ...p, [k]: v, mt };
+  });
 
   const repeatLast = () => {
     if (!last) return;
@@ -227,7 +277,19 @@ export default function CrewLogFlightScreen() {
       date: form.date, aircraft_type: form.type.trim().toUpperCase(), registration: form.reg.trim().toUpperCase(),
       dep_place: form.dep.trim(), arr_place: form.arr.trim(),
       total_time: form.min / 60, night: Math.min(form.nightMin, form.min) / 60, nvg: Math.min(form.nvgMin, form.min) / 60,
-      training: form.training ? 1 : 0, formation: form.formation ? 1 : 0, formation_pos: form.formation ? form.pos : '',
+      imc: Math.min(form.imcMin, form.min) / 60, pass_kind: form.kind,
+      ...(() => {
+        // Uppdragstiden sparas bara för påslagna grupper och synliga staplar, högst passets tid.
+        const h = (k: MKey, on: boolean) => (on ? Math.min(form.mt[k], form.min) / 60 : 0);
+        const tr = form.on.transport, sh = form.on.shoot, cg = form.on.cargo;
+        return {
+          t_pax: h('pax', tr && form.tr.pax), t_troop: h('troop', tr && form.tr.troop), t_patrol: h('patrol', tr && form.tr.patrol), t_police: h('police', tr && form.tr.police),
+          t_door: h('door', sh), t_mks: h('mks', sh), t_medical: h('medical', form.on.dustoff), t_sling: h('sling', cg), t_bambi: h('bambi', cg),
+          door_blank: sh && form.doorBlank ? 1 : 0, mks_blank: sh && form.mksBlank ? 1 : 0,
+        };
+      })(),
+      // Training följer passets syfte; en äldre flygning utan syfte behåller sin markering.
+      training: form.kind ? (isTrainingKind(form.kind) ? 1 : 0) : (form.training ? 1 : 0), formation: form.formation ? 1 : 0, formation_pos: form.formation ? form.pos : '',
       formation_no: form.formation ? form.fNo : 0, formation_size: form.formation ? form.fSize : 0,
       role: form.role, seat: form.seat, crew: named.length ? JSON.stringify(named.map((c) => ({ name: c.name.trim(), seat: c.seat }))) : '',
       marksman_rounds: form.on.shoot ? form.marksman : 0, live_rounds: form.on.shoot ? form.live : 0,
@@ -298,9 +360,9 @@ export default function CrewLogFlightScreen() {
       </TouchableOpacity>
 
       <CrewAddAircraft visible={addingType} onClose={() => setAddingType(false)} onAdded={(t) => set('type', t)} />
-      <AddPilotModal visible={addWing.visible} title="Wingman" callsignOnly
+      <AddPilotModal visible={addWing.visible} title="Crew" callsignOnly
         onClose={() => setAddWing((p) => ({ ...p, visible: false }))}
-        onSave={(n) => { setWing(addWing.idx, n.toUpperCase()); setAddWing((p) => ({ ...p, visible: false })); }} />
+        onSave={(n) => { setMember(addWing.idx, { name: n.toUpperCase() }); setAddWing((p) => ({ ...p, visible: false })); }} />
 
       <ScrollView contentContainerStyle={st.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets scrollEnabled={!scrollLocked}>
@@ -350,25 +412,49 @@ export default function CrewLogFlightScreen() {
               );
             })}
           </View>
-          <TouchableOpacity onPress={() => {
-              Haptics.selectionAsync().catch(() => {});
-              LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-              if (nightShown && (form.nightMin > 0 || form.nvgMin > 0)) setForm((p) => ({ ...p, nightMin: 0, nvgMin: 0 }));
-              setNightOpen(!nightShown);
-            }} activeOpacity={0.8} accessibilityRole="button" accessibilityState={{ expanded: nightShown }}
-            style={[st.nightBtn, nightShown && { borderColor: Colors.info + '88' }]}>
-            <Ionicons name="moon" size={13} color={nightShown ? Colors.info : Colors.textSecondary} />
-            <Text style={[st.nightBtnT, nightShown && { color: Colors.textPrimary }]}>{sv ? 'Mörker' : 'Night ops'}</Text>
-            <View style={{ flex: 1 }} />
-            {!nightShown ? null : <Text style={st.nightBtnSub}>{form.nightMin || form.nvgMin ? `N ${fmtHM(form.nightMin / 60)} · NVG ${fmtHM(form.nvgMin / 60)}` : ''}</Text>}
-            <Ionicons name={nightShown ? 'chevron-up' : 'chevron-down'} size={15} color={Colors.textSecondary} />
-          </TouchableOpacity>
-          {nightShown && (
+          {/* Mörker (Night + NVG) och Instrument sida vid sida (2026-11-27); var och en fäller ut sina staplar. */}
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <TouchableOpacity onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                if (nightShown && (form.nightMin > 0 || form.nvgMin > 0)) setForm((p) => ({ ...p, nightMin: 0, nvgMin: 0 }));
+                setNightOpen(!nightShown);
+              }} activeOpacity={0.8} accessibilityRole="button" accessibilityState={{ expanded: nightShown }}
+              style={[st.nightBtn, { flex: 1 }, nightShown && { borderColor: Colors.info + '88' }]}>
+              <Ionicons name="moon" size={13} color={nightShown ? Colors.info : Colors.textSecondary} />
+              <Text style={[st.nightBtnT, nightShown && { color: Colors.textPrimary }]}>{sv ? 'Mörker' : 'Night ops'}</Text>
+              <View style={{ flex: 1 }} />
+              {!nightShown ? null : <Text style={st.nightBtnSub}>{form.nightMin ? fmtHM(form.nightMin / 60) : ''}</Text>}
+              <Ionicons name={nightShown ? 'chevron-up' : 'chevron-down'} size={15} color={Colors.textSecondary} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                if (imcShown && form.imcMin > 0) set('imcMin', 0);
+                setImcOpen(!imcShown);
+              }} activeOpacity={0.8} accessibilityRole="button" accessibilityState={{ expanded: imcShown }}
+              style={[st.nightBtn, { flex: 1 }, imcShown && { borderColor: Colors.warning + '88' }]}>
+              <Ionicons name="cloud" size={13} color={imcShown ? Colors.warning : Colors.textSecondary} />
+              <Text style={[st.nightBtnT, imcShown && { color: Colors.textPrimary }]}>Instrument</Text>
+              <View style={{ flex: 1 }} />
+              {!imcShown ? null : <Text style={st.nightBtnSub}>{form.imcMin ? fmtHM(form.imcMin / 60) : ''}</Text>}
+              <Ionicons name={imcShown ? 'chevron-up' : 'chevron-down'} size={15} color={Colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+          {(nightShown || imcShown) && (
           <View style={{ gap: 4, marginTop: 8 }}>
-            <CondBar label={ct('Night')} pct={pctOf(form.nightMin)} onPct={(p) => set('nightMin', Math.round(form.min * p / 100))} tint={Colors.info}
-              totalMin={form.min} onGrab={() => setScrollLocked(true)} onRelease={() => setScrollLocked(false)} readOnly={!form.min} />
-            <CondBar label="NVG" pct={pctOf(form.nvgMin)} onPct={(p) => set('nvgMin', Math.round(form.min * p / 100))} tint="#9B8CFF"
-              totalMin={form.min} onGrab={() => setScrollLocked(true)} onRelease={() => setScrollLocked(false)} readOnly={!form.min} />
+            {nightShown && (
+              <>
+                <CondBar label={ct('Night')} pct={pctOf(form.nightMin)} onPct={(p) => set('nightMin', Math.round(form.min * p / 100))} tint={Colors.info}
+                  totalMin={form.min} onGrab={() => setScrollLocked(true)} onRelease={() => setScrollLocked(false)} readOnly={!form.min} />
+                <CondBar label="NVG" pct={pctOf(form.nvgMin)} onPct={(p) => set('nvgMin', Math.round(form.min * p / 100))} tint="#9B8CFF"
+                  totalMin={form.min} onGrab={() => setScrollLocked(true)} onRelease={() => setScrollLocked(false)} readOnly={!form.min} />
+              </>
+            )}
+            {imcShown && (
+              <CondBar label="Instrument" pct={pctOf(form.imcMin)} onPct={(p) => set('imcMin', Math.round(form.min * p / 100))} tint={Colors.warning}
+                totalMin={form.min} onGrab={() => setScrollLocked(true)} onRelease={() => setScrollLocked(false)} readOnly={!form.min} />
+            )}
           </View>
           )}
         </View>
@@ -387,24 +473,34 @@ export default function CrewLogFlightScreen() {
           )}
         </View>
 
-        {/* ── Aircraft & crew (= pilotens kort) ── */}
+        {/* ── Pass: passets syfte, ett val (ersätter Training, 2026-11-27). Tryck igen avmarkerar. ── */}
+        <View style={[st.card, { gap: 10, marginBottom: 12 }]}>
+          <Text style={st.cardFieldLabel}>{sv ? 'Pass' : 'Kind of flight'}</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {PASS_KINDS.map((k) => {
+              const on = form.kind === k.key;
+              return (
+                <TouchableOpacity key={k.key} onPress={() => { Haptics.selectionAsync().catch(() => {}); set('kind', on ? '' : k.key); }} activeOpacity={0.8}
+                  accessibilityRole="radio" accessibilityState={{ selected: on }}
+                  style={[st.partBtn, { flexGrow: 1, flexBasis: '22%', flex: 0 }, on && { backgroundColor: Colors.primary, borderColor: Colors.primary }]}>
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[st.partTxt, on && { color: Colors.textInverse }]}>{sv ? k.sv : k.en}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* ── Aircraft & crew (= pilotens kort). Typ + registrering (individ) överst, sätet, sedan besättningen med
+            pilotens PersonPicker och roll-pill: US/MS överst, PIC, SIC (2026-11-27, ersätter Wingman). ── */}
         <View style={[st.card, { gap: 12, marginBottom: 12 }, (typeOpen || wingOpen) ? { zIndex: 20 } : null]}>
-          {/* Aircraft type (rullista) + Wingman: pilotens PersonPicker utan roll, + lägger till fler (bara callsign) */}
-          <View style={{ position: 'relative', zIndex: (typeOpen || wingOpen) ? 30 : undefined }}>
+          <View style={{ position: 'relative', zIndex: typeOpen ? 30 : undefined }}>
             <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
               {pickBox('Aircraft type', crewSpec(form.type, fleet)?.type ?? form.type, 'Choose', typeOpen, () => { setWingOpen(false); setTypeOpen((o) => !o); })}
-              <View style={{ flex: 1, zIndex: wingOpen ? 40 : undefined }}>
-                <Text style={st.cardFieldLabel}>Wingman</Text>
-                <View style={{ gap: 6 }}>
-                  {form.crew.map((m, i) => (
-                    <PersonPicker key={i} name={m.name} roleKey="" roleOptions={[]} hideRole saved={savedWingmen} placeholder="C/S"
-                      onPick={(n) => setWing(i, n)} onChangeRole={() => {}}
-                      onAddNew={() => setAddWing({ visible: true, idx: i })}
-                      onAddMore={i === 0 ? () => setForm((p) => ({ ...p, crew: [...p.crew, { name: '', seat: 'WINGMAN' }] })) : undefined}
-                      onRemove={i === 0 ? undefined : () => setForm((p) => ({ ...p, crew: p.crew.filter((_, j) => j !== i) }))}
-                      onToggle={(o) => { if (o) setTypeOpen(false); setWingOpen(o); }} />
-                  ))}
-                </View>
+              <View style={{ flex: 1 }}>
+                <Text style={st.cardFieldLabel}>{sv ? 'Individ' : 'Registration'}</Text>
+                <TextInput value={form.reg} onChangeText={(v) => set('reg', v)} placeholder={sv ? 'Nr' : 'Tail no.'} placeholderTextColor={Colors.textMuted}
+                  autoCapitalize="characters" autoCorrect={false} returnKeyType="done" maxLength={16}
+                  style={[st.placeIn, { height: 44, backgroundColor: Colors.elevated }]} accessibilityLabel="Registration" />
               </View>
             </View>
             {typeOpen && (
@@ -426,13 +522,41 @@ export default function CrewLogFlightScreen() {
             <SeatMap value={form.seat} onChange={(k) => set('seat', k)} />
           </View>
 
+          <View style={{ zIndex: wingOpen ? 40 : undefined }}>
+            <Text style={st.cardFieldLabel}>{sv ? 'Besättning' : 'Crew'}</Text>
+            <View style={{ gap: 6 }}>
+              {form.crew.map((m, i) => (
+                <PersonPicker key={i} name={m.name} roleKey={m.seat === 'CP' ? 'SIC' : m.seat} roleOptions={roleOpts} saved={savedCrew}
+                  byAircraft={crewByType} currentAircraft={(form.type || '').toUpperCase()} placeholder="C/S"
+                  onPick={(n, r) => setMember(i, { name: n, ...(m.seat ? {} : r ? { seat: r } : {}) })}
+                  onChangeRole={(k) => setMember(i, { seat: k })}
+                  onAddNew={() => setAddWing({ visible: true, idx: i })}
+                  onAddMore={i === 0 ? () => setForm((p) => ({ ...p, crew: [...p.crew, { name: '', seat: 'MS' }] })) : undefined}
+                  onRemove={i === 0 ? undefined : () => setForm((p) => ({ ...p, crew: p.crew.filter((_, j) => j !== i) }))}
+                  onToggle={(o) => { if (o) setTypeOpen(false); setWingOpen(o); }} />
+              ))}
+            </View>
+          </View>
         </View>
 
-        {/* ── Mission: grupper (Fire, Rope, Winch, Dust off, Cargo), Off/On med SlideToggle, två räknare sida vid sida ── */}
+        {/* ── Mission: grupper (Transport, Fire, Rope, Winch, Dust off, Cargo), Off/On med SlideToggle, två räknare sida
+            vid sida. Under räknarna en tidsstapel per del ("del av pass"): börjar på hela passet, högst passets tid,
+            får överlappa andra uppdrag. Transport har bara tid: fyra knappar, varje vald får en stapel. ── */}
         <View style={[st.card, { gap: 10, marginBottom: 12 }]}>
           <Text style={st.cardFieldLabel}>Mission</Text>
           {MISSIONS.map((m, i) => {
             const on = form.on[m.key];
+            const partLbl = (name: string) => `${ct(name)} (${ct('part of flight')})`;
+            const bar = (k: MKey, name: string) => (
+              <CondBar key={k} label={partLbl(name)} pct={pctOf(form.mt[k])} onPct={(p) => setMt(k, Math.round(form.min * p / 100))} tint={m.color}
+                totalMin={form.min} onGrab={() => setScrollLocked(true)} onRelease={() => setScrollLocked(false)} readOnly={!form.min} />
+            );
+            // Staplar under räknarna: skytte/last när räknaren är över noll eller tid finns, sjuktransport alltid.
+            const bars: [MKey, string][] = m.key === 'shoot' ? [['door', 'Door gunnery'], ['mks', 'Marksman']]
+              : m.key === 'cargo' ? [['sling', 'Sling load'], ['bambi', 'Bambi bucket']]
+              : m.key === 'dustoff' ? [['medical', 'Medical']] : [];
+            const shownBars = bars.filter(([k]) => m.key === 'dustoff' || form.mt[k] > 0
+              || (k === 'door' && form.live > 0) || (k === 'mks' && form.marksman > 0) || (k === 'sling' && form.sling > 0) || (k === 'bambi' && form.bambi > 0));
             return (
               <View key={m.key} style={{ gap: 9, paddingTop: i ? 10 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: Colors.border }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -441,20 +565,52 @@ export default function CrewLogFlightScreen() {
                     <Text style={st.missionSub}>{m.sub}</Text>
                   </View>
                   <SlideToggle options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} value={on ? 'on' : 'off'}
-                    onChange={(x) => { Haptics.selectionAsync().catch(() => {}); setForm((p) => ({ ...p, on: { ...p.on, [m.key]: x === 'on' } })); }}
+                    onChange={(x) => {
+                      Haptics.selectionAsync().catch(() => {});
+                      // Sjuktransport på: stapeln börjar på hela passet (tid kan loggas även utan patient).
+                      setForm((p) => ({ ...p, on: { ...p.on, [m.key]: x === 'on' },
+                        mt: m.key === 'dustoff' && x === 'on' && p.mt.medical === 0 ? { ...p.mt, medical: p.min } : p.mt }));
+                    }}
                     activeColor={on ? m.color : Colors.textMuted} />
                 </View>
-                {on && (
+                {on && m.key === 'transport' && (
+                  <View style={{ gap: 8 }}>
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      {TRANSPORT.map(([k, name]) => {
+                        const sel = form.tr[k as keyof Form['tr']];
+                        return (
+                          <TouchableOpacity key={k} activeOpacity={0.8} accessibilityRole="checkbox" accessibilityState={{ checked: sel }}
+                            onPress={() => {
+                              Haptics.selectionAsync().catch(() => {});
+                              setForm((p) => ({ ...p, tr: { ...p.tr, [k]: !sel }, mt: !sel && p.mt[k] === 0 ? { ...p.mt, [k]: p.min } : p.mt }));
+                            }}
+                            style={[st.partBtn, { height: 40 }, sel && { backgroundColor: m.color + '1F', borderColor: m.color }]}>
+                            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[st.partTxt, sel && { color: Colors.textPrimary }]}>{ct(name)}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                    {TRANSPORT.filter(([k]) => form.tr[k as keyof Form['tr']]).map(([k, name]) => bar(k, name))}
+                  </View>
+                )}
+                {on && m.subs.length > 0 && (
                   // Två rutor per rad (Rope har fyra: Rappel, Fast rope, sedan Ladder och FRIES under).
                   <View style={{ gap: 8 }}>
                   {Array.from({ length: Math.ceil(m.subs.length / 2) }, (_, r) => m.subs.slice(r * 2, r * 2 + 2)).map((pair, r) => (
                   <View key={r} style={{ flexDirection: 'row', gap: 8 }}>
                     {pair.map(([k, name, unit]) => {
                       const v = form[k];
-                      const setV = (n: number) => set(k, Math.max(0, Math.round(n)));
+                      const setV = (n: number) => setCount(k, Math.max(0, Math.round(n)));
+                      // Skytte: Skarp/Lös per del (2026-11-27).
+                      const blankKey = k === 'live' ? 'doorBlank' : k === 'marksman' ? 'mksBlank' : null;
                       return (
                         <View key={k} style={st.missionSubCard}>
                           <Text style={st.missionSubName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{ct(name)}</Text>
+                          {blankKey ? (
+                            <SlideToggle block size="sm" sans options={[{ value: 'live', label: ct('Live') }, { value: 'blank', label: ct('Blank') }]}
+                              value={form[blankKey] ? 'blank' : 'live'} activeColor={form[blankKey] ? CREW_COLORS.cargo : m.color}
+                              onChange={(x) => { Haptics.selectionAsync().catch(() => {}); set(blankKey, x === 'blank'); }} />
+                          ) : null}
                           <CenterStepper value={v} onChange={setV} tint={m.color} />
                           <Text style={st.missionUnit}>{(unit ?? m.unit).toUpperCase()}</Text>
                           {m.quick ? (
@@ -471,6 +627,7 @@ export default function CrewLogFlightScreen() {
                     })}
                   </View>
                   ))}
+                  {shownBars.length ? <View style={{ marginTop: 4 }}>{shownBars.map(([k, name]) => bar(k, name))}</View> : null}
                   </View>
                 )}
               </View>

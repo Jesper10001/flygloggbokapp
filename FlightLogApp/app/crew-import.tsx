@@ -3,6 +3,8 @@
 // rapport som pilot- och drönarimporten (components/import/ImportReport: ReportHero, IN THIS FILE med TotalsGrid och
 // ListRow) och Save längst ner. Ingen AI: kolumnerna känns igen på namn (engelska eller svenska). Inget sparas före Save.
 // Flygningar som redan finns (samma datum, typ och tid på minuten) hoppas över, så samma fil kan importeras två gånger.
+// Flygtidsuppföljning (Excel, 2026-11-27): alla flikar läses (services/crewCsv parseFtuWorkbook) och varje flik kontrolleras
+// mot sin egen periodrad; timmar från före filen (Från <år>) redovisas men importeras inte.
 import { useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -11,7 +13,7 @@ import { homeRoute } from '../store/appModeStore';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '../constants/colors';
-import { parseCrewCsv, pickCrewFile, type CrewCsvResult } from '../services/crewCsv';
+import { parseCrewCsv, pickCrewFile, type CrewCsvResult, type FtuResult } from '../services/crewCsv';
 import { getCrewFlights, insertCrewFlights, type CrewFlightInput } from '../db/crew';
 import { useCrewFlightStore } from '../store/crewFlightStore';
 import { fmtHM } from '../utils/crewStats';
@@ -31,7 +33,7 @@ const HOW_IT_WORKS = [
 ];
 const ACCEPTED_FORMATS = [
   { icon: 'document-text-outline', t: '.csv', d: 'comma, semicolon, tab or pipe separated' },
-  { icon: 'grid-outline', t: '.xlsx / .xls', d: 'Excel workbooks' },
+  { icon: 'grid-outline', t: '.xlsx / .xls', d: 'Excel workbooks, also Flygtidsuppföljning with all its tabs' },
 ];
 
 const FIELD_LABEL: Record<string, string> = {
@@ -51,6 +53,7 @@ export default function CrewImportScreen() {
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<string | null>(null);
   const [res, setRes] = useState<(CrewCsvResult & { fresh: CrewFlightInput[]; dups: number }) | null>(null);
+  const [ftu, setFtu] = useState<FtuResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<number | null>(null);
 
@@ -60,7 +63,8 @@ export default function CrewImportScreen() {
       const f = await pickCrewFile();
       if (!f) return;
       setBusy(true);
-      const parsed = parseCrewCsv(f.text);
+      const parsed: CrewCsvResult = f.ftu ? { rows: f.ftu.rows, skipped: 0, columns: [] } : parseCrewCsv(f.text);
+      setFtu(f.ftu ?? null);
       const existing = new Set((await getCrewFlights()).map(key));
       const fresh = parsed.rows.filter((r) => !existing.has(key(r)));
       setFile(f.name);
@@ -100,7 +104,11 @@ export default function CrewImportScreen() {
     { label: 'Patients', value: String(sum('casevac') + sum('medevac')), show: sum('casevac') + sum('medevac') > 0 },
     { label: 'Cargo drops', value: String(sum('sling_loads') + sum('bambi_drops')), show: sum('sling_loads') + sum('bambi_drops') > 0 },
     { label: 'Landings', value: String(sum('ld_day') + sum('ld_night')), show: sum('ld_day') + sum('ld_night') > 0 },
+    { label: 'Instrument', value: fmtHM(sum('imc')), show: sum('imc') > 0 },
+    { label: 'Transport', value: fmtHM(sum('t_pax') + sum('t_troop') + sum('t_patrol') + sum('t_police')), show: sum('t_pax') + sum('t_troop') + sum('t_patrol') + sum('t_police') > 0 },
   ];
+  // Callsigns i filen (läggs till i besättningslistan att välja från när passen sparas).
+  const callsigns = new Set(rows.flatMap((r) => { try { return (JSON.parse(r.crew || '[]') as { name: string }[]).map((m) => m.name); } catch { return []; } })).size;
   const showReport = !!res && res.rows.length > 0 && done == null;
 
   return (
@@ -156,7 +164,7 @@ export default function CrewImportScreen() {
             <View style={st.infoCard}>
               <Text style={st.infoTitle}>Columns Blades reads</Text>
               <Text style={st.bulletDesc}><Text style={{ color: Colors.textPrimary, fontWeight: '700' }}>Needed:</Text> Date and Flight time (1:25 or 1.4).</Text>
-              <Text style={st.bulletDesc}>Also: Aircraft, Registration, From, To, Night, NVG, Formation, Lead/Wing, Role, Seat, Marksman, Door gunnery, Rappel, Fast rope, Ladder, FRIES, Hoist operator, Rescue swimmer, CASEVAC, MEDEVAC, Sling load, Bambi bucket, Landings day/night, Snow, Pinnacle, Time of day, Crew, Remarks.</Text>
+              <Text style={st.bulletDesc}>Also: Aircraft, Registration, From, To, Night, NVG, Instrument, Pass, Transport times, Formation, Lead/Wing, Role, Seat, Marksman, Door gunnery, Rappel, Fast rope, Ladder, FRIES, Hoist operator, Rescue swimmer, CASEVAC, MEDEVAC, Sling load, Bambi bucket, Landings day/night, Snow, Pinnacle, Time of day, Crew, Remarks.</Text>
             </View>
           </>
         ) : (
@@ -172,6 +180,27 @@ export default function CrewImportScreen() {
               </View>
             ) : null}
 
+            {ftu ? (
+              // Flygtidsuppföljning: kontrollen per flik och det som inte blir pass.
+              <View style={st.infoCard}>
+                <Text style={st.infoTitle}>Flygtidsuppföljning · {ftu.sheets.length} {ftu.sheets.length === 1 ? 'tab' : 'tabs'}</Text>
+                {ftu.sheets.map((s) => {
+                  const ok = Math.abs(s.hours - s.fileHours) < 0.05;
+                  return (
+                    <View key={s.name} style={st.bulletRow}>
+                      <Ionicons name={ok ? 'checkmark-circle' : 'alert-circle'} size={15} color={ok ? Colors.success : Colors.warning} />
+                      <Text style={[st.bulletDesc, { flex: 1 }]}><Text style={{ color: Colors.textPrimary, fontWeight: '700' }}>{s.name}</Text> · {s.flights} flights, {fmtHM(s.hours)} h{ok ? ' · matches the tab\u2019s own total' : ` · the tab says ${fmtHM(s.fileHours)} h`}</Text>
+                    </View>
+                  );
+                })}
+                {ftu.broughtForward > 0 ? <Text style={st.bulletDesc}><Text style={{ color: Colors.textPrimary, fontWeight: '700' }}>{fmtHM(ftu.broughtForward)} h</Text> from before the first flight are in the file's totals but not as flights, so they are not imported.</Text> : null}
+                {ftu.sameDay > 0 ? <Text style={st.bulletDesc}><Text style={{ color: Colors.textPrimary, fontWeight: '700' }}>{ftu.sameDay}</Text> flights have no date of their own and take the date from the row above.</Text> : null}
+                {ftu.capped > 0 ? <Text style={st.bulletDesc}><Text style={{ color: Colors.warning, fontWeight: '700' }}>{ftu.capped}</Text> {ftu.capped === 1 ? 'time was' : 'times were'} longer than the flight and {ftu.capped === 1 ? 'is' : 'are'} cut to the flight time.</Text> : null}
+                {callsigns > 0 ? <Text style={st.bulletDesc}><Text style={{ color: Colors.textPrimary, fontWeight: '700' }}>{callsigns}</Text> callsigns from BFH, STM and TIF/US become crew you can pick in Log flight.</Text> : null}
+                {ftu.uavRows > 0 ? <Text style={st.bulletDesc}><Text style={{ color: Colors.textPrimary, fontWeight: '700' }}>{ftu.uavRows}</Text> drone flights on the UAV tab belong in the drone logbook and are not imported here.</Text> : null}
+              </View>
+            ) : null}
+
             <SectionLabel T={T}>IN THIS FILE</SectionLabel>
             <View style={{ backgroundColor: T.card, borderRadius: 14, borderWidth: 1, borderColor: T.border, overflow: 'hidden' }}>
               <TotalsGrid T={T} items={cats.filter((c) => c.show).map(({ label, value }) => ({ label, value }))} />
@@ -183,7 +212,7 @@ export default function CrewImportScreen() {
                   </View>
                 ))}
               </ListRow>
-              <ListRow T={T} icon="list-outline" label="Columns" count={res!.columns.length}>
+              {res!.columns.length ? <ListRow T={T} icon="list-outline" label="Columns" count={res!.columns.length}>
                 {() => res!.columns.map((c) => (
                   <View key={c.header} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <Text style={{ flex: 1, color: Colors.textPrimary, fontSize: 12.5, fontFamily: 'Menlo' }} numberOfLines={1}>{c.header}</Text>
@@ -191,7 +220,7 @@ export default function CrewImportScreen() {
                     <Text style={{ flex: 1, textAlign: 'right', fontSize: 12.5, fontWeight: '600', color: c.field === 'remarks' && !FIELD_LABEL[c.header] ? Colors.textMuted : Colors.primary }} numberOfLines={1}>{FIELD_LABEL[c.field] ?? c.field}</Text>
                   </View>
                 ))}
-              </ListRow>
+              </ListRow> : null}
             </View>
 
             <View style={{ gap: 2, marginTop: 2 }}>

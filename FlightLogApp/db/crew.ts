@@ -41,6 +41,14 @@ export type CrewFlight = {
   photo_uri: string;      // bild/video (fil i dokumentmappen crew_media/), '' = ingen
   media_type: string;     // 'image' | 'video'
   day_part: string;       // 'MORNING' | 'FORENOON' | 'AFTERNOON' | 'NIGHT' | '' (när på dygnet; ordnar pass samma dag)
+  // Uppdragstid i decimaltimmar (2026-11-27): var och en högst total_time, får överlappa varandra.
+  imc: number;            // instrumenttid (villkor, som night/nvg)
+  t_pax: number; t_troop: number; t_patrol: number; t_police: number; // Transport
+  t_door: number; t_mks: number;   // Skytte: dörrskytte, prickskytte
+  t_medical: number;               // Sjuktransport (även utan patient)
+  t_sling: number; t_bambi: number; // Last: hänglast, brandbalja
+  door_blank: number; mks_blank: number; // 1 = skotten var lös ammunition
+  pass_kind: string;      // TRAINING | EXERCISE | OPERATION | TASKING | INSTRUCTOR | STUDENT | CHECK | ''
   remarks: string;
   source: string;        // 'manual' | 'import'
   created_at?: string;
@@ -49,10 +57,22 @@ export type CrewFlight = {
 
 export type CrewFlightInput = Omit<CrewFlight, 'id' | 'created_at' | 'updated_at'>;
 
-const COLS = ['date', 'aircraft_type', 'registration', 'dep_place', 'arr_place', 'total_time', 'night', 'nvg', 'training', 'formation', 'formation_pos', 'formation_no', 'formation_size',
-  'role', 'seat', 'crew', 'marksman_rounds', 'live_rounds', 'rappels', 'fast_ropes', 'ladders', 'fries', 'ld_day', 'ld_night', 'ld_snow_day', 'ld_snow_night', 'ld_pin_day', 'ld_pin_night', 'hoist_operator', 'hoist_swimmer', 'casevac', 'medevac', 'sling_loads', 'bambi_drops', 'photo_uri', 'media_type', 'day_part', 'remarks', 'source'] as const;
+/** Uppdragstiderna (decimaltimmar), i samma ordning som i Log flight. */
+export const MISSION_TIME_COLS = ['t_pax', 't_troop', 't_patrol', 't_police', 't_door', 't_mks', 't_medical', 't_sling', 't_bambi'] as const;
+export type MissionTimeCol = typeof MISSION_TIME_COLS[number];
+/** Tomma värden för de nya fälten (CSV-importen och andra som bygger en rad från grunden). */
+export const CREW_EXTRA_ZERO = {
+  imc: 0, t_pax: 0, t_troop: 0, t_patrol: 0, t_police: 0, t_door: 0, t_mks: 0, t_medical: 0, t_sling: 0, t_bambi: 0,
+  door_blank: 0, mks_blank: 0, pass_kind: '',
+};
+/** Syften där passet räknas som övning (training = 1); Insats och Helibeg är skarpa. */
+export const isTrainingKind = (k: string) => ['TRAINING', 'EXERCISE', 'INSTRUCTOR', 'STUDENT', 'CHECK'].includes(k);
 
-const NUM = new Set(['total_time', 'night', 'nvg', 'training', 'formation', 'formation_no', 'formation_size', 'marksman_rounds', 'live_rounds', 'rappels', 'fast_ropes', 'ladders', 'fries', 'ld_day', 'ld_night', 'ld_snow_day', 'ld_snow_night', 'ld_pin_day', 'ld_pin_night', 'hoist_operator', 'hoist_swimmer', 'casevac', 'medevac', 'sling_loads', 'bambi_drops']);
+const COLS = ['date', 'aircraft_type', 'registration', 'dep_place', 'arr_place', 'total_time', 'night', 'nvg', 'training', 'formation', 'formation_pos', 'formation_no', 'formation_size',
+  'role', 'seat', 'crew', 'marksman_rounds', 'live_rounds', 'rappels', 'fast_ropes', 'ladders', 'fries', 'ld_day', 'ld_night', 'ld_snow_day', 'ld_snow_night', 'ld_pin_day', 'ld_pin_night', 'hoist_operator', 'hoist_swimmer', 'casevac', 'medevac', 'sling_loads', 'bambi_drops', 'photo_uri', 'media_type', 'day_part', 'remarks', 'source',
+  ...MISSION_TIME_COLS, 'imc', 'door_blank', 'mks_blank', 'pass_kind'] as const;
+
+const NUM = new Set([...MISSION_TIME_COLS, 'imc', 'door_blank', 'mks_blank', 'total_time', 'night', 'nvg', 'training', 'formation', 'formation_no', 'formation_size', 'marksman_rounds', 'live_rounds', 'rappels', 'fast_ropes', 'ladders', 'fries', 'ld_day', 'ld_night', 'ld_snow_day', 'ld_snow_night', 'ld_pin_day', 'ld_pin_night', 'hoist_operator', 'hoist_swimmer', 'casevac', 'medevac', 'sling_loads', 'bambi_drops']);
 // Värdena i kolumnordning: tal blir tal (0 om saknas), text blir text ('' om saknas).
 const values = (f: CrewFlightInput) => COLS.map((c) => {
   const v = (f as any)[c];
