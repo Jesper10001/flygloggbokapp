@@ -358,14 +358,14 @@ export default function CrewLogFlightScreen() {
             }} activeOpacity={0.8} accessibilityRole="button" accessibilityState={{ expanded: nightShown }}
             style={[st.nightBtn, nightShown && { borderColor: Colors.info + '88' }]}>
             <Ionicons name="moon" size={13} color={nightShown ? Colors.info : Colors.textSecondary} />
-            <Text style={[st.nightBtnT, nightShown && { color: Colors.textPrimary }]}>Night ops</Text>
+            <Text style={[st.nightBtnT, nightShown && { color: Colors.textPrimary }]}>{sv ? 'Mörker' : 'Night ops'}</Text>
             <View style={{ flex: 1 }} />
             {!nightShown ? null : <Text style={st.nightBtnSub}>{form.nightMin || form.nvgMin ? `N ${fmtHM(form.nightMin / 60)} · NVG ${fmtHM(form.nvgMin / 60)}` : ''}</Text>}
             <Ionicons name={nightShown ? 'chevron-up' : 'chevron-down'} size={15} color={Colors.textSecondary} />
           </TouchableOpacity>
           {nightShown && (
           <View style={{ gap: 4, marginTop: 8 }}>
-            <CondBar label="Night" pct={pctOf(form.nightMin)} onPct={(p) => set('nightMin', Math.round(form.min * p / 100))} tint={Colors.info}
+            <CondBar label={ct('Night')} pct={pctOf(form.nightMin)} onPct={(p) => set('nightMin', Math.round(form.min * p / 100))} tint={Colors.info}
               totalMin={form.min} onGrab={() => setScrollLocked(true)} onRelease={() => setScrollLocked(false)} readOnly={!form.min} />
             <CondBar label="NVG" pct={pctOf(form.nvgMin)} onPct={(p) => set('nvgMin', Math.round(form.min * p / 100))} tint="#9B8CFF"
               totalMin={form.min} onGrab={() => setScrollLocked(true)} onRelease={() => setScrollLocked(false)} readOnly={!form.min} />
@@ -375,7 +375,7 @@ export default function CrewLogFlightScreen() {
 
         {/* ── Single ship / Formation (där piloten har VFR/IFR, samma växel) ── */}
         <View style={{ paddingHorizontal: 4, marginTop: 2, marginBottom: 6 }}>
-          <SlideToggle block sans size="md" options={[{ value: 'single', label: 'Single ship' }, { value: 'form', label: 'Formation' }]}
+          <SlideToggle block sans size="md" options={[{ value: 'single', label: 'Single ship' }, { value: 'form', label: ct('Formation') }]}
             value={form.formation ? 'form' : 'single'} onChange={(v) => setForm((p) => ({ ...p, formation: v === 'form', pos: v === 'form' ? (p.fNo === 1 ? 'LEAD' : p.fNo > 1 ? 'TRAIL' : '') : '' }))}
             activeColor={Colors.success} />
           {form.formation && (
