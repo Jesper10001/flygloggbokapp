@@ -4,12 +4,26 @@ const fs = require('fs');
 const path = require('path');
 const ts = require('typescript');
 const stub = () => new Proxy(function () {}, { get: () => stub(), apply: () => undefined });
+// Relativa importer laddas på riktigt när filen finns och är ren logik (t.ex. crewCsv → crewImportEngine); annat stubbas.
+const loaded = new Map();
 const load = (file) => {
-  const js = ts.transpileModule(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+  const abs = path.join(__dirname, '..', file);
+  if (loaded.has(abs)) return loaded.get(abs);
+  const js = ts.transpileModule(fs.readFileSync(abs, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
   const M = { exports: {} };
-  new Function('module', 'exports', 'require', js)(M, M.exports, (m) => (m.startsWith('.') ? {} : stub()));
+  loaded.set(abs, M.exports);
+  const req = (m) => {
+    if (!m.startsWith('.')) return stub();
+    const base = path.relative(path.join(__dirname, '..'), path.resolve(path.dirname(abs), m));
+    const hit = ['.ts', '.tsx', '/index.ts'].map((e) => base + e).find((f) => fs.existsSync(path.join(__dirname, '..', f)));
+    if (!hit || !PURE.has(hit)) return {};
+    return load(hit);
+  };
+  new Function('module', 'exports', 'require', js)(M, M.exports, req);
+  loaded.set(abs, M.exports);
   return M.exports;
 };
+const PURE = new Set(['services/crewImportEngine.ts']);
 const { crewStats, darkHours, fmtHM, crewProfiles, daysAgoLabel, passHours } = load('utils/crewStats.ts');
 const { parseCrewCsv, crewCsvText, parseHours, parseDate, parseFtuWorkbook } = load('services/crewCsv.ts');
 
@@ -231,6 +245,77 @@ console.log('12. Backfill (tidigare erfarenhet)');
   const r = parseFtuWorkbook([{ name: '2019', rows: [H, ['', 'Total tid:', 10, 1, 1, 10], ['', 'Från 2018:', 8, 2, 3, 8, 500, 400, 50, 7], ['', 'Övning/Uppdrag/Pass', 2, 0, 0, 2], [45000, 'Pass', 2, '', '', 2]] }]);
   eq('från-raden fält för fält', [r.broughtForward, r.broughtForwardType, r.broughtForwardValues.nvg, r.broughtForwardValues.t_troop, r.broughtForwardValues.door_live, r.broughtForwardValues.door_blank, r.broughtForwardValues.bambi_drops],
     [8, 'HKP 16', 2, 3, 900, 50, 7]);
+}
+
+console.log('13. Smart import: tolkningsmotorn med en layout från AI:n (påhittade filer)');
+{
+  const E = load('services/crewImportEngine.ts');
+  eq('datum i olika former', [E.parseAnyDate('12-Mar-2024'), E.parseAnyDate('Mar 12, 2024'), E.parseAnyDate('5 maj 2024'), E.parseAnyDate(260209, 'YMD'), E.parseAnyDate(45316), E.parseAnyDate('03/04/2025', 'MDY'), E.parseAnyDate('03/04/2025'), E.parseAnyDate('31/02/2025'), E.parseAnyDate(8.8)],
+    ['2024-03-12', '2024-03-12', '2024-05-05', '2026-02-09', '2024-01-25', '2025-03-04', '2025-04-03', '', '']);
+  eq('tider i olika former', [E.parseDuration('2:10'), E.parseDuration('1h 30m'), E.parseDuration('PT1H15M'), E.parseDuration(90, 'minutes'), E.parseDuration(0.0625, 'day_fraction'), E.parseDuration('0')], [2 + 10 / 60, 1.5, 1.25, 1.5, 1.5, 0]);
+  // Brittisk SAR-vinschman: två flikar, Brought forward, Day + Night som flygtid, H:MM, kapten med namn, tom årssumma.
+  const sheet = (year, bf, fl) => ({ name: String(year), rows: [['Winchman Logbook'], [''], ['Date', 'Aircraft', 'Reg', 'Captain', 'Duty', 'Day', 'Night', 'NVG', 'Winch Lifts', 'Rescues', 'Details'],
+    ['Brought forward', '', '', '', '', ...bf, ''], ...fl, ['Total this year', '', '', '', '', '', '', '', '', '', '']] });
+  const sar = [
+    sheet(2023, ['412:30', '88:15', '61:40', 730, 41], [['05-Mar-2023', 'AW189', 'G-ABCD', 'Smith, J', 'Winchman', '2:10', '', '', '6', '1', 'Cliff rescue'], ['05-Mar-2023', 'AW189', 'G-ABCD', 'Jones, K', 'Winch Op', '', '1:20', '1:20', '4', '', 'NVG training']]),
+    sheet(2024, ['419:35', '90:15', '63:40', 751, 44], [['11-Jan-2024', 'S-92', 'G-WXYZ', 'Smith, J', 'Winchman', '1:30', '', '', '5', '', 'Hi-line']]),
+  ];
+  const aiRaw = {
+    format: 'SAR winchman logbook', sheets: { 2023: 'flights', 2024: 'flights', Nope: 'flights' }, date: { col: 'Date', order: 'DMY', fill_down: false },
+    total: { sum_cols: ['Day', 'Night'] }, columns: { Aircraft: 'aircraft_type', Reg: 'registration', NVG: 'nvg', 'Winch Lifts': 'hoist_operator', Details: 'remarks', Duty: 'bogus', Night: 'night' },
+    crew_cols: [{ col: 'Captain', role: 'pic' }], crew_sep: '', keep_cols: ['Rescues'], owner_role: 'hoist',
+    summary: { col: 'Date', rows: [{ starts_with: 'Brought forward', kind: 'brought_forward' }, { starts_with: 'Total this year', kind: 'period_total' }] },
+  };
+  const spec = E.sanitizeSpec(aiRaw, sar);
+  eq('okänd flik, okänt fält och dubbelanvänd kolumn tas bort', [Object.keys(spec.sheets), spec.columns.Duty, spec.columns.Night, spec.owner_role, spec.crew_cols[0].role], [['2023', '2024'], undefined, undefined, 'HOIST', 'PIC']);
+  const r = E.applyCrewSpec(sar, spec);
+  eq('pass och flygtid = Day + Night', [r.rows.length, r.rows.map((x) => Math.round(x.total_time * 60))], [3, [130, 80, 90]]);
+  eq('besättning med hela namn (inget skiljetecken)', JSON.parse(r.rows[0].crew), [{ name: 'Smith, J', seat: 'PIC' }]);
+  eq('kolumn utan fält sparas i anteckningen', r.rows[0].remarks, 'Cliff rescue | Rescues: 1');
+  eq('tom årssumma är ingen kontroll', r.sheets.map((s) => s.fileHours), [null, null]);
+  eq('brought forward ur äldsta fliken, fält för fält', [Math.round(r.broughtForward.hours * 60), r.broughtForward.sheet, r.broughtForward.values.hoist_operator, Math.round(r.broughtForward.values.nvg * 60)], [500 * 60 + 45, '2023', 730, 61 * 60 + 40]);
+  eq('callsigns', r.callsigns.map((c) => [c.name, c.role, c.flights]), [['Smith, J', 'PIC', 2], ['Jones, K', 'PIC', 1]]);
+  let threw = false; try { E.sanitizeSpec({ columns: { A: 'nvg' } }, sar); } catch { threw = true; }
+  eq('utan datum och flygtid används igenkänningen i stället', threw, true);
+
+  // Kolumnnummer som i en annan flik pekar på en kolumn som redan används hoppas över (STM blev anteckning i testet mot AI:n).
+  const H1 = ['', 'X', 'TOTAL', 'BFH', 'STM', 'Notes'], H2 = ['', 'X', 'TOTAL', 'BFH', 'Notes', 'STM'];
+  const two = [{ name: 'a', rows: [H1, [45000, 'Pass A', 1, 'AAA', 'BBB', 'Bra']] }, { name: 'b', rows: [H2, [45001, 'Pass B', 2, 'CCC', 'Kort', 'DDD']] }];
+  const s2 = E.sanitizeSpec({ date: { col: '#0' }, total: { col: 'TOTAL' }, crew_cols: [{ col: 'BFH', role: 'PIC' }, { col: 'STM', role: 'SIC' }], remarks_cols: ['#1', '#5'] }, two);
+  const r2 = E.applyCrewSpec(two, s2);
+  eq('#5 är Notes i ena fliken men STM i den andra', r2.rows.map((x) => x.remarks), ['Pass A · Bra', 'Pass B']);
+  eq('STM blir ändå besättning', r2.rows.map((x) => JSON.parse(x.crew).map((m) => m.name)), [['AAA', 'BBB'], ['CCC', 'DDD']]);
+
+  // Summeringsrader och fill_down: "Totalt" utan datum är ingen flygning, "Totalförsvarsövning" utan datum är det.
+  const fd = [{ name: 's', rows: [['Datum', 'Pass', 'Tid'], ['2024-03-01', 'NVG', '1:30'], ['', 'Totalförsvarsövning', '2:00'], ['', 'Totalt', '3:30'], ['2024-03-05', 'Inställt', ''], ['2024-03-05', 'Lyft', '1,0']] }];
+  const s3 = E.sanitizeSpec({ date: { col: 'Datum', fill_down: true }, total: { col: 'Tid' }, remarks_cols: ['Pass'] }, fd);
+  const r3 = E.applyCrewSpec(fd, s3);
+  eq('fill_down och inbyggda summeringsrader', [r3.rows.map((x) => [x.date, x.remarks]), r3.meta.map((m) => m.inherited), r3.noTime.length], [[['2024-03-01', 'NVG'], ['2024-03-01', 'Totalförsvarsövning'], ['2024-03-05', 'Lyft']], [false, true, false], 1]);
+
+  // Excel-klockslag (bråkdel av dygn) känns igen även när AI:n säger timmar.
+  const uav = [{ name: 'u', rows: [['Datum', 'Totaltid'], [260209, 0.0625], [260210, 0.05], [260211, 0.0833]] }];
+  const r4 = E.applyCrewSpec(uav, E.sanitizeSpec({ date: { col: 'Datum', order: 'YMD' }, total: { col: 'Totaltid' } }, uav));
+  eq('Excel-klockslag blir timmar', [r4.rows.map((x) => Math.round(x.total_time * 60)), r4.warnings.length], [[90, 72, 120], 1]);
+
+  // Datum i fel ordning: fel år får ett förslag, ett datum utan rimligt förslag flaggas ändå.
+  const seq = ['2024-04-20', '2024-04-22', '2025-04-25', '2024-04-29', '2024-05-02', '2023-06-20', '2024-05-10'].map((d) => ({ date: d }));
+  const meta = seq.map(() => ({ sheet: 's', row: 0, inherited: false, capped: [], label: '' }));
+  eq('datum i fel ordning', E.dateOrderIssues(seq, meta).map((x) => [x.date, x.suggestion]), [['2025-04-25', '2024-04-25'], ['2023-06-20', '']]);
+  eq('fallande ordning fungerar också', E.dateOrderIssues([...seq].reverse(), meta).map((x) => x.date), ['2023-06-20', '2025-04-25']);
+  const may = ['2023-05-24', '2023-05-25', '2023-06-20', '2023-05-26', '2023-06-28', '2023-06-29'].map((d) => ({ date: d }));
+  eq('fel månad: raden med en rimlig rättning flaggas, inte grannen', E.dateOrderIssues(may, may.map(() => meta[0])).map((x) => [x.date, x.suggestion]), [['2023-05-26', '2023-06-26']]);
+  const small = ['2024-01-10', '2024-01-12', '2024-01-11', '2024-01-15'].map((d) => ({ date: d }));
+  eq('en dags omkastning är ingen avvikelse', E.dateOrderIssues(small, small.map(() => meta[0])).length, 0);
+
+  // Utdraget till AI:n: kolumnindex, inga nollor, kapade texter, alla flikar.
+  const sample = E.crewSample([{ name: 'Flik 1', rows: [['Date', 'Total', 'Notes'], ['2024-01-01', 0, 'En mycket lång anteckning som inte ska skickas i sin helhet'], ['2024-01-02', 1.25, '']] }, { name: 'UAV', rows: [['x']] }]);
+  eq('utdraget', [sample.includes('r0: 0=Date | 1=Total | 2=Notes'), sample.includes('1=0'), /En mycket lång anteckning so…/.test(sample), sample.includes('"UAV"')], [true, false, true, true]);
+
+  // Känd mall: kolumner med data som specen inte täcker (då frågas AI:n).
+  const ftuH = ['Minuter', '', 'HKP 16', 'TOTAL HKP TID', 'NVG', 'Ny kolumn', 'Heldag'];
+  const ftu = [{ name: '2025', rows: [ftuH, [45000, 'Pass', 1, 1, 1, 7, 1]] }];
+  const fs2 = E.localCrewSpec(ftu);
+  eq('okända kolumner i en känd mall', E.unmappedDataColumns(ftu, fs2, E.FTU_IGNORED), ['Ny kolumn']);
 }
 
 console.log(fails ? `\n${fails} FEL` : '\nAlla tester gick igenom');

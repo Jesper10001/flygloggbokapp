@@ -81,6 +81,9 @@ export interface CallAnthropicOptions {
   timeoutMs?: number;                    // default 30000 — höj för långsamma anrop (t.ex. import-mappning)
   onUsage?: (u: { inputTokens: number; outputTokens: number }) => void; // faktisk tokenförbrukning när svaret är klart
   consentPrompt?: boolean;               // default true — false för bakgrundsjobb: utan AI-samtycke hoppas anropet över tyst
+  // Tänkande för svåra analyser (t.ex. crew-importens layout). Utelämnat = proxyn stänger av det (proxy/src/modelFallback);
+  // satt = proxyn rör det aldrig. Tankeorden räknas in i maxTokens, så ge gott om utrymme.
+  thinking?: { type: 'adaptive' } | { type: 'disabled' };
 }
 
 export interface AnthropicRawResult {
@@ -224,7 +227,8 @@ export async function callAnthropicRaw(opts: CallAnthropicOptions): Promise<Anth
       body: JSON.stringify({
         model: opts.model ?? 'claude-sonnet-5-5',
         max_tokens: opts.maxTokens,
-        ...(modelDeprecatesTemperature(opts.model ?? 'claude-sonnet-5-5') ? {} : { temperature: opts.temperature ?? 0 }),
+        ...(modelDeprecatesTemperature(opts.model ?? 'claude-sonnet-5-5') || opts.thinking?.type === 'adaptive' ? {} : { temperature: opts.temperature ?? 0 }),
+        ...(opts.thinking ? { thinking: opts.thinking } : {}),
         system: systemBlocks,
         messages: [{ role: 'user', content: userContent }],
       }),

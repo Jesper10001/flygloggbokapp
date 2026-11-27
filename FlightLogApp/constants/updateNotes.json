@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 265,
+      "date": "2026-11-27",
+      "notes": [
+        "New: Crew import reads any crew logbook. AI recognises the layout of your spreadsheet, every tab, even when the tabs have different columns.",
+        "New: Before you save, crew import checks each tab against its own total and suggests a fix for mistyped dates.",
+        "Improved: Flygtidsuppfoljning is recognised on your device, so importing it uses no coins."
+      ]
+    },
+    {
       "id": 264,
       "date": "2026-11-27",
       "notes": [
