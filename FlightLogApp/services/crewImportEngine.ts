@@ -209,7 +209,8 @@ export function splitCsvLine(line: string, delim: string): string[] {
   out.push(cur);
   return out.map((x) => x.trim());
 }
-/** En CSV som en flik. Avgränsaren: "sep=;" om den står först, annars den som delar de första raderna jämnast. */
+/** En CSV som en flik. Avgränsaren: "sep=;" om den står först, annars den som delar flest av de första raderna i lika
+ *  många kolumner (minst två). Titelrader utan avgränsare och kommatecken i fritext avgör alltså inte. */
 export function csvToSheet(text: string, name = 'CSV'): CrewSheet {
   let lines = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n').split('\n');
   let delim = '';
@@ -217,15 +218,15 @@ export function csvToSheet(text: string, name = 'CSV'): CrewSheet {
   if (sep) { delim = sep[1]; lines = lines.slice(1); }
   lines = lines.filter((l) => l.trim() !== '');
   if (!delim) {
-    const probe = lines.slice(0, 12);
+    const probe = lines.slice(0, 30);
     let best = ',', bestScore = -1;
     for (const d of [';', '\t', ',', '|']) {
-      const counts = probe.map((l) => splitCsvLine(l, d).length);
-      const first = counts[0] ?? 1;
-      if (first < 2) continue;
-      const same = counts.filter((c) => c === first).length;
-      const score = same * 100 + first;
-      if (score > bestScore) { bestScore = score; best = d; }
+      const freq = new Map<number, number>();
+      for (const l of probe) { const c = splitCsvLine(l, d).length; if (c >= 2) freq.set(c, (freq.get(c) ?? 0) + 1); }
+      for (const [cols, n] of freq) {
+        const score = n * 1000 + cols;
+        if (score > bestScore) { bestScore = score; best = d; }
+      }
     }
     delim = best;
   }
@@ -235,9 +236,10 @@ export function csvToSheet(text: string, name = 'CSV'): CrewSheet {
 // ── Kolumnerna i en flik ──────────────────────────────────────────────────────
 type Resolved = { hdr: number; firstData: number; idx: (ref: ColRef) => number; headerText: (i: number) => string };
 
-/** Alla kolumner i specen i prioritetsordning (summeringskolumnen ingår inte: den får dela kolumn med anteckningarna). */
+/** Alla kolumner i specen i prioritetsordning. Summeringskolumnen och flygtidens delar (sum_cols) ingår inte: de får
+ *  dela kolumn med ett fält (etiketten med anteckningarna, Night med mörkertiden när flygtiden är Day + Night). */
 function orderedRefs(spec: CrewImportSpec): string[] {
-  return [spec.date.col, spec.total?.col ?? '', ...(spec.total?.sum_cols ?? []), ...Object.keys(spec.columns), ...(spec.aircraft_cols ?? []),
+  return [spec.date.col, spec.total?.col ?? '', ...Object.keys(spec.columns), ...(spec.aircraft_cols ?? []),
     ...Object.keys(spec.kind_cols ?? {}), ...Object.keys(spec.seat_cols ?? {}), ...(spec.rounds ?? []).map((r) => r.col), ...(spec.crew_cols ?? []).map((c) => c.col),
     ...(spec.remarks_cols ?? []), ...(spec.keep_cols ?? [])].filter(Boolean);
 }
@@ -931,7 +933,8 @@ export function sanitizeSpec(raw: any, sheets: CrewSheet[]): CrewImportSpec {
   const d = raw.date ?? {};
   spec.date = { col: take(d.col), order: (['DMY', 'MDY', 'YMD'] as const).find((o) => o === String(d.order ?? '').toUpperCase()) ?? '', fill_down: d.fill_down === true };
   const t = raw.total ?? {};
-  spec.total = { col: take(t.col) || undefined, sum_cols: Array.isArray(t.sum_cols) ? t.sum_cols.map(take).filter(Boolean) : undefined };
+  // Flygtidens delar (Day + Night) får också ha ett eget fält (Night → mörkertid), så de "tas" inte.
+  spec.total = { col: take(t.col) || undefined, sum_cols: Array.isArray(t.sum_cols) ? [...new Set(t.sum_cols.map(refOk).filter(Boolean) as string[])].slice(0, 6) : undefined };
   const unit = String(raw.time_unit ?? '').toLowerCase();
   if (unit === 'minutes' || unit === 'day_fraction' || unit === 'hours') spec.time_unit = unit;
   if (raw.columns && typeof raw.columns === 'object') {

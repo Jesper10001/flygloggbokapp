@@ -262,14 +262,15 @@ console.log('13. Smart import: tolkningsmotorn med en layout från AI:n (påhitt
   ];
   const aiRaw = {
     format: 'SAR winchman logbook', sheets: { 2023: 'flights', 2024: 'flights', Nope: 'flights' }, date: { col: 'Date', order: 'DMY', fill_down: false },
-    total: { sum_cols: ['Day', 'Night'] }, columns: { Aircraft: 'aircraft_type', Reg: 'registration', NVG: 'nvg', 'Winch Lifts': 'hoist_operator', Details: 'remarks', Duty: 'bogus', Night: 'night' },
+    total: { sum_cols: ['Day', 'Night'] }, columns: { Aircraft: 'aircraft_type', Reg: 'registration', NVG: 'nvg', 'Winch Lifts': 'hoist_operator', Details: 'remarks', Duty: 'bogus', Night: 'night', Reg2: 'registration' },
     crew_cols: [{ col: 'Captain', role: 'pic' }], crew_sep: '', keep_cols: ['Rescues'], owner_role: 'hoist',
     summary: { col: 'Date', rows: [{ starts_with: 'Brought forward', kind: 'brought_forward' }, { starts_with: 'Total this year', kind: 'period_total' }] },
   };
   const spec = E.sanitizeSpec(aiRaw, sar);
-  eq('okänd flik, okänt fält och dubbelanvänd kolumn tas bort', [Object.keys(spec.sheets), spec.columns.Duty, spec.columns.Night, spec.owner_role, spec.crew_cols[0].role], [['2023', '2024'], undefined, undefined, 'HOIST', 'PIC']);
+  eq('okänd flik, okänt fält och dubbelt fält tas bort; Night får vara både del av flygtiden och mörkertid', [Object.keys(spec.sheets), spec.columns.Duty, spec.columns.Night, spec.columns.Reg2, spec.owner_role, spec.crew_cols[0].role], [['2023', '2024'], undefined, 'night', undefined, 'HOIST', 'PIC']);
   const r = E.applyCrewSpec(sar, spec);
   eq('pass och flygtid = Day + Night', [r.rows.length, r.rows.map((x) => Math.round(x.total_time * 60))], [3, [130, 80, 90]]);
+  eq('mörkertiden ur samma Night-kolumn', r.rows.map((x) => Math.round(x.night * 60)), [0, 80, 0]);
   eq('besättning med hela namn (inget skiljetecken)', JSON.parse(r.rows[0].crew), [{ name: 'Smith, J', seat: 'PIC' }]);
   eq('kolumn utan fält sparas i anteckningen', r.rows[0].remarks, 'Cliff rescue | Rescues: 1');
   eq('tom årssumma är ingen kontroll', r.sheets.map((s) => s.fileHours), [null, null]);
@@ -310,6 +311,10 @@ console.log('13. Smart import: tolkningsmotorn med en layout från AI:n (påhitt
   // Utdraget till AI:n: kolumnindex, inga nollor, kapade texter, alla flikar.
   const sample = E.crewSample([{ name: 'Flik 1', rows: [['Date', 'Total', 'Notes'], ['2024-01-01', 0, 'En mycket lång anteckning som inte ska skickas i sin helhet'], ['2024-01-02', 1.25, '']] }, { name: 'UAV', rows: [['x']] }]);
   eq('utdraget', [sample.includes('r0: 0=Date | 1=Total | 2=Notes'), sample.includes('1=0'), /En mycket lång anteckning so…/.test(sample), sample.includes('"UAV"')], [true, false, true, true]);
+
+  // Avgränsaren: titelrad utan semikolon och kommatecken i anteckningarna avgör inte.
+  const titled = E.csvToSheet('CREW LOGBOOK - Hoist operator\nExported, from my sheet\n\nDate;Day;Night;Remarks\n01.03.2024;1:30;;Hoist trg, deck\n02.03.2024;0:40;0:20;Ice rescue, night\n03.03.2024;1:00;;Fast rope');
+  eq('semikolon trots titelrad och komma i fritext', [titled.rows[2], titled.rows[3]], [['Date', 'Day', 'Night', 'Remarks'], ['01.03.2024', '1:30', '', 'Hoist trg, deck']]);
 
   // Känd mall: kolumner med data som specen inte täcker (då frågas AI:n).
   const ftuH = ['Minuter', '', 'HKP 16', 'TOTAL HKP TID', 'NVG', 'Ny kolumn', 'Heldag'];

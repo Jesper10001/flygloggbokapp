@@ -297,7 +297,7 @@ export default function CrewSettingsScreen() {
           {!CREW_ONLY ? <ICloudSyncRow flat /> : null}
           <Row icon="lock-closed-outline" iconColor={Colors.primary} title="Encryption" subtitle="Protected by iOS · optional AES-256"
             onClick={() => router.push('/settings/encryption')} separatorColor={Colors.background} />
-          <Row icon="folder-open-outline" iconColor={Colors.primary} title="Manage app data" subtitle="See your data · clear everything"
+          <Row icon="folder-open-outline" iconColor={Colors.primary} title="Manage app data" subtitle="See your data · delete one logbook at a time"
             onClick={() => router.push('/settings/manage-data')} border={false} separatorColor={Colors.background} />
         </Card>
       )}

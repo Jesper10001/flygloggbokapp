@@ -426,7 +426,7 @@ export default function DroneSettingsScreen() {
           <ICloudSyncRow accent={accent} flat />
           <Row accent={accent} icon="lock-closed-outline" iconColor={accent} title="Encryption" subtitle="Protected by iOS · optional AES-256"
             onPress={() => router.push('/settings/encryption')} separatorColor={DR.background} tourPressId="app-security" />
-          <Row accent={accent} icon="folder-open-outline" iconColor={accent} title="Manage app data" subtitle="See your data · clear everything"
+          <Row accent={accent} icon="folder-open-outline" iconColor={accent} title="Manage app data" subtitle="See your data · delete one logbook at a time"
             onPress={() => router.push('/settings/manage-data')} border={false} separatorColor={DR.background} />
         </SectionCard>
       )}

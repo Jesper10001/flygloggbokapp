@@ -636,7 +636,7 @@ export default function SettingsScreen() {
             tourPressId="app-security"
           />
           <Row icon="folder-open-outline" iconColor={Colors.primary} title="Manage app data"
-            subtitle="See your data · clear everything"
+            subtitle="See your data · delete one logbook at a time"
             onClick={() => router.push('/settings/manage-data')}
             border={false}
             separatorColor={Colors.background}
