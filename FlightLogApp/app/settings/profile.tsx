@@ -11,6 +11,8 @@ import { useTranslation } from '../../hooks/useTranslation';
 import { getSetting, setSetting } from '../../db/flights';
 import { SignatureView, SignatureModal, type SignatureData } from '../../components/SignaturePad';
 import { SubscriptionPanel } from '../../components/PlanCoinsSection';
+import { useAppModeStore } from '../../store/appModeStore';
+import { CREW_ONLY } from '../../constants/crewOnly';
 
 const FIELDS = [
   { key: 'profile_first_name', label: 'first_name', placeholder: 'John' },
@@ -27,6 +29,7 @@ type Field = (typeof FIELDS)[number];
 export default function ProfileScreen() {
   const router = useRouter();
   const { t } = useTranslation();
+  const isCrew = useAppModeStore((s) => s.mode) === 'crew'; // titelns exempel: Crew chief i crew-läget
   const [form, setForm] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -94,7 +97,7 @@ export default function ProfileScreen() {
         style={styles.fieldInput}
         value={form[f.key] ?? ''}
         onChangeText={(v) => setForm((prev) => ({ ...prev, [f.key]: v }))}
-        placeholder={f.placeholder}
+        placeholder={f.key === 'profile_title' && isCrew ? 'Crew chief' : f.placeholder}
         placeholderTextColor={Colors.textMuted}
         maxLength={'maxLength' in f ? f.maxLength : undefined}
         keyboardType={'keyboardType' in f ? f.keyboardType : 'default'}
@@ -116,8 +119,13 @@ export default function ProfileScreen() {
           {role ? <Text style={styles.heroRole} numberOfLines={1}>{role}</Text> : null}
         </View>
 
-        <Text style={styles.sectionHeader}>Subscription</Text>
-        <SubscriptionPanel closeFirst={closeForSubscription} />
+        {/* Android-filen (bara crew) har inga köp. */}
+        {!CREW_ONLY ? (
+          <>
+            <Text style={styles.sectionHeader}>Subscription</Text>
+            <SubscriptionPanel closeFirst={closeForSubscription} />
+          </>
+        ) : null}
 
         <Text style={styles.sectionHeader}>{t('profile_basic')}</Text>
         <View style={styles.card}>

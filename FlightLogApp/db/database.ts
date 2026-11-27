@@ -811,6 +811,19 @@ async function runMigrations(db: SqliteDb): Promise<void> {
   await addColumnIfMissingOnTable(db, 'crew_aircraft', 'wiki_title', `TEXT NOT NULL DEFAULT ''`); // från smart search
   // Användarens egna värden (pennan på Fleet-kortet, 2026-11-27): JSON { vneKt: 190, … }; vinner över förval/sökning.
   await addColumnIfMissingOnTable(db, 'crew_aircraft', 'user_vals', `TEXT NOT NULL DEFAULT ''`);
+  // Ändringslogg för crew-flygningar (2026-11-27, = pilotens audit_log men egen tabell: id:n krockar annars med flights).
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS crew_audit_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      flight_id INTEGER NOT NULL,
+      field_name TEXT NOT NULL,
+      old_value TEXT,
+      new_value TEXT,
+      reason TEXT,
+      changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_crew_audit_changed ON crew_audit_log(changed_at);
+  `);
 
   // AI-inlärning: sparar bekräftade mappningar så nästa skanning blir bättre
   await db.execAsync(`

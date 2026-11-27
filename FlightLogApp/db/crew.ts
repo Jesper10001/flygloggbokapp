@@ -115,8 +115,29 @@ export async function insertCrewFlight(f: CrewFlightInput): Promise<number> {
   return r.lastInsertRowId;
 }
 
+// Ändringsloggen (Settings → Change log, 2026-11-27): ett värde som text så som det visas, tider i h:mm.
+const AUDIT_SKIP = new Set(['photo_uri', 'media_type', 'source']);
+const HOUR_COLS = new Set(['total_time', 'night', 'nvg', 'imc', 't_pax', 't_troop', 't_patrol', 't_police', 't_door', 't_mks', 't_rope', 't_medical', 't_sling', 't_bambi']);
+const auditText = (col: string, v: unknown): string => {
+  if (v == null || v === '') return '';
+  if (HOUR_COLS.has(col)) { const m = Math.round((Number(v) || 0) * 60); return m ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` : ''; }
+  if (col === 'crew') { try { return (JSON.parse(String(v)) as CrewMember[]).map((c) => (c.seat ? `${c.name} (${c.seat})` : c.name)).join(', '); } catch { return String(v); } }
+  if (typeof v === 'number') return v ? String(Math.round(v * 100) / 100) : '';
+  return String(v);
+};
+
 export async function updateCrewFlight(id: number, f: CrewFlightInput): Promise<void> {
   const db = await getDatabase();
+  const before = await db.getFirstAsync<Record<string, unknown>>(`SELECT * FROM crew_flights WHERE id = ?`, [id]).catch(() => null);
+  if (before) {
+    const vals = values(f);
+    for (let i = 0; i < COLS.length; i++) {
+      const c = COLS[i];
+      if (AUDIT_SKIP.has(c)) continue;
+      const o = auditText(c, before[c]), n = auditText(c, vals[i]);
+      if (o !== n) await db.runAsync(`INSERT INTO crew_audit_log (flight_id, field_name, old_value, new_value) VALUES (?, ?, ?, ?)`, [id, c, o || null, n || null]).catch(() => {});
+    }
+  }
   await db.runAsync(
     `UPDATE crew_flights SET ${COLS.map((c) => `${c} = ?`).join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
     [...values(f), id],
@@ -125,7 +146,22 @@ export async function updateCrewFlight(id: number, f: CrewFlightInput): Promise<
 
 export async function deleteCrewFlight(id: number): Promise<void> {
   const db = await getDatabase();
+  const f = await db.getFirstAsync<CrewFlight>(`SELECT * FROM crew_flights WHERE id = ?`, [id]).catch(() => null);
+  if (f) {
+    const what = [f.date, f.aircraft_type, auditText('total_time', f.total_time)].filter(Boolean).join(' · ');
+    await db.runAsync(`INSERT INTO crew_audit_log (flight_id, field_name, old_value, new_value, reason) VALUES (?, 'flight', ?, NULL, 'Deleted')`, [id, what]).catch(() => {});
+  }
   await db.runAsync(`DELETE FROM crew_flights WHERE id = ?`, [id]);
+}
+
+export type CrewAuditEntry = { id: number; flight_id: number; field_name: string; old_value: string | null; new_value: string | null; reason: string | null; changed_at: string;
+  date?: string; aircraft_type?: string; dep_place?: string; arr_place?: string };
+/** Senaste ändringarna (Settings → Change log), nyast först. Raderade flygningar saknar datum ur tabellen. */
+export async function getCrewAuditLog(): Promise<CrewAuditEntry[]> {
+  const db = await getDatabase();
+  return db.getAllAsync<CrewAuditEntry>(
+    `SELECT a.*, f.date, f.aircraft_type, f.dep_place, f.arr_place FROM crew_audit_log a
+     LEFT JOIN crew_flights f ON f.id = a.flight_id ORDER BY a.changed_at DESC, a.id DESC LIMIT 500`);
 }
 
 /** Flera flygningar i en transaktion (CSV-importen). */

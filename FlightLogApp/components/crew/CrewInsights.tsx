@@ -28,8 +28,8 @@ const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
 // enda färg (appens cyan). Bara styrkan skiljer grupperna: full = senaste 30 dagarna, halv = 31–90, svag = äldre.
 const GROUPS: { title: string; sv: string; o: number; test: (d: number) => boolean }[] = [
   { title: 'LAST 30 DAYS', sv: 'SENASTE 30 DAGARNA', o: 1, test: (d) => d <= 30 },
-  { title: '31–90 DAYS', sv: '31–90 DAGAR', o: 0.55, test: (d) => d > 30 && d <= 90 },
-  { title: 'OVER 90 DAYS', sv: 'ÖVER 90 DAGAR', o: 0.25, test: (d) => d > 90 },
+  { title: '31–90 DAYS AGO', sv: 'FÖR 31–90 DAGAR SEDAN', o: 0.55, test: (d) => d > 30 && d <= 90 },
+  { title: 'OVER 90 DAYS AGO', sv: 'FÖR ÖVER 90 DAGAR SEDAN', o: 0.25, test: (d) => d > 90 },
 ];
 // "Today" / "Idag" osv. när crew-språket är svenska.
 const agoSv = (d: number) => (d <= 0 ? 'Idag' : d === 1 ? 'Igår' : `${d} dagar sedan`);
@@ -101,38 +101,49 @@ export function CrewInsights() {
         </View>
       </Card>
 
-      {/* Profiles (design B): tidslinje med en punkt per profil, sedan tre grupper med två rutor per rad. */}
+      {/* Profiles (design B, tydligare 2026-11-27): periodväxeln som egen rad överst, tidslinjen "senast flugen" med
+          läsbara etiketter, grupprubriker med antal profiler, och korten med namnet på egen rad (inget kapas). */}
       {profiles.length ? (
-        <Card title={sv ? 'PROFILER' : 'PROFILES'} right={
-          <View style={{ flexDirection: 'row', borderRadius: 8, borderWidth: 1, borderColor: C.border, padding: 2, gap: 2 }}>
-            {RANGES.map((r) => {
-              const on = range === r.k;
-              return (
-                <TouchableOpacity key={r.k} onPress={() => setRange(r.k)} activeOpacity={0.8} hitSlop={{ top: 8, bottom: 8 }}
-                  accessibilityRole="radio" accessibilityState={{ selected: on }}
-                  style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: on ? C.primary + '26' : 'transparent' }}>
-                  <Text style={[st.cap, { color: on ? C.primary : C.muted }]}>{sv ? r.sv : r.en}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        }>
-          <View style={{ paddingHorizontal: 14, paddingTop: 14, paddingBottom: 14, gap: 16 }}>
-            <View>
-              <View style={{ height: 18 }}>
-                <View style={{ position: 'absolute', left: 0, right: 0, top: 8, height: 2, borderRadius: 1, backgroundColor: C.border }} />
-                {[30, 90].map((d) => <View key={d} style={{ position: 'absolute', left: `${(d / TIMELINE_MAX) * 100}%`, top: 3, width: 1, height: 12, backgroundColor: C.border }} />)}
-                {profiles.map((p) => {
-                  const g = GROUPS.find((x) => x.test(p.daysAgo)) ?? GROUPS[2];
-                  return <View key={p.key} style={{ position: 'absolute', top: 4, left: `${(Math.min(p.daysAgo, TIMELINE_MAX) / TIMELINE_MAX) * 100}%`, marginLeft: -5,
-                    width: 10, height: 10, borderRadius: 5, backgroundColor: C.primary, opacity: g.o, borderWidth: 2, borderColor: C.card }} />;
+        <Card title={sv ? 'PROFILER' : 'PROFILES'}>
+          <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, gap: 18 }}>
+            {/* Period: I år / 1 år / Totalt (fyller bredden, tydlig vald del) */}
+            <View style={{ gap: 6 }}>
+              <View style={{ flexDirection: 'row', backgroundColor: C.elevated, borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 3, gap: 3 }}>
+                {RANGES.map((r) => {
+                  const on = range === r.k;
+                  return (
+                    <TouchableOpacity key={r.k} onPress={() => setRange(r.k)} activeOpacity={0.8}
+                      accessibilityRole="radio" accessibilityState={{ selected: on }}
+                      style={{ flex: 1, height: 34, borderRadius: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.primary : 'transparent' }}>
+                      <Text style={{ fontFamily: MONO, fontSize: 12, fontWeight: '800', letterSpacing: 0.8, color: on ? C.card : C.text2 }}>{sv ? r.sv : r.en}</Text>
+                    </TouchableOpacity>
+                  );
                 })}
               </View>
-              <View style={{ height: 12, marginTop: 4 }}>
-                <Text style={[st.cap8, { color: C.text2, position: 'absolute', left: 0 }]}>{sv ? 'IDAG' : 'TODAY'}</Text>
-                <Text style={[st.cap8, { color: C.text2, position: 'absolute', left: `${(30 / TIMELINE_MAX) * 100}%`, marginLeft: -10 }]}>30 D</Text>
-                <Text style={[st.cap8, { color: C.text2, position: 'absolute', left: `${(90 / TIMELINE_MAX) * 100}%`, marginLeft: -10 }]}>90 D</Text>
-                <Text style={[st.cap8, { color: C.text2, position: 'absolute', right: 0 }]}>{TIMELINE_MAX}+</Text>
+              <Text style={{ color: C.text2, fontSize: 12, lineHeight: 16 }}>
+                {range === 'ytd' ? (sv ? 'Timmar och antal sedan 1 januari.' : 'Hours and counts since 1 January.')
+                  : range === '1y' ? (sv ? 'Timmar och antal de senaste 12 månaderna.' : 'Hours and counts over the last 12 months.')
+                  : (sv ? 'Timmar och antal för alla år, även tidigare erfarenhet.' : 'Hours and counts for all years, including previous experience.')}
+              </Text>
+            </View>
+
+            {/* Tidslinjen: en punkt per profil, placerad efter när den senast flögs */}
+            <View>
+              <Text style={[st.lbl, { color: C.text2, marginBottom: 8 }]}>{sv ? 'SENAST FLUGEN' : 'LAST FLOWN'}</Text>
+              <View style={{ height: 18 }}>
+                <View style={{ position: 'absolute', left: 0, right: 0, top: 8, height: 2, borderRadius: 1, backgroundColor: C.border }} />
+                {[30, 90].map((d) => <View key={d} style={{ position: 'absolute', left: `${(d / TIMELINE_MAX) * 100}%`, top: 2, width: 1.5, height: 14, backgroundColor: C.text2, opacity: 0.5 }} />)}
+                {profiles.map((p) => {
+                  const g = GROUPS.find((x) => x.test(p.daysAgo)) ?? GROUPS[2];
+                  return <View key={p.key} style={{ position: 'absolute', top: 3, left: `${(Math.min(p.daysAgo, TIMELINE_MAX) / TIMELINE_MAX) * 100}%`, marginLeft: -6,
+                    width: 12, height: 12, borderRadius: 6, backgroundColor: C.primary, opacity: g.o, borderWidth: 2, borderColor: C.card }} />;
+                })}
+              </View>
+              <View style={{ height: 16, marginTop: 6 }}>
+                <Text style={[st.tick, { color: C.text2, position: 'absolute', left: 0 }]}>{sv ? 'Idag' : 'Today'}</Text>
+                <Text style={[st.tick, { color: C.text2, position: 'absolute', left: `${(30 / TIMELINE_MAX) * 100}%`, marginLeft: -14 }]}>{sv ? '30 d' : '30 d'}</Text>
+                <Text style={[st.tick, { color: C.text2, position: 'absolute', left: `${(90 / TIMELINE_MAX) * 100}%`, marginLeft: -14 }]}>90 d</Text>
+                <Text style={[st.tick, { color: C.text2, position: 'absolute', right: 0 }]}>{TIMELINE_MAX}+ d</Text>
               </View>
             </View>
 
@@ -140,31 +151,34 @@ export function CrewInsights() {
               const items = profiles.filter((p) => g.test(p.daysAgo));
               if (!items.length) return null;
               return (
-                <View key={g.title} style={{ gap: 8 }}>
+                <View key={g.title} style={{ gap: 10 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.primary, opacity: g.o }} />
-                    <Text style={[st.cap, { color: C.text2 }]}>{sv ? g.sv : g.title}</Text>
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.primary, opacity: g.o }} />
+                    <Text style={[st.lbl, { color: C.text }]}>{sv ? g.sv : g.title}</Text>
                     <View style={{ flex: 1, height: 1, backgroundColor: C.separator }} />
-                    <Text style={[st.cap, { color: C.text2 }]}>{items.length}</Text>
+                    <Text style={[st.lbl, { color: C.text2 }]}>{items.length} {sv ? (items.length === 1 ? 'PROFIL' : 'PROFILER') : (items.length === 1 ? 'PROFILE' : 'PROFILES')}</Text>
                   </View>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 6 }}>
-                    {items.map((p) => (
-                      <View key={p.key} style={{ width: '49%', backgroundColor: C.elevated, borderWidth: 1, borderColor: C.border, borderRadius: 10, paddingVertical: 9, paddingHorizontal: 11, gap: 3 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-                          <Text numberOfLines={1} style={{ flex: 1, color: C.text, fontSize: 12.5, fontWeight: '700' }}>{ct(p.name)}</Text>
-                          <Text style={{ fontFamily: MONO, fontSize: 16, fontWeight: '800', color: C.text }}>
-                            {p.unit === 'h' ? fmtHM(valueOf(p)) : valueOf(p).toLocaleString('sv-SE')}
-                            {p.unit && p.unit !== 'rounds' ? <Text style={{ fontSize: 9, fontWeight: '700', color: C.text2 }}> {p.unit}</Text> : null}
-                          </Text>
-                          {/* Skott: en stående kula efter siffran (2026-11-27) */}
-                          {p.unit === 'rounds' ? <MaterialCommunityIcons name="bullet" size={14} color={C.text2} accessibilityLabel={sv ? 'skott' : 'rounds'} /> : null}
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 }}>
+                    {items.map((p) => {
+                      const v = valueOf(p);
+                      const blank = p.blank ? valueOf(p.blank) : 0;
+                      return (
+                        <View key={p.key} style={{ width: '48.8%', backgroundColor: C.elevated, borderWidth: 1, borderColor: C.border, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 12, gap: 4 }}>
+                          {/* Namnet på egen rad, så att det aldrig kapas av siffran */}
+                          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: C.text, fontSize: 14, fontWeight: '700' }}>{ct(p.name)}</Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                            <Text style={{ fontFamily: MONO, fontSize: 22, fontWeight: '800', color: v > 0 ? C.text : C.muted }}>
+                              {p.unit === 'h' ? fmtHM(v) : v.toLocaleString('sv-SE')}
+                            </Text>
+                            {p.unit === 'h' ? <Text style={{ fontFamily: MONO, fontSize: 11, fontWeight: '700', color: C.text2, marginTop: 6 }}>h</Text> : null}
+                            {/* Skott: en stående kula efter siffran */}
+                            {p.unit === 'rounds' ? <MaterialCommunityIcons name="bullet" size={17} color={C.text2} accessibilityLabel={sv ? 'skott' : 'rounds'} /> : null}
+                          </View>
+                          <Text numberOfLines={1} style={[st.foot, { color: p.daysAgo <= 30 ? C.primary : C.text2 }]}>{(sv ? agoSv(p.daysAgo) : daysAgoLabel(p.daysAgo)).toUpperCase()}</Text>
+                          {blank > 0 ? <Text numberOfLines={1} style={[st.foot, { color: C.text2 }]}>{sv ? 'VARAV' : 'OF WHICH'} {blank.toLocaleString('sv-SE')} {sv ? 'LÖSA' : 'BLANK'}</Text> : null}
                         </View>
-                        {/* Siffran ovan följer växeln I år / 1 år / Totalt; här när profilen senast flögs. */}
-                        <Text numberOfLines={1} style={[st.cap8, { color: p.daysAgo <= 30 ? C.primary : C.text2, letterSpacing: 0.5 }]}>
-                          {(sv ? agoSv(p.daysAgo) : daysAgoLabel(p.daysAgo)).toUpperCase()}{p.blank && valueOf(p.blank) > 0 ? ` · ${valueOf(p.blank).toLocaleString('sv-SE')} ${sv ? 'LÖSA' : 'BLANK'}` : ''}
-                        </Text>
-                      </View>
-                    ))}
+                      );
+                    })}
                   </View>
                 </View>
               );
@@ -199,4 +213,8 @@ const st = StyleSheet.create({
   head: { fontFamily: MONO, fontSize: 9.5, fontWeight: '700', letterSpacing: 1.4 }, // = HoursBank
   cap: { fontFamily: MONO, fontSize: 9, fontWeight: '700', letterSpacing: 1.2 },
   cap8: { fontFamily: MONO, fontSize: 8, fontWeight: '700', letterSpacing: 1 },
+  // Profiles (tydligare 2026-11-27): rubriker, tidslinjens etiketter och korten
+  lbl: { fontFamily: MONO, fontSize: 10.5, fontWeight: '700', letterSpacing: 1.1 },
+  tick: { fontFamily: MONO, fontSize: 11, fontWeight: '700' },
+  foot: { fontFamily: MONO, fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
 });

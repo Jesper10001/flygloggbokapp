@@ -12,6 +12,8 @@ export interface DataInventory {
   templates: number;
   media: number;
   customPlaces: number;
+  crewFlights: number;   // crew-loggboken (2026-11-27)
+  crewAircraft: number;
   profileName: string;
 }
 
@@ -35,7 +37,7 @@ export async function getUserDataInventory(): Promise<DataInventory> {
   // Media = flygningar med länkad bild/video: både uppladdade (photo_uri) OCH synkade referenser
   // (photo_local_id, från fotobiblioteks-synken), för pilot + drönare. Annars visade raden 0 efter sync.
   const MEDIA_WHERE = "(photo_uri IS NOT NULL AND photo_uri <> '') OR (photo_local_id IS NOT NULL AND photo_local_id <> '')";
-  const [flights, droneFlights, aircraft, drones, logbooks, certificates, templates, mediaPilot, mediaDrone, customPlaces] = await Promise.all([
+  const [flights, droneFlights, aircraft, drones, logbooks, certificates, templates, mediaPilot, mediaDrone, customPlaces, crewFlights, crewAircraft, mediaCrew] = await Promise.all([
     count('SELECT COUNT(*) c FROM flights'),
     count('SELECT COUNT(*) c FROM drone_flights'),
     count('SELECT COUNT(*) c FROM aircraft_registry'),
@@ -46,10 +48,13 @@ export async function getUserDataInventory(): Promise<DataInventory> {
     count(`SELECT COUNT(*) c FROM flights WHERE ${MEDIA_WHERE}`),
     count(`SELECT COUNT(*) c FROM drone_flights WHERE ${MEDIA_WHERE}`),
     count('SELECT COUNT(*) c FROM icao_airports WHERE custom = 1 OR COALESCE("temporary",0) > 0'),
+    count("SELECT COUNT(*) c FROM crew_flights WHERE source != 'backfill'"),
+    count('SELECT COUNT(*) c FROM crew_aircraft'),
+    count("SELECT COUNT(*) c FROM crew_flights WHERE photo_uri IS NOT NULL AND photo_uri <> ''"),
   ]);
-  const media = mediaPilot + mediaDrone;
+  const media = mediaPilot + mediaDrone + mediaCrew;
 
-  return { flights, droneFlights, aircraft, drones, logbooks, certificates, templates, media, customPlaces, profileName };
+  return { flights, droneFlights, aircraft, drones, logbooks, certificates, templates, media, customPlaces, crewFlights, crewAircraft, profileName };
 }
 
 // Raderar ALL användardata ur databasen. Behåller: den seedade flygplatsdatabasen (custom=0,
@@ -60,6 +65,10 @@ export async function wipeAllUserData(): Promise<void> {
   const run = async (sql: string) => { try { await db.runAsync(sql); } catch { /* saknad tabell → hoppa */ } };
   await run('DELETE FROM flights');
   await run('DELETE FROM drone_flights');
+  // Crew-loggboken (2026-11-27: saknades, så "Clear all data" lämnade crew-flygningarna kvar).
+  await run('DELETE FROM crew_flights');
+  await run('DELETE FROM crew_aircraft');
+  await run('DELETE FROM crew_audit_log');
   await run('DELETE FROM drone_registry');
   await run('DELETE FROM drone_certificates');
   await run('DELETE FROM aircraft_registry');

@@ -11,6 +11,8 @@ import { useICloudStore } from '../../store/icloudStore';
 import { useProfileStore } from '../../store/profileStore';
 import { useAiConsentStore } from '../../store/aiConsentStore';
 import { useToastStore } from '../../components/Toast';
+import { useCrewFlightStore } from '../../store/crewFlightStore';
+import { useAppModeStore, settingsRoute } from '../../store/appModeStore';
 
 export default function ManageDataScreen() {
   const router = useRouter();
@@ -22,8 +24,10 @@ export default function ManageDataScreen() {
   const rows: { label: string; value: number }[] = inv ? [
     { label: 'Flights (pilot)', value: inv.flights },
     { label: 'Drone flights', value: inv.droneFlights },
+    { label: 'Crew flights', value: inv.crewFlights },
     { label: 'Aircraft', value: inv.aircraft },
     { label: 'Drones', value: inv.drones },
+    { label: 'Crew aircraft', value: inv.crewAircraft },
     { label: 'Logbooks', value: inv.logbooks },
     { label: 'Certificates', value: inv.certificates },
     { label: 'Custom export templates', value: inv.templates },
@@ -38,6 +42,7 @@ export default function ManageDataScreen() {
       // Nollställ minnes-state så inget gammalt hänger kvar.
       try { useFlightStore.getState().setIsPremium(false); } catch { /* ignore */ }
       try { await useFlightStore.getState().loadFlights(); await useFlightStore.getState().loadStats(); } catch { /* ignore */ }
+      try { await useCrewFlightStore.getState().load(); } catch { /* ignore */ }
       try { useAppLockStore.setState({ enabled: false, unlocked: true, available: useAppLockStore.getState().available }); } catch { /* ignore */ }
       try { await useICloudStore.getState().refresh(); } catch { /* ignore */ }
       try { await useProfileStore.getState().load(); } catch { /* ignore */ }
@@ -68,7 +73,8 @@ export default function ManageDataScreen() {
       'This will permanently delete everything you have entered — flights, aircraft, logbooks, photos and settings — on this device and in your iCloud backup. This cannot be undone.\n\nWould you like to export your data first?',
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Export first', onPress: () => router.replace({ pathname: '/(tabs)/settings', params: { expand: 'export' } }) },
+        // Tillbaka till Settings i läget man kom från (crew/drönare/pilot), med Export utfälld.
+        { text: 'Export first', onPress: () => router.replace({ pathname: settingsRoute(useAppModeStore.getState().mode) as any, params: { expand: 'export' } }) },
         { text: 'Delete without exporting', style: 'destructive', onPress: confirmFinal },
       ],
     );
