@@ -83,7 +83,7 @@ function standardForRegion(fallback: RegulationStandard): RegulationStandard {
   return fallback;
 }
 
-export default function NewOnboarding({ preview = false }: { preview?: boolean }) {
+export default function NewOnboarding({ preview = false, crewOnly = false }: { preview?: boolean; crewOnly?: boolean }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const currentProfile = useProfileStore((s) => s.profile);
@@ -91,8 +91,9 @@ export default function NewOnboarding({ preview = false }: { preview?: boolean }
   const isPaying = useFlightStore((s) => s.isPremium || s.isMax);
   const paying = !preview && isPaying;
 
-  const [step, setStep] = useState<Step>('craft');
-  const [craft, setCraft] = useState<Craft | null>(null);
+  // crewOnly (Android-filen): börjar direkt på crew-timmarna, inget farkost- eller rollval, ingen tillbaka-pil.
+  const [step, setStep] = useState<Step>(crewOnly ? 'hours' : 'craft');
+  const [craft, setCraft] = useState<Craft | null>(crewOnly ? 'crew' : null);
   const [where, setWhere] = useState<Where | null>(null);
   const [rules, setRules] = useState<RegulationStandard>(() => standardForRegion(useRegulationStandardStore.getState().standard));
   const [plans, setPlans] = useState<PlanOption[] | null>(null);
@@ -102,7 +103,7 @@ export default function NewOnboarding({ preview = false }: { preview?: boolean }
 
   useEffect(() => {
     // Planerna hämtas i bakgrunden, så att betalväggen är redo när man kommer dit.
-    if (!returning && !paying) {
+    if (!returning && !paying && !crewOnly) {
       plansPromise.current = getOnboardingPlans().catch(() => []);
       plansPromise.current.then(setPlans);
     }
@@ -211,12 +212,12 @@ export default function NewOnboarding({ preview = false }: { preview?: boolean }
     : where === 'start' ? ['Start your logbook the right way.', 'Every hour counts. From day one.']
     : ['Your whole flying life in one logbook.', craft === 'plane' ? 'From short hops to long cross-countries.' : 'From local circuits to long cross-countries.'];
 
-  const showBack = step === 'hours' || step === 'role';
+  const showBack = !crewOnly && (step === 'hours' || step === 'role');
 
   return (
     <View style={{ flex: 1, backgroundColor: '#0A1628' }}>
       <AppBackground />
-      {step === 'hours' || step === 'role' ? (
+      {(step === 'hours' || step === 'role') && !crewOnly ? (
         <View style={[s.top, { paddingTop: insets.top + 6 }]}>
           {showBack ? (
             <Pressable onPress={() => setStep(step === 'hours' && heliPath ? 'role' : 'craft')} style={s.icon} hitSlop={6} accessibilityRole="button" accessibilityLabel="Back">
@@ -293,7 +294,10 @@ export default function NewOnboarding({ preview = false }: { preview?: boolean }
 
         {step === 'hours' ? (
           <View style={{ flex: 1 }}>
-            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: insets.top + 64, paddingHorizontal: 22, paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: insets.top + (crewOnly ? 22 : 64), paddingHorizontal: 22, paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
+              {crewOnly ? (
+                <Image source={LOCKUP} style={{ width: 150, height: 34, marginBottom: 40 }} resizeMode="contain" accessibilityLabel="Blades" />
+              ) : null}
               <Text style={s.h1}>{crew ? 'Where are your crew hours today?' : 'Where are your hours today?'}</Text>
               <Text style={s.sub}>Blades brings them in, so your totals are right from the first day.</Text>
               {crew ? (

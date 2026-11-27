@@ -13,6 +13,7 @@ import { nightIllumination } from '../../services/nightLight';
 import { NightCard } from './NightCard';
 import { getRunwayGeo, runwayBearing } from '../../constants/runwayGeo';
 import { WxRunwayMap } from './WxRunwayMap';
+import { MAPS_LOCKED } from '../../constants/crewOnly';
 
 const MONO = 'JetBrainsMono';
 const SUB = '#6E93B5';   // dämpad text som ändå går att läsa mot kortet (textMuted är för mörk för text)
@@ -162,7 +163,12 @@ export function WeatherPage({ wx, fallbackName, view = 'decoded', tz = 'utc' }: 
           <View style={[st.card, { overflow: 'hidden' }]}>
             <View style={{ flexDirection: 'row' }}>
               <View style={{ flex: 1, aspectRatio: 1, borderRightWidth: 1, borderRightColor: Colors.border }}>
-                <WxRunwayMap runways={runways} ends={rw.ends} windDir={page.now.windDir} />
+                {MAPS_LOCKED ? (
+                  // Android-filen: ingen karta utan Google Maps-nyckel (react-native-maps kraschar annars).
+                  <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 10 }}>
+                    <Text style={{ color: Colors.textMuted, fontSize: 11.5, textAlign: 'center' }}>Runway map{'\n'}coming to Android</Text>
+                  </View>
+                ) : <WxRunwayMap runways={runways} ends={rw.ends} windDir={page.now.windDir} />}
               </View>
               <View style={{ flex: 1, gap: 10, padding: 12, justifyContent: 'center' }}>
                 <View style={{ gap: 3 }}>

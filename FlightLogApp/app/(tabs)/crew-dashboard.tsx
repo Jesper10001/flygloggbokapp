@@ -29,6 +29,7 @@ import { CREW_COLORS } from '../../constants/crew';
 import { UpdateAvailableModal } from '../../components/UpdateAvailableModal';
 import { UpdateReadyDialog } from '../../components/UpdateReadyDialog';
 import { UpdateAppliedModal } from '../../components/UpdateAppliedModal';
+import { MAPS_LOCKED } from '../../constants/crewOnly';
 
 const GLASS_R = 27;
 const tapHaptic = () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); };
@@ -203,9 +204,19 @@ export default function CrewDashboardScreen() {
                 style={{ alignSelf: 'flex-start', width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(6,11,22,0.85)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)' }}>
                 <Ionicons name="close" size={18} color="#fff" />
               </TouchableOpacity>
-              <GlobalMapButton asButton noLogbook />
-              <AirportQuickSearch noLogbook onPick={() => setGlobeMenuOpen(false)}
-                onFocusShift={(dy) => Animated.timing(kbShift, { toValue: -dy, duration: 260, useNativeDriver: true }).start()} />
+              {MAPS_LOCKED ? (
+                // Android-filen: Global map och flygplatssökningen är låsta tills Google Maps-nyckeln finns.
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 14, backgroundColor: 'rgba(6,11,22,0.85)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' }}>
+                  <Ionicons name="lock-closed-outline" size={18} color={Colors.textSecondary} />
+                  <Text style={{ flex: 1, color: Colors.textSecondary, fontSize: 13, lineHeight: 18 }}>Global map is coming to Android.</Text>
+                </View>
+              ) : (
+                <>
+                  <GlobalMapButton asButton noLogbook />
+                  <AirportQuickSearch noLogbook onPick={() => setGlobeMenuOpen(false)}
+                    onFocusShift={(dy) => Animated.timing(kbShift, { toValue: -dy, duration: 260, useNativeDriver: true }).start()} />
+                </>
+              )}
             </View>
           </Animated.View>
         </View>

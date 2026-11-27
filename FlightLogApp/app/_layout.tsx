@@ -24,6 +24,7 @@ import { useFlightStore } from '../store/flightStore';
 import { useOperatorStore } from '../store/operatorStore';
 import { usePilotTypeStore } from '../store/pilotTypeStore';
 import { useProfileStore } from '../store/profileStore';
+import { CREW_ONLY } from '../constants/crewOnly';
 import { cleanupDittoEntries } from '../db/ocrLearned';
 import { mergeRegistrationTwinsOnce } from '../db/registrationTwins';
 import { logLogbookDiagnostics } from '../services/logbook/diagnostics';
@@ -212,6 +213,12 @@ export default function RootLayout() {
         await new Promise(r => setTimeout(r, 500));
         // Nyinstallation/enhetsbyte: finns en iCloud-backup → erbjud att hämta hem allt INNAN onboarding
         // (annars skulle man sätta upp en profil och sedan skriva över den vid restore).
+        // Android-filen (constants/crewOnly): alltid crew, ingen iCloud-återställning, ingen Essential.
+        if (CREW_ONLY) {
+          if (useAppModeStore.getState().mode !== 'crew') await useAppModeStore.getState().setMode('crew');
+          router.replace((onboarded ? homeRoute('crew') : '/onboarding') as any);
+          return;
+        }
         if (!onboarded) {
           // Max 6 s: iCloud-nedladdningen kan hänga utan nät (NSFileCoordinator) → onboarding blockeras aldrig.
           const backup = await Promise.race([

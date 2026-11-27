@@ -23,6 +23,7 @@ import { useFlightStore } from '../../store/flightStore';
 import { refreshEntitlement } from '../../services/purchases';
 import { redeemAndApply } from '../../services/promo';
 import { useCrewLang } from '../../utils/crewLang';
+import { CREW_ONLY } from '../../constants/crewOnly';
 
 type Section = 'general' | 'import' | 'export' | 'about';
 
@@ -152,6 +153,8 @@ export default function CrewSettingsScreen() {
           <Row icon="globe-outline" iconColor={Colors.textSecondary} title="blades-app.com" subtitle="News, guides & support" onClick={() => Linking.openURL('https://blades-app.com')} separatorColor={Colors.background} />
           <Row icon="document-text-outline" iconColor={Colors.textSecondary} title="Privacy policy" onClick={() => Linking.openURL('https://blades-app.com/privacy.html')} separatorColor={Colors.background} />
           <Row icon="ribbon-outline" iconColor={Colors.textSecondary} title="Acknowledgements" subtitle="Open data, open-source software & licenses" onClick={() => router.push('/settings/acknowledgements' as any)} separatorColor={Colors.background} />
+          {/* Promokoden använder Alert.prompt, som bara finns på iOS: döljs i Android-filen. */}
+          {!CREW_ONLY ? (
           <Row icon="pricetag-outline" iconColor={Colors.textSecondary} title="Redeem promo code" border={false} separatorColor={Colors.background}
             onLongPress={() => {
               Alert.alert('Remove promo access?', 'This removes promo-based Blades Premium from this device. You can redeem a code again anytime.', [
@@ -172,11 +175,12 @@ export default function CrewSettingsScreen() {
                 Alert.alert(res.title, res.body);
               }, 'plain-text');
             }} />
+          ) : null}
         </Card>
       )}
 
-      {/* Loggbok och layout: samma rad och ark som i pilot- och drönarläget. */}
-      <ModeToggleRow mode="crew" onConfirmSwitch={switchTo} />
+      {/* Loggbok och layout: samma rad och ark som i pilot- och drönarläget. Android-filen har bara crew. */}
+      {!CREW_ONLY ? <ModeToggleRow mode="crew" onConfirmSwitch={switchTo} /> : null}
 
       <Text style={{ color: Colors.textMuted, fontSize: 12, lineHeight: 17, marginHorizontal: 24, marginTop: 14 }}>
         The crew logbook is separate from your pilot and drone logbooks. Its hours never count towards your pilot time.
