@@ -10,6 +10,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### What's New
 
+- Improved: Crew Insights groups your profiles into time, cycles and rounds fired, with a dot that shows how long ago you last did each one.
 - Improved: The 9-line MEDEVAC opens one line at a time with big buttons and moves on by itself when a line has one answer.
 - Improved: Crew import logs formation flights from the flight names: rote, grupp, 3grp, 4grp and förband.
 - Improved: The crew logbook only shows filters you have flights for.
@@ -69,6 +70,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- 2026-11-28: Crew Insights, Profiler design B (artifact FxrR9FKzgG7PYDA54V6RVj, components/crew/CrewInsights): tre grupper efter vad som räknas, TID (timmar, cyan), CYKLER (antal, lila; förband i pass) och SKOTT (skarpa och lösa, röd; summan i rubriken), rutor tre per rad (skotten två med stapel skarpa/lösa). Senast flugen som prick per profil: grön ≤30 dagar, gul 31–90, grå äldre (IDAG, 45 DAGAR, 3 ÅR); gjort inom 30 dagar ger en tunn kant i gruppens färg. Periodväxeln (I år/1 år/Totalt) kompakt bredvid rubriken. Tidslinjen Senast flugen och tidsgrupperna borta.
 - 2026-11-28: 9-line MEDEVAC (crew), design B rad för rad (artifact PnabGdrVdr2UZq7TNSBeSD, app/crew-9line.tsx): de nio raderna i ett kort, en rad öppen i taget med stora knappar (52 pt) och hela namnen, övriga stängda med sitt svar och siffran i cyan när raden är ifylld. Säkerhet, märkning och None på utrustning går vidare själva (220 ms); räknarraderna (3, 5, 8) har tryck = +1, minus-knapp = −1 och Next; rad 9 Done. Pyro/Smoke på rad 7 ger färgknappar (RED, GREEN, YELLOW, VIOLET, WHITE) i stället för fritext. Combat/Peacetime ligger i rad 6. Read back, Save/Share och bilden oförändrade.
 - 2026-11-28: Crew-importen läser förbandsflygning ur passets namn och anteckning (services/crewImportEngine formationWord): rote/roten/rotar/roteflygning, grupp/grp med eller utan antal (3grp, 4-grp, 3 grupp, tregrupp, fyrgrupp), förband/förbandsflygning, formation/fmn/2-ship. Hela ord, så Förbandsövning, Trupp och Gruppchef räknas inte. En egen förbandskolumn med värde vinner (Blades CSV tur och retur oförändrad). Platsen i förbandet läses inte. Importrapporten visar gruppen "Formation flights from the names" med ordet per pass; AI-prompten säger att passets namn alltid ska vara med i remarks_cols. Mot Flygtidsuppföljningen: 42 av 292 pass, inga missade stavningar. Test: test-crew avsnitt 16.
 - 2026-11-28: Crew-loggbokens filterchips: bara filter med minst en flygning visas (FILTER_TEST i components/crew/CrewLogbook), All bara när något annat finns, hela raden döljs annars; försvinner valt filters sista flygning går listan tillbaka till All. Pilot och drönare oförändrade.

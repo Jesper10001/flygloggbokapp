@@ -4,18 +4,19 @@
 //   1b. HOURS BANK: pilotens kort (HoursBankView) med crew-fälten och intervallen All/3M/6M/1Y/This yr (CrewHoursBank).
 //   2. Din plats och Pass bredvid varandra (2026-11-27, artifact WvNmUxVR9RQ4jNt2DN1fpP, utan rubriker): helikoptern
 //      stående med andelen per säte och tiderna under, passens fördelning i en stående oval (components/crew/SeatPassCards).
-//   3. PROFILES (förslag C, 2026-11-26): alla typer av profiler man genomfört, senast genomförd överst, med årets
-//      total, årets månader som rutor och hur många dagar sedan senast (utils/crewStats crewProfiles).
+//   3. PROFILER (design B, 2026-11-28, artifact FxrR9FKzgG7PYDA54V6RVj): profilerna i tre grupper efter vad som
+//      räknas, TID, CYKLER och SKOTT, som rutor (tre per rad, skotten två) med senast flugen som en prick per profil
+//      (utils/crewStats crewProfiles).
 // Allt räknas i utils/crewStats.ts.
 import { useCallback, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useInsightsTheme } from '../insights/insightsTheme';
 import { HeroTotals } from '../insights/HeroTotals';
 import { useTabBarSpace } from '../GlassTabBar';
 import { useCrewFlightStore } from '../../store/crewFlightStore';
-import { fmtHM, crewProfiles, daysAgoLabel, passHours } from '../../utils/crewStats';
+import { fmtHM, crewProfiles, passHours, type ProfileStat } from '../../utils/crewStats';
 import { passKindLabel } from '../../constants/crew';
 import { SeatUpright, PassOval } from './SeatPassCards';
 import { CrewHoursBank } from './CrewHoursBank';
@@ -24,16 +25,20 @@ import { ct, useCrewSv } from '../../utils/crewLang';
 const MONO = 'JetBrainsMono';
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
 
-// Profiles (design B, användarbeslut 2026-11-27): grupperade efter hur länge sedan profilen flögs senast, i en
-// enda färg (appens cyan). Bara styrkan skiljer grupperna: full = senaste 30 dagarna, halv = 31–90, svag = äldre.
-const GROUPS: { title: string; sv: string; o: number; test: (d: number) => boolean }[] = [
-  { title: 'LAST 30 DAYS', sv: 'SENASTE 30 DAGARNA', o: 1, test: (d) => d <= 30 },
-  { title: '31–90 DAYS AGO', sv: 'FÖR 31–90 DAGAR SEDAN', o: 0.55, test: (d) => d > 30 && d <= 90 },
-  { title: 'OVER 90 DAYS AGO', sv: 'FÖR ÖVER 90 DAGAR SEDAN', o: 0.25, test: (d) => d > 90 },
+// Profiler (design B, användarbeslut 2026-11-28): tre grupper efter vad som räknas, var och en i sin färg. Tid =
+// timmar, cykler = antal (förband räknas i pass), skott = skarpa och lösa. Ordningen inom gruppen = senast flugen först.
+type Cat = 'time' | 'cycles' | 'rounds';
+const CATS: { key: Cat; en: string; sv: string; subEn: string; subSv: string; color: string | null; cols: number }[] = [
+  { key: 'time', en: 'TIME', sv: 'TID', subEn: 'hours', subSv: 'timmar', color: null, cols: 3 },      // null = appens cyan
+  { key: 'cycles', en: 'CYCLES', sv: 'CYKLER', subEn: 'count', subSv: 'antal', color: '#9B8CFF', cols: 3 },
+  { key: 'rounds', en: 'ROUNDS FIRED', sv: 'SKOTT', subEn: 'live and blank', subSv: 'skarpa och lösa', color: '#FF6B81', cols: 2 },
 ];
-// "Today" / "Idag" osv. när crew-språket är svenska.
-const agoSv = (d: number) => (d <= 0 ? 'Idag' : d === 1 ? 'Igår' : `${d} dagar sedan`);
-const TIMELINE_MAX = 150; // dagar; äldre hamnar längst till höger
+const catOf = (unit: ProfileStat['unit']): Cat => (unit === 'h' ? 'time' : unit === 'rounds' ? 'rounds' : 'cycles');
+const BLANK_BAR = 'rgba(255,107,129,0.38)'; // lösa skott i skottens stapel
+// Senast flugen, kort: IDAG, 45 DAGAR, 3 ÅR.
+const ageLabel = (d: number, sv: boolean) => (d <= 0 ? (sv ? 'IDAG' : 'TODAY') : d === 1 ? (sv ? 'IGÅR' : 'YESTERDAY')
+  : d < 365 ? `${d} ${sv ? 'DAGAR' : 'DAYS'}` : `${Math.floor(d / 365)} ${sv ? 'ÅR' : d < 730 ? 'YR' : 'YRS'}`);
+const chunk = <T,>(xs: T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
 export function CrewInsights() {
   const C = useInsightsTheme();
@@ -65,19 +70,8 @@ export function CrewInsights() {
   // Profilernas period (2026-11-27): I år, senaste året eller alla år (backfill räknas bara i alla år).
   const valueOf = (p: { ytd: number; y1: number; total: number }) => (range === 'ytd' ? p.ytd : range === '1y' ? p.y1 : p.total);
   const RANGES: { k: 'ytd' | '1y' | 'all'; en: string; sv: string }[] = [{ k: 'ytd', en: 'YTD', sv: 'I ÅR' }, { k: '1y', en: '1Y', sv: '1 ÅR' }, { k: 'all', en: 'ALL', sv: 'TOTALT' }];
-  const curM = new Date().getMonth();
   // Pass (2026-11-27): timmar per passets syfte, en färg i olika styrka (som Profiles). Visas när något pass har ett syfte.
   const kinds = passHours(flights).filter((k) => k.key);
-
-  const Card = ({ title, sub, right, children }: { title: string; sub?: string; right?: React.ReactNode; children: React.ReactNode }) => (
-    <View style={[st.card, { backgroundColor: C.card, borderColor: C.border }]}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingTop: 13 }}>
-        <Text style={[st.head, { color: C.text2 }]}>{title}</Text>
-        {right ?? (sub ? <Text style={[st.cap, { color: C.muted }]}>{sub}</Text> : null)}
-      </View>
-      {children}
-    </View>
-  );
 
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, paddingBottom: tabSpace + 40, gap: 16 }}>
@@ -100,90 +94,107 @@ export function CrewInsights() {
         </View>
       ) : null}
 
-      {/* Profiles (design B, tydligare 2026-11-27): periodväxeln som egen rad överst, tidslinjen "senast flugen" med
-          läsbara etiketter, grupprubriker med antal profiler, och korten med namnet på egen rad (inget kapas). */}
+      {/* Profiler (design B, 2026-11-28): periodväxeln bredvid rubriken, en rad med periodens förklaring och vad
+          prickarna betyder, sedan grupperna TID, CYKLER och SKOTT som rutor. */}
       {profiles.length ? (
-        <Card title={sv ? 'PROFILER' : 'PROFILES'}>
-          <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, gap: 18 }}>
-            {/* Period: I år / 1 år / Totalt (fyller bredden, tydlig vald del) */}
-            <View style={{ gap: 6 }}>
-              <View style={{ flexDirection: 'row', backgroundColor: C.elevated, borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 3, gap: 3 }}>
+        <View style={[st.card, { backgroundColor: C.card, borderColor: C.border, paddingHorizontal: 14, paddingTop: 13, paddingBottom: 14, gap: 14 }]}>
+          <View style={{ gap: 8 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Text style={[st.head, { color: C.text2, flex: 1 }]}>{sv ? 'PROFILER' : 'PROFILES'}</Text>
+              <View style={{ flexDirection: 'row', gap: 2, padding: 2, borderRadius: 9, borderWidth: 1, borderColor: C.border, backgroundColor: C.elevated }} accessibilityRole="radiogroup">
                 {RANGES.map((r) => {
                   const on = range === r.k;
                   return (
-                    <TouchableOpacity key={r.k} onPress={() => setRange(r.k)} activeOpacity={0.8}
+                    <TouchableOpacity key={r.k} onPress={() => setRange(r.k)} activeOpacity={0.8} hitSlop={{ top: 8, bottom: 8 }}
                       accessibilityRole="radio" accessibilityState={{ selected: on }}
-                      style={{ flex: 1, height: 34, borderRadius: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.primary : 'transparent' }}>
-                      <Text style={{ fontFamily: MONO, fontSize: 12, fontWeight: '800', letterSpacing: 0.8, color: on ? C.card : C.text2 }}>{sv ? r.sv : r.en}</Text>
+                      style={{ height: 28, paddingHorizontal: 10, borderRadius: 7, justifyContent: 'center', backgroundColor: on ? C.primary : 'transparent' }}>
+                      <Text style={{ fontFamily: MONO, fontSize: 10, fontWeight: '800', letterSpacing: 0.7, color: on ? C.card : C.text2 }}>{sv ? r.sv : r.en}</Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
-              <Text style={{ color: C.text2, fontSize: 12, lineHeight: 16 }}>
-                {range === 'ytd' ? (sv ? 'Timmar och antal sedan 1 januari.' : 'Hours and counts since 1 January.')
-                  : range === '1y' ? (sv ? 'Timmar och antal de senaste 12 månaderna.' : 'Hours and counts over the last 12 months.')
-                  : (sv ? 'Timmar och antal för alla år, även tidigare erfarenhet.' : 'Hours and counts for all years, including previous experience.')}
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Text style={{ flex: 1, color: C.text2, fontSize: 11.5, lineHeight: 15 }}>
+                {range === 'ytd' ? (sv ? 'Sedan 1 januari.' : 'Since 1 January.')
+                  : range === '1y' ? (sv ? 'De senaste 12 månaderna.' : 'The last 12 months.')
+                  : (sv ? 'Alla år, även tidigare erfarenhet.' : 'All years, including previous experience.')}
               </Text>
-            </View>
-
-            {/* Tidslinjen: en punkt per profil, placerad efter när den senast flögs */}
-            <View>
-              <Text style={[st.lbl, { color: C.text2, marginBottom: 8 }]}>{sv ? 'SENAST FLUGEN' : 'LAST FLOWN'}</Text>
-              <View style={{ height: 18 }}>
-                <View style={{ position: 'absolute', left: 0, right: 0, top: 8, height: 2, borderRadius: 1, backgroundColor: C.border }} />
-                {[30, 90].map((d) => <View key={d} style={{ position: 'absolute', left: `${(d / TIMELINE_MAX) * 100}%`, top: 2, width: 1.5, height: 14, backgroundColor: C.text2, opacity: 0.5 }} />)}
-                {profiles.map((p) => {
-                  const g = GROUPS.find((x) => x.test(p.daysAgo)) ?? GROUPS[2];
-                  return <View key={p.key} style={{ position: 'absolute', top: 3, left: `${(Math.min(p.daysAgo, TIMELINE_MAX) / TIMELINE_MAX) * 100}%`, marginLeft: -6,
-                    width: 12, height: 12, borderRadius: 6, backgroundColor: C.primary, opacity: g.o, borderWidth: 2, borderColor: C.card }} />;
-                })}
-              </View>
-              <View style={{ height: 16, marginTop: 6 }}>
-                <Text style={[st.tick, { color: C.text2, position: 'absolute', left: 0 }]}>{sv ? 'Idag' : 'Today'}</Text>
-                <Text style={[st.tick, { color: C.text2, position: 'absolute', left: `${(30 / TIMELINE_MAX) * 100}%`, marginLeft: -14 }]}>{sv ? '30 d' : '30 d'}</Text>
-                <Text style={[st.tick, { color: C.text2, position: 'absolute', left: `${(90 / TIMELINE_MAX) * 100}%`, marginLeft: -14 }]}>90 d</Text>
-                <Text style={[st.tick, { color: C.text2, position: 'absolute', right: 0 }]}>{TIMELINE_MAX}+ d</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }} accessible
+                accessibilityLabel={sv ? 'Senast: grön inom 30 dagar, gul 31 till 90 dagar, grå äldre' : 'Last done: green within 30 days, yellow 31 to 90 days, grey older'}>
+                {([[C.success, '30 D'], [C.warning, '90 D'], [C.muted, sv ? 'ÄLDRE' : 'OLDER']] as const).map(([c, t]) => (
+                  <View key={t} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c }} />
+                    <Text style={[st.legend, { color: C.text2 }]}>{t}</Text>
+                  </View>
+                ))}
               </View>
             </View>
-
-            {GROUPS.map((g) => {
-              const items = profiles.filter((p) => g.test(p.daysAgo));
-              if (!items.length) return null;
-              return (
-                <View key={g.title} style={{ gap: 10 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.primary, opacity: g.o }} />
-                    <Text style={[st.lbl, { color: C.text }]}>{sv ? g.sv : g.title}</Text>
-                    <View style={{ flex: 1, height: 1, backgroundColor: C.separator }} />
-                    <Text style={[st.lbl, { color: C.text2 }]}>{items.length} {sv ? (items.length === 1 ? 'PROFIL' : 'PROFILER') : (items.length === 1 ? 'PROFILE' : 'PROFILES')}</Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 }}>
-                    {items.map((p) => {
-                      const v = valueOf(p);
-                      const blank = p.blank ? valueOf(p.blank) : 0;
-                      return (
-                        <View key={p.key} style={{ width: '48.8%', backgroundColor: C.elevated, borderWidth: 1, borderColor: C.border, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 12, gap: 4 }}>
-                          {/* Namnet på egen rad, så att det aldrig kapas av siffran */}
-                          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: C.text, fontSize: 14, fontWeight: '700' }}>{ct(p.name)}</Text>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                            <Text style={{ fontFamily: MONO, fontSize: 22, fontWeight: '800', color: v > 0 ? C.text : C.muted }}>
-                              {p.unit === 'h' ? fmtHM(v) : v.toLocaleString('sv-SE')}
-                            </Text>
-                            {p.unit === 'h' ? <Text style={{ fontFamily: MONO, fontSize: 11, fontWeight: '700', color: C.text2, marginTop: 6 }}>h</Text> : null}
-                            {/* Skott: en stående kula efter siffran */}
-                            {p.unit === 'rounds' ? <MaterialCommunityIcons name="bullet" size={17} color={C.text2} accessibilityLabel={sv ? 'skott' : 'rounds'} /> : null}
-                          </View>
-                          <Text numberOfLines={1} style={[st.foot, { color: p.daysAgo <= 30 ? C.primary : C.text2 }]}>{(sv ? agoSv(p.daysAgo) : daysAgoLabel(p.daysAgo)).toUpperCase()}</Text>
-                          {blank > 0 ? <Text numberOfLines={1} style={[st.foot, { color: C.text2 }]}>{sv ? 'VARAV' : 'OF WHICH'} {blank.toLocaleString('sv-SE')} {sv ? 'LÖSA' : 'BLANK'}</Text> : null}
-                        </View>
-                      );
-                    })}
-                  </View>
-                </View>
-              );
-            })}
           </View>
-        </Card>
+
+          {CATS.map((cat) => {
+            const items = profiles.filter((p) => catOf(p.unit) === cat.key);
+            if (!items.length) return null;
+            const color = cat.color ?? C.primary;
+            const max = Math.max(1, ...items.map(valueOf));
+            const shots = items.reduce((a, p) => a + valueOf(p), 0);
+            const right = cat.key === 'rounds' ? `${shots.toLocaleString('sv-SE')} ${sv ? 'TOTALT' : 'TOTAL'}`
+              : `${items.length} ${sv ? (items.length === 1 ? 'PROFIL' : 'PROFILER') : (items.length === 1 ? 'PROFILE' : 'PROFILES')}`;
+            return (
+              <View key={cat.key} style={{ gap: 8 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Text style={[st.catT, { color }]}>{sv ? cat.sv : cat.en}</Text>
+                  <Text style={{ color: C.text2, fontSize: 11, fontWeight: '600' }}>{sv ? cat.subSv : cat.subEn}</Text>
+                  <View style={{ flex: 1, height: 1, backgroundColor: C.border }} />
+                  <Text style={[st.catR, { color: C.soft }]}>{right}</Text>
+                </View>
+                <View style={{ gap: 6 }}>
+                  {chunk(items, cat.cols).map((row, ri) => (
+                    <View key={ri} style={{ flexDirection: 'row', gap: 6 }}>
+                      {row.map((p) => {
+                        const v = valueOf(p);
+                        const blank = p.blank ? valueOf(p.blank) : 0;
+                        const live = Math.max(0, v - blank);
+                        const fresh = p.daysAgo <= 30 ? C.success : p.daysAgo <= 90 ? C.warning : C.muted;
+                        const value = p.unit === 'h' ? fmtHM(v) : v.toLocaleString('sv-SE');
+                        const unit = p.unit === 'fl' && v > 0 ? (sv ? ' pass' : ' flt') : '';
+                        const age = ageLabel(p.daysAgo, sv);
+                        return (
+                          <View key={p.key} accessible accessibilityLabel={`${ct(p.name)}: ${value}${unit}${blank > 0 ? `, ${sv ? 'varav' : 'of which'} ${blank.toLocaleString('sv-SE')} ${sv ? 'lösa' : 'blank'}` : ''}. ${age}`}
+                            style={{ flex: 1, minWidth: 0, borderRadius: 11, borderWidth: 1, borderColor: C.border, backgroundColor: C.elevated, paddingHorizontal: 9, paddingTop: 8, paddingBottom: 7, gap: 2, overflow: 'hidden' }}>
+                            {/* Gjort inom 30 dagar: en tunn kant i gruppens färg upptill */}
+                            {p.daysAgo <= 30 && v > 0 ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 2, backgroundColor: color }} /> : null}
+                            <Text numberOfLines={1} style={{ color: C.soft, fontSize: 11.5, fontWeight: '600' }}>{ct(p.name)}</Text>
+                            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}
+                              style={{ fontFamily: MONO, fontSize: cat.key === 'rounds' ? 19 : 17, fontWeight: '800', color: v > 0 ? C.text : C.muted }}>
+                              {value}{unit ? <Text style={{ fontSize: 9.5, color: C.text2 }}>{unit}</Text> : null}
+                            </Text>
+                            {cat.key === 'rounds' ? (
+                              <>
+                                <View style={{ height: 5, borderRadius: 3, backgroundColor: 'rgba(127,168,200,0.12)', overflow: 'hidden', flexDirection: 'row', marginTop: 2 }}>
+                                  <View style={{ width: `${(live / max) * 100}%`, backgroundColor: color }} />
+                                  <View style={{ width: `${(blank / max) * 100}%`, backgroundColor: BLANK_BAR }} />
+                                </View>
+                                <Text numberOfLines={1} style={[st.legend, { color: C.text2 }]}>
+                                  {sv ? 'SKARPA' : 'LIVE'} {live.toLocaleString('sv-SE')} · {sv ? 'LÖSA' : 'BLANK'} {blank.toLocaleString('sv-SE')}
+                                </Text>
+                              </>
+                            ) : null}
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 }}>
+                              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: fresh }} />
+                              <Text numberOfLines={1} style={[st.age, { color: p.daysAgo <= 90 ? fresh : C.text2 }]}>{age}</Text>
+                            </View>
+                          </View>
+                        );
+                      })}
+                      {Array.from({ length: cat.cols - row.length }, (_, j) => <View key={`pad${j}`} style={{ flex: 1 }} />)}
+                    </View>
+                  ))}
+                </View>
+              </View>
+            );
+          })}
+        </View>
       ) : null}
     </ScrollView>
   );
@@ -192,10 +203,9 @@ export function CrewInsights() {
 const st = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 16, overflow: 'hidden' },
   head: { fontFamily: MONO, fontSize: 9.5, fontWeight: '700', letterSpacing: 1.4 }, // = HoursBank
-  cap: { fontFamily: MONO, fontSize: 9, fontWeight: '700', letterSpacing: 1.2 },
-  cap8: { fontFamily: MONO, fontSize: 8, fontWeight: '700', letterSpacing: 1 },
-  // Profiles (tydligare 2026-11-27): rubriker, tidslinjens etiketter och korten
-  lbl: { fontFamily: MONO, fontSize: 10.5, fontWeight: '700', letterSpacing: 1.1 },
-  tick: { fontFamily: MONO, fontSize: 11, fontWeight: '700' },
-  foot: { fontFamily: MONO, fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
+  // Profiler (design B 2026-11-28): gruppernas rubriker, prickarnas förklaring och "senast" i rutorna
+  catT: { fontFamily: MONO, fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
+  catR: { fontFamily: MONO, fontSize: 9, fontWeight: '700', letterSpacing: 0.8 },
+  legend: { fontFamily: MONO, fontSize: 8.5, fontWeight: '700', letterSpacing: 0.4 },
+  age: { fontFamily: MONO, fontSize: 8.5, fontWeight: '700', letterSpacing: 0.4 },
 });
