@@ -112,6 +112,7 @@ function CrewList({ headerRight }: { headerRight: React.ReactNode }) {
     });
   }, [flights, q, filter]);
   const forceOpen = !!q.trim() || filter !== 'all';
+  const calendarFlights = useMemo(() => flights.filter((f) => f.source !== 'backfill'), [flights]);
   const open = (f: CrewFlight) => router.push(`/crew-flight/detail/${f.id}` as any);
 
   return (
@@ -156,10 +157,13 @@ function CrewList({ headerRight }: { headerRight: React.ReactNode }) {
             forceOpen={forceOpen} onOpenFlight={open} expandYear={exYear} expandMonthKey={exMonthKey}
             renderRow={(f) => <CrewFlightRow flight={f} accent={accent} onPress={() => open(f)} />} />
         )}
-        {/* Aktivitetskalendern längst ner (= pilotens loggbok), bara i ofiltrerad vy. Bara crew-flygningar. */}
-        {filter === 'all' && !q.trim() && flights.length > 0 && (
+        {/* Aktivitetskalendern längst ner (= pilotens loggbok), bara i ofiltrerad vy. Bara crew-flygningar, utan
+            backfill-raden (tidigare erfarenhet som klumpsumma, 2026-11-28): den är ingen flygdag, ska inte bli
+            "Most all time" och ska inte göra alla andra månader mörka i den utfällda kalendern (som pilotens summary-rader). */}
+        {filter === 'all' && !q.trim() && calendarFlights.length > 0 && (
           <View style={{ paddingHorizontal: 14, marginTop: 14 }}>
-            <ActivityCalendarView items={flights} onOpenFlight={(id) => router.push(`/crew-flight/detail/${id}` as any)} />
+            <ActivityCalendarView items={calendarFlights} onOpenFlight={(id) => router.push(`/crew-flight/detail/${id}` as any)}
+              renderDayRow={(f, first, openIt) => <CrewDayRow flight={f} first={first} onPress={openIt} />} />
           </View>
         )}
       </ScrollView>
@@ -232,6 +236,50 @@ function CrewFlightRow({ flight: f, onPress }: { flight: CrewFlight; accent: str
       </View>
       <Ionicons name="chevron-forward" size={15} color={Colors.textMuted} />
       {f.id === TOUR_EXAMPLE_ID ? <TourSpot id={`logrow-c${f.id}`} radius={12} inset={2} /> : null}
+    </TouchableOpacity>
+  );
+}
+
+/** En rad i aktivitetskalenderns dagsruta, design A (användarbeslut 2026-11-28, artifact MZ8W6UGoFGpKdxJS11kHgZ): samma
+ *  innehåll som loggboksraden utan datum. Kanten = passets delar i färg, passets namn med pilotens märken (IMC, mörker,
+ *  NVG), under det syfte · farkost · viktigaste momentet i sin färg; tiden till höger som i dagsrutans rubrik. */
+function CrewDayRow({ flight: f, first, onPress }: { flight: CrewFlight; first: boolean; onPress: () => void }) {
+  const sv = useCrewSv();
+  const name = crewPassName(f, ct, (k) => passKindLabel(k, sv));
+  const parts = crewPassParts(f);
+  const partsRest = parts.length ? Math.max(0, 1 - parts.reduce((a, p) => a + p.frac, 0)) : 0;
+  const main = crewCardMain(f, ct);
+  const type = crewPreset(f.aircraft_type)?.type ?? (f.aircraft_type || '');
+  const kind = f.pass_kind ? passKindLabel(f.pass_kind, sv).toUpperCase() : '';
+  const moment = main ? (main.value.includes(':') ? `${main.label} ${main.value}` : `${main.value} ${main.label}`) : '';
+  const lead = [kind, type].filter(Boolean);
+  return (
+    <TouchableOpacity onPress={onPress} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={`${name}, ${(f.total_time || 0).toFixed(1)} hours`}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingVertical: 8, borderTopWidth: first ? 0 : 1, borderTopColor: Colors.separator }}>
+      {/* Kanten ritas absolut i en tom 3 px-kolumn (aldrig höjd i procent, se CrewFlightRow). */}
+      <View style={{ width: 3, alignSelf: 'stretch' }}>
+        <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(127,168,200,0.16)' }}>
+          {parts.map((p) => <View key={p.key} style={{ flex: p.frac, backgroundColor: p.color }} />)}
+          {partsRest > 0.001 ? <View style={{ flex: partsRest }} /> : null}
+        </View>
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: FONT_MONO, fontSize: 13.5, fontWeight: '700', color: Colors.textPrimary }}>{name}</Text>
+          {f.imc > 0 ? <Badge color={Colors.primary} label="IMC" /> : null}
+          {f.night > 0 ? <Badge color={NIGHT_BADGE} ion="moon" /> : null}
+          {f.nvg > 0 ? <Badge color={NVG_BADGE} mci="binoculars" /> : null}
+        </View>
+        {lead.length || moment ? (
+          <Text numberOfLines={1} style={{ fontFamily: FONT_MONO, fontSize: 10, color: Colors.textMuted }}>
+            {kind ? <Text style={{ fontWeight: '700', color: Colors.textSecondary }}>{kind}</Text> : null}
+            {kind && type ? ' · ' : ''}{type}
+            {moment ? <Text>{lead.length ? ' · ' : ''}<Text style={{ fontWeight: '700', color: main!.color }}>{moment}</Text></Text> : null}
+          </Text>
+        ) : null}
+      </View>
+      <Text style={{ fontFamily: FONT_MONO, fontSize: 14, fontWeight: '700', color: Colors.textPrimary }}>{(f.total_time || 0).toFixed(1)}h</Text>
+      <Ionicons name="chevron-forward" size={14} color={Colors.textMuted} />
     </TouchableOpacity>
   );
 }

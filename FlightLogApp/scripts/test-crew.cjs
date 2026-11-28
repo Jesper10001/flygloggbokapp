@@ -371,5 +371,14 @@ console.log('16. Förbandsflygning ur passets namn vid import (rote, grupp, 3grp
   eq('förbandskolumnen vinner, tom cell läser namnet', r2.rows.map((x) => x.formation), [0, 1, 1]);
 }
 
+console.log('17. Aktivitetskalendern: utan backfill, dagsrutan design A');
+{
+  // Backfill-raden (tidigare erfarenhet som klumpsumma) är ingen flygdag: den får inte bli "Most all time" eller göra
+  // alla andra månader mörka i den utfällda kalendern (färgen räknas mot största månaden).
+  const src = fs.readFileSync(path.join(__dirname, '..', 'components/crew/CrewLogbook.tsx'), 'utf8');
+  eq('dagsrutan visar passets rad (design A) med namn, delar och moment', [/renderDayRow=\{\(f, first, openIt\) => <CrewDayRow/.test(src), /function CrewDayRow[\s\S]*crewPassName\(f[\s\S]*crewPassParts\(f\)[\s\S]*crewCardMain\(f/.test(src)], [true, true]);
+  eq('kalendern får passen utan backfill', [/calendarFlights = useMemo\(\(\) => flights\.filter\(\(f\) => f\.source !== 'backfill'\)/.test(src), /<ActivityCalendarView items=\{calendarFlights\}/.test(src)], [true, true]);
+}
+
 console.log(fails ? `\n${fails} FEL` : '\nAlla tester gick igenom');
 process.exit(fails ? 1 : 0);

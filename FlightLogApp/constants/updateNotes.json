@@ -2,6 +2,14 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 274,
+      "date": "2026-11-28",
+      "notes": [
+        "Improved: The day card in the crew activity calendar shows each flight's name, kind and main moment, not just the helicopter.",
+        "Fixed: Backfilled earlier hours no longer count as your longest day in the crew activity calendar, and the expanded calendar is shaded by how much you flew."
+      ]
+    },
+    {
       "id": 273,
       "date": "2026-11-28",
       "notes": [

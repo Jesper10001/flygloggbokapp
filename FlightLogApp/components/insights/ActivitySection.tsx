@@ -4,7 +4,7 @@
 // öppna flygningen). Data ur getMonthlyHours-motsv. (insightsData.monthly),
 // getDailyHours14/getDailyHours, getStressHours.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -196,9 +196,15 @@ export function HeatmapCalendar({ onOpenDay }: { onOpenDay?: (date: string) => v
 /** En flygning i almanackans dagsruta. Crew-loggboken skickar sina egna (items) → inga pilotdata läses in. */
 export type CalendarItem = { id: number; date: string; aircraft_type: string; dep_place: string; arr_place: string; total_time: number; dep_utc?: string };
 
+/** En egen rad i dagsrutan (crew, 2026-11-28 design A): flygningen, om den är först i rutan och vad ett tryck öppnar. */
+export type CalendarDayRow<T> = (f: T, first: boolean, open: () => void) => ReactNode;
+
 /** Samma kalender som pilotens (årsheatmap + iso-almanacka) men med data utifrån: timmar per månad och per dag,
- *  flygningarna (items) och vad ett tryck öppnar. Används av crew-loggboken (2026-11-26). */
-export function ActivityCalendarView({ items, onOpenFlight }: { items: CalendarItem[]; onOpenFlight: (id: number) => void }) {
+ *  flygningarna (items) och vad ett tryck öppnar. Används av crew-loggboken (2026-11-26). renderDayRow = egen rad i
+ *  dagsrutan (crew: passets namn, syfte, farkost och moment); utan = pilotens rad (typ, rutt, tid). */
+export function ActivityCalendarView<T extends CalendarItem>({ items, onOpenFlight, renderDayRow }: {
+  items: T[]; onOpenFlight: (id: number) => void; renderDayRow?: CalendarDayRow<T>;
+}) {
   const C = useInsightsTheme();
   const now = new Date();
   const [sel, setSel] = useState<{ y: number; m: number }>({ y: now.getFullYear(), m: now.getMonth() });
@@ -227,7 +233,8 @@ export function ActivityCalendarView({ items, onOpenFlight }: { items: CalendarI
       <Text style={[st.head, { color: C.text2, marginBottom: 10 }]}>ACTIVITY CALENDAR</Text>
       <MonthYearHeatmap C={C} monthly={monthly} curY={now.getFullYear()} curM={now.getMonth()} sel={sel} setSel={setSel} records={records} />
       <View style={{ height: 1, backgroundColor: C.separator, marginVertical: 5 }} />
-      <IsoMonth C={C} sel={sel} setSel={setSel} dailyAll={dailyAll} dayIds={dayIds} records={records} items={items} onOpenFlight={onOpenFlight} />
+      <IsoMonth C={C} sel={sel} setSel={setSel} dailyAll={dailyAll} dayIds={dayIds} records={records} items={items} onOpenFlight={onOpenFlight}
+        renderDayRow={renderDayRow as CalendarDayRow<CalendarItem> | undefined} />
     </View>
   );
 }
@@ -294,7 +301,7 @@ function MonthYearHeatmap({ C, monthly, curY, curM, sel, setSel, records }: {
 }
 
 // ── Isometric 3D month view ──
-function IsoMonth({ C, sel, setSel, dailyAll, dayIds, records, onOpenDay, items, onOpenFlight }: {
+function IsoMonth({ C, sel, setSel, dailyAll, dayIds, records, onOpenDay, items, onOpenFlight, renderDayRow }: {
   C: InsightsTheme; sel: { y: number; m: number }; setSel: (s: { y: number; m: number }) => void;
   dailyAll: { date: string; hours: number }[];
   dayIds: Map<string, number[]>;
@@ -302,6 +309,7 @@ function IsoMonth({ C, sel, setSel, dailyAll, dayIds, records, onOpenDay, items,
   onOpenDay?: (date: string) => void;
   items?: CalendarItem[];                 // crew: egna flygningar i stället för pilotens
   onOpenFlight?: (id: number) => void;    // crew: öppnar flygningens översikt
+  renderDayRow?: CalendarDayRow<CalendarItem>; // crew: egen rad i dagsrutan
 }) {
   const router = useRouter();
   const flights = useFlightStore((s) => s.flights);
@@ -449,7 +457,9 @@ function IsoMonth({ C, sel, setSel, dailyAll, dayIds, records, onOpenDay, items,
             </TouchableOpacity>
           </View>
           {tier && <Text style={{ fontFamily: MONO, fontSize: 9.5, fontWeight: '700', color: HL[tier], marginBottom: 6 }}>● {NOTE[tier]}</Text>}
-          {dayFlights.slice(0, 6).map((f) => (
+          {renderDayRow ? dayFlights.slice(0, 6).map((f, i) => (
+            <View key={f.id}>{renderDayRow(f, i === 0, () => onOpenFlight?.(f.id))}</View>
+          )) : dayFlights.slice(0, 6).map((f) => (
             <TouchableOpacity key={f.id} disabled={!onOpenFlight} onPress={() => onOpenFlight?.(f.id)} activeOpacity={0.7}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: onOpenFlight ? 5 : 2 }}>
               <Text style={{ fontFamily: MONO, fontSize: 10, fontWeight: '700', color: C.primary, width: 48 }}>{f.aircraft_type || '—'}</Text>

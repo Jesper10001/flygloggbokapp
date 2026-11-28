@@ -10,6 +10,8 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### What's New
 
+- Improved: The day card in the crew activity calendar shows each flight's name, kind and main moment, not just the helicopter.
+- Fixed: Earlier hours you backfill in crew mode no longer show up as your longest day in the activity calendar, and every year in the expanded calendar is shaded by how much you flew.
 - Improved: Crew mode says flight time instead of crew time, since crew fly too.
 - New: Blades introduction for crew. A 90-second tour that plays by itself: logging an example night flight, the 9-line, your logbook, Fleet, Insights and your profiles, and bringing in the hours you already have.
 - Improved: Crew Insights groups your profiles into time, cycles and rounds fired, with a dot that shows how long ago you last did each one.
@@ -72,6 +74,8 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- 2026-11-28: Crew-aktivitetskalenderns dagsruta, design A (artifact MZ8W6UGoFGpKdxJS11kHgZ): varje pass som loggboksraden utan datum, med kanten i passets delar, passets namn och märkena IMC/mörker/NVG, och under det syfte · farkost · viktigaste momentet i sin färg. Tiden står till höger i timmar med en decimal, som rutans rubrik. ActivityCalendarView fick renderDayRow (pilotens rad oförändrad), och raden heter CrewDayRow i components/crew/CrewLogbook.
+- 2026-11-28: Crew-loggbokens aktivitetskalender får passen utan backfill-raden (components/crew/CrewLogbook calendarFlights, som pilotens summary-rader i localDaily). Förut blev backfillen (t.ex. 499 h på dagen före första passet) "Most all time" och månadens 507 h gjorde färgskalan så hög att alla andra år såg tomma ut när kalendern fälldes ut. Test: test-crew avsnitt 17.
 - 2026-11-28: Crew säger flight time i stället för crew time (användarbeslut: besättningen flyger också). Insights TOTAL FLIGHT TIME; dashboardens WORKLOAD utan CREW-etiketten (som pilotens); rundtur: "Your total flight time" och "Every helicopter you fly"; nästa steg "types you fly"/"flight time"; import, Settings och onboarding "flight hours" i stället för "crew hours". test-tour-crew kontrollerar orden.
 - **Blades introduction för crew (2026-11-28).** Samma rundtur som pilot och drönare, sju stopp, ca 90 s, spelas upp själv (paus, bakåt, framåt):
   1. Dashboarden (WORKLOAD, total, i år, 14 d).
