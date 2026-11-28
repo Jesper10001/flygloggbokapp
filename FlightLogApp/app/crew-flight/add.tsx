@@ -12,7 +12,9 @@
 //   - Mission: ny grupp Transport (Pax, Trupp, Patrull, Polis) med tidsstaplar; Skytte med Skarp/Lös per del;
 //     tidsstaplar ("del av pass") för skytte, sjuktransport och last. Stapeln börjar på hela passet, får överlappa
 //     andra uppdrag och blir aldrig längre än passet.
-import { useEffect, useMemo, useState } from 'react';
+// Blades introduction (2026-11-28): medan rundturen håller sidan öppen (push i stället för ark) fyller den själv i ett
+// exempelpass (se demo-effekten längst ner i komponenten). Inget sparas: passet läggs i tourStore.exampleCrew.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Platform, Modal, Pressable, KeyboardAvoidingView, Alert, LayoutAnimation, Image,
 } from 'react-native';
@@ -20,6 +22,12 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useAndroidTopInset } from '../../hooks/useAndroidTopInset';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTourStore } from '../../store/tourStore';
+import { TOURS } from '../../constants/tourSteps';
+import { TourPress } from '../../components/TourPress';
+import { tourExampleDate } from '../../constants/tourDemoData';
+import { makeTourExampleCrewFlight, TOUR_CREW } from '../../constants/tourCrewDemo';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '../../constants/colors';
 import { SlideToggle } from '../../components/logflight/SlideToggle';
@@ -174,6 +182,18 @@ export default function CrewLogFlightScreen() {
   const [saving, setSaving] = useState(false);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((p) => ({ ...p, [k]: v }));
   const st = styles;
+  // Blades introduction: sidan visas som push medan rundturen håller den öppen → på iPhone ligger rubriken då under
+  // statusraden (arket gör det av sig självt). Exemplet rullar sidan och ramar in fälten det fyller i.
+  const insets = useSafeAreaInsets();
+  const tourActive = useTourStore((s) => s.active);
+  const tourCard = useTourStore((s) => s.active || s.pageOpen);
+  const logDemoRun = useTourStore((s) => s.logDemoRun);
+  const demoRunAtMount = useRef(logDemoRun);
+  const scrollRef = useRef<ScrollView>(null);
+  const scrollMetrics = useRef({ contentH: 0, viewH: 0 });
+  const demoY = useRef<Record<string, number>>({});
+  const at = (k: string) => (e: { nativeEvent: { layout: { y: number } } }) => { demoY.current[k] = e.nativeEvent.layout.y; };
+  const topPad = topInset || (Platform.OS === 'ios' && tourCard && !editId ? Math.max(0, insets.top - 24) : 0);
 
   // Historiken ger förslag och förifyller roll, säte och typ från senaste crew-flygningen.
   useEffect(() => {
@@ -183,7 +203,7 @@ export default function CrewLogFlightScreen() {
       if (editId) {
         const f = await getCrewFlight(editId);
         if (f) setForm(fromFlight(f));
-      } else if (all[0]) {
+      } else if (all[0] && !useTourStore.getState().active) { // rundturens exempel väljer själv
         const last = all[0];
         setForm((p) => ({ ...p, type: last.aircraft_type, role: last.role || p.role, seat: last.seat }));
       }
@@ -333,6 +353,158 @@ export default function CrewLogFlightScreen() {
     ]);
   };
 
+  // ── Blades introduction: exempelpasset ────────────────────────────────────
+  // TourHost öppnar Log flight, väntar tills formuläret sagt att det är monterat (formReady) och ökar sedan logDemoRun.
+  // Formuläret fyller då själv i ett nattpass: tiden med hjulet, mörker med NVG, passets syfte, helikoptern och sätet,
+  // dörrskytte och landningar, och trycker Save. INGENTING sparas: passet läggs i tourStore.exampleCrew och visas överst
+  // i loggboken tills rundturen slutar. Egen helikoptertyp och roll används om det finns pass sedan tidigare.
+  // Paus i rundturen stannar exemplet mitt i ett moment.
+  useEffect(() => {
+    if (editId || !useTourStore.getState().active) return;
+    useTourStore.getState().setFormReady(true);
+    return () => useTourStore.getState().setFormReady(false);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!logDemoRun || editId || logDemoRun === demoRunAtMount.current) return;
+    const st0 = useTourStore.getState();
+    if (!st0.active || st0.mode !== 'crew' || !TOURS.crew[st0.stepIndex]?.logDemo) return;
+    let dead = false;
+    const tour = useTourStore.getState;
+    const alive = () => {
+      const t = tour();
+      return !dead && t.active && t.logDemoRun === logDemoRun && !!TOURS[t.mode][t.stepIndex]?.logDemo;
+    };
+    // Väntar ms, men tiden räknas inte medan rundturen är pausad.
+    const wait = async (ms: number) => {
+      let left = ms;
+      while (left > 0 && !dead) {
+        await new Promise<void>((r) => setTimeout(r, Math.min(50, left)));
+        if (!tour().paused) left -= 50;
+      }
+    };
+    const PHASES = 7;
+    const say = (n: number, caption: string) => tour().setCaption(caption, n / (PHASES + 1));
+    const focus = (id: string | null) => tour().setPressTarget(id);
+    // Rulla så att ett kort hamnar `above` px under överkanten, aldrig förbi botten.
+    const scrollTo = (y: number | undefined, above: number) => {
+      if (y == null) return;
+      const { contentH, viewH } = scrollMetrics.current;
+      const max = contentH > 0 && viewH > 0 ? Math.max(0, contentH - viewH) : Number.MAX_SAFE_INTEGER;
+      scrollRef.current?.scrollTo({ y: Math.min(max, Math.max(0, y - above)), animated: true });
+    };
+    const total = TOUR_CREW.minEnd;
+
+    (async () => {
+      try {
+        // Egen helikopter och roll om det finns (crew-flottan eller senaste passet); annars bara typnamnet HKP 16.
+        const all = await getCrewFlights().catch(() => [] as CrewFlight[]);
+        const type = useCrewFlightStore.getState().aircraft[0]?.type || all.find((f) => f.source !== 'backfill' && f.aircraft_type)?.aircraft_type || TOUR_CREW.type;
+        const role = all.find((f) => f.role)?.role || 'CC';
+        const date = tourExampleDate();
+        if (!alive()) return;
+
+        // ── Rent formulär ──
+        setNightOpen(false); setImcOpen(false); setTypeOpen(false); setWingOpen(false); setScrollLocked(false);
+        setForm({ ...EMPTY(), date, role, min: TOUR_CREW.minStart });
+        scrollRef.current?.scrollTo({ y: 0, animated: false });
+        await wait(500); if (!alive()) return;
+
+        // 1 · Tiden: hjulet snurras från 1:30 till 2:10.
+        say(1, 'Total flight time: spin the wheel');
+        focus('lc-time');
+        await wait(600); if (!alive()) return;
+        for (let m = TOUR_CREW.minStart + 5; m <= total; m += 5) {
+          if (!alive()) return;
+          setTime(m);
+          await wait(140);
+        }
+        await wait(900); if (!alive()) return;
+
+        // 2 · Mörker: Night fäller ut staplarna, hela passet i mörker och 80 % på NVG.
+        say(2, `A night flight, ${Math.round(TOUR_CREW.nvgShare * 100)}% of it on NVG`);
+        focus('lc-night');
+        await wait(500); if (!alive()) return;
+        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+        set('part', 'NIGHT'); setNightOpen(true);
+        await wait(700); if (!alive()) return;
+        for (let k = 1; k <= 7; k++) {
+          if (!alive()) return;
+          setForm((p) => ({ ...p, nightMin: Math.round(total * k / 7), nvgMin: Math.round(total * TOUR_CREW.nvgShare * k / 7) }));
+          await wait(110);
+        }
+        await wait(1200); if (!alive()) return;
+
+        // 3 · Passets syfte.
+        say(3, 'What kind of flight: an exercise');
+        scrollTo(demoY.current.kind, 120);
+        focus('lc-kind');
+        await wait(700); if (!alive()) return;
+        set('kind', TOUR_CREW.kind);
+        await wait(1100); if (!alive()) return;
+
+        // 4 · Helikoptern och sätet.
+        say(4, 'The helicopter, and the seat you had');
+        scrollTo(demoY.current.aircraft, 90);
+        focus('lc-aircraft');
+        await wait(700); if (!alive()) return;
+        set('type', type);
+        await wait(800); if (!alive()) return;
+        focus('lc-seat');
+        await wait(500); if (!alive()) return;
+        set('seat', TOUR_CREW.seat);
+        await wait(1300); if (!alive()) return;
+
+        // 5 · Fire: på, två tryck på +100 och dörrskyttet som en del av passet (stapeln börjar på hela passet).
+        say(5, `Door gunnery: ${TOUR_CREW.rounds} rounds, part of the flight`);
+        scrollTo((demoY.current.mission ?? 0) + (demoY.current.fireIn ?? 0), 70);
+        focus('lc-fire');
+        await wait(700); if (!alive()) return;
+        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+        setForm((p) => ({ ...p, on: { ...p.on, shoot: true } }));
+        await wait(800); if (!alive()) return;
+        setCount('live', TOUR_CREW.rounds / 2);
+        await wait(450); if (!alive()) return;
+        setCount('live', TOUR_CREW.rounds);
+        await wait(800); if (!alive()) return;
+        for (let k = 1; k <= 6; k++) {
+          if (!alive()) return;
+          setMt('door', Math.round(total * (1 - (1 - TOUR_CREW.doorShare) * k / 6)));
+          await wait(110);
+        }
+        await wait(1300); if (!alive()) return;
+
+        // 6 · Landningar i mörker.
+        say(6, `${TOUR_CREW.ldNight} landings at night`);
+        scrollTo(demoY.current.landings, 120);
+        focus('lc-landings');
+        await wait(700); if (!alive()) return;
+        for (let i = 0; i < TOUR_CREW.ldNight; i++) {
+          if (!alive()) return;
+          setForm((p) => ({ ...p, ld: stepLanding(p.ld, 'ld_night', 1) }));
+          await wait(450);
+        }
+        await wait(900); if (!alive()) return;
+
+        // 7 · Spara, utan att något skrivs: passet läggs i minnet och visas i loggboken under rundturen.
+        say(7, 'Save. That is the whole flight.');
+        focus(null);
+        scrollRef.current?.scrollToEnd({ animated: true });
+        await wait(700); if (!alive()) return;
+        focus('lc-save');
+        await wait(1800); if (!alive()) return;
+        tour().setExample({ crew: makeTourExampleCrewFlight({ date, aircraft_type: type, role }) });
+        focus(null);
+        tour().setCaption('Saved to your logbook', 1);
+        tour().finishLogDemo();
+      } catch {
+        if (alive()) tour().finishLogDemo();
+      } finally {
+        if (tour().pressTarget?.startsWith('lc-')) focus(null);
+      }
+    })();
+    return () => { dead = true; };
+  }, [logDemoRun]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const dateLabel = new Date(form.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' });
 
   // pickBox med rullista (= pilotens Aircraft type / Registration): tryck öppnar listan under rutan.
@@ -355,7 +527,7 @@ export default function CrewLogFlightScreen() {
   );
 
   return (
-    <KeyboardAvoidingView style={[st.container, { paddingTop: topInset }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={[st.container, { paddingTop: topPad }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {/* Rubrik (= pilotens customHeader) */}
       <TouchableOpacity style={st.customHeader} onPress={() => setShowDate(true)} activeOpacity={0.8}>
         <TouchableOpacity style={st.headerClose} onPress={() => router.back()} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Close">
@@ -377,8 +549,10 @@ export default function CrewLogFlightScreen() {
         onClose={() => setAddWing((p) => ({ ...p, visible: false }))}
         onSave={(n) => { setMember(addWing.idx, { name: n.toUpperCase() }); setAddWing((p) => ({ ...p, visible: false })); }} />
 
-      <ScrollView contentContainerStyle={st.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"
-        automaticallyAdjustKeyboardInsets scrollEnabled={!scrollLocked}>
+      <ScrollView ref={scrollRef} contentContainerStyle={[st.content, tourActive && { paddingBottom: 170 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets scrollEnabled={!scrollLocked}
+        onLayout={(e) => { scrollMetrics.current.viewH = e.nativeEvent.layout.height; }}
+        onContentSizeChange={(_, h) => { scrollMetrics.current.contentH = h; }}>
         {!editId && last ? (
           <TouchableOpacity style={st.lastFlightBar} onPress={repeatLast} activeOpacity={0.7} accessibilityRole="button">
             <Ionicons name="repeat" size={14} color={Colors.primary} />
@@ -388,11 +562,12 @@ export default function CrewLogFlightScreen() {
 
         {/* ── Tidskortet: två lika stora rutor, total flygtid (tidshjul) till vänster och Dep/Arr till höger
             (fritext Place, användarbeslut: jämförs inte mot flygplatsregistret). Night alltid ovanför NVG. ── */}
-        <View style={st.placeBlock}>
+        <View style={st.placeBlock} onLayout={at('time')}>
           <View style={{ flexDirection: 'row', gap: 10, height: CARD_H }}>
             <View style={[st.totalBox, { flex: 1, justifyContent: 'center', paddingHorizontal: 6 }]}>
               <TimeWheel min={form.min} onChange={setTime} onGrab={() => setScrollLocked(true)} onRelease={() => setScrollLocked(false)} />
               <Text style={st.totalLbl}>Total flight time</Text>
+              <TourPress id="lc-time" variant="focus" radius={14} inset={3} />
             </View>
             <View style={{ flex: 1, justifyContent: 'space-between' }}>
               {([[sv ? 'AVG' : 'DEP', 'dep'], [sv ? 'ANK' : 'ARR', 'arr']] as const).map(([lbl, k]) => (
@@ -406,7 +581,8 @@ export default function CrewLogFlightScreen() {
             </View>
           </View>
           {/* När på dygnet: fyra knappar, tryck igen för att avmarkera. Ordnar passen samma dag och syns på korten.
-              Night fäller ut Night ops. */}
+              Night fäller ut Night ops. Dygnsdelen, Mörker/Instrument och staplarna ramas in tillsammans av rundturen. */}
+          <View>
           <View style={{ flexDirection: 'row', gap: 6, marginTop: 12 }}>
             {DAY_PARTS.map((d) => {
               const on = form.part === d.key;
@@ -470,6 +646,8 @@ export default function CrewLogFlightScreen() {
             )}
           </View>
           )}
+          <TourPress id="lc-night" variant="focus" radius={12} inset={5} />
+          </View>
         </View>
 
         {/* ── Single ship / Formation (där piloten har VFR/IFR, samma växel) ── */}
@@ -487,7 +665,8 @@ export default function CrewLogFlightScreen() {
         </View>
 
         {/* ── Pass: passets syfte, ett val (ersätter Training, 2026-11-27). Tryck igen avmarkerar. ── */}
-        <View style={[st.card, { gap: 10, marginBottom: 12 }]}>
+        <View style={[st.card, { gap: 10, marginBottom: 12 }]} onLayout={at('kind')}>
+          <TourPress id="lc-kind" variant="focus" radius={10} />
           <Text style={st.cardFieldLabel}>{sv ? 'Pass' : 'Kind of flight'}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {PASS_KINDS.map((k) => {
@@ -505,8 +684,9 @@ export default function CrewLogFlightScreen() {
 
         {/* ── Aircraft & crew (= pilotens kort). Typ + registrering (individ) överst, sätet, sedan besättningen med
             pilotens PersonPicker och roll-pill: US/MS överst, PIC, SIC (2026-11-27, ersätter Wingman). ── */}
-        <View style={[st.card, { gap: 12, marginBottom: 12 }, (typeOpen || wingOpen) ? { zIndex: 20 } : null]}>
+        <View style={[st.card, { gap: 12, marginBottom: 12 }, (typeOpen || wingOpen) ? { zIndex: 20 } : null]} onLayout={at('aircraft')}>
           <View style={{ position: 'relative', zIndex: typeOpen ? 30 : undefined }}>
+            <TourPress id="lc-aircraft" variant="focus" radius={10} inset={4} />
             <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
               {pickBox(sv ? 'Farkost' : 'Aircraft type', crewSpec(form.type, fleet)?.type ?? form.type, sv ? 'Välj' : 'Choose', typeOpen, () => { setWingOpen(false); setTypeOpen((o) => !o); })}
               <View style={{ flex: 1 }}>
@@ -533,6 +713,7 @@ export default function CrewLogFlightScreen() {
           <View>
             <Text style={st.cardFieldLabel}>{sv ? 'Din plats' : 'Your seat'}</Text>
             <SeatMap value={form.seat} onChange={(k) => set('seat', k)} />
+            <TourPress id="lc-seat" variant="focus" radius={10} inset={4} />
           </View>
 
           <View style={{ zIndex: wingOpen ? 40 : undefined }}>
@@ -556,7 +737,7 @@ export default function CrewLogFlightScreen() {
         {/* ── Mission: grupper (Transport, Fire, Rope, Winch, Dust off, Cargo), Off/On med SlideToggle, två räknare sida
             vid sida. Under räknarna en tidsstapel per del ("del av pass"): börjar på hela passet, högst passets tid,
             får överlappa andra uppdrag. Transport har bara tid: fyra knappar, varje vald får en stapel. ── */}
-        <View style={[st.card, { gap: 10, marginBottom: 12 }]}>
+        <View style={[st.card, { gap: 10, marginBottom: 12 }]} onLayout={at('mission')}>
           <Text style={st.cardFieldLabel}>{sv ? 'Uppdrag / Profiler' : 'Mission / Procedures'}</Text>
           {MISSIONS.map((m, i) => {
             const on = form.on[m.key];
@@ -572,7 +753,9 @@ export default function CrewLogFlightScreen() {
             const shownBars = bars.filter(([k]) => m.key === 'dustoff' || m.key === 'rope' || form.mt[k] > 0
               || (k === 'door' && form.live > 0) || (k === 'mks' && form.marksman > 0) || (k === 'sling' && form.sling > 0) || (k === 'bambi' && form.bambi > 0));
             return (
-              <View key={m.key} style={{ gap: 9, paddingTop: i ? 10 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: Colors.border }}>
+              <View key={m.key} style={{ gap: 9, paddingTop: i ? 10 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: Colors.border }}
+                onLayout={m.key === 'shoot' ? at('fireIn') : undefined}>
+                {m.key === 'shoot' ? <TourPress id="lc-fire" variant="focus" radius={10} inset={4} /> : null}
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <View style={{ flex: 1 }}>
                     <Text style={[st.missionTitle, on && { color: Colors.textPrimary }]}>{ct(m.title)}</Text>
@@ -651,7 +834,8 @@ export default function CrewLogFlightScreen() {
         </View>
 
         {/* ── Landings (2026-11-27, pilotens Take-off / landing-chip): dag/mörker, varav snö och stöttning ── */}
-        <View style={[st.card, { gap: 10, marginBottom: 12 }]}>
+        <View style={[st.card, { gap: 10, marginBottom: 12 }]} onLayout={at('landings')}>
+          <TourPress id="lc-landings" variant="focus" radius={10} />
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text style={st.cardFieldLabel}>{ct('Landings')}</Text>
             <Text style={{ fontFamily: MONO, fontSize: 10, fontWeight: '700', letterSpacing: 0.6, color: Colors.textSecondary }}>{form.ld.ld_day + form.ld.ld_night} {sv ? 'TOTALT' : 'TOTAL'}</Text>
@@ -722,6 +906,7 @@ export default function CrewLogFlightScreen() {
         <TouchableOpacity style={[st.saveBtn, (!form.min || saving) && { opacity: 0.45 }]} onPress={save} disabled={saving} activeOpacity={0.85}>
           <Ionicons name="checkmark-circle" size={20} color={Colors.textInverse} />
           <Text style={st.saveBtnText}>{editId ? 'Save changes' : 'Save flight'}</Text>
+          <TourPress id="lc-save" radius={12} />
         </TouchableOpacity>
       </ScrollView>
 

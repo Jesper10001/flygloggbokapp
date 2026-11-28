@@ -1,6 +1,8 @@
 // Crew-dashboarden (helikopterbesättning): samma uppbyggnad som pilotens och drönarens dashboard. Väder vid dragning
 // nedåt (närmaste station från positionen, som drönaren), WORKLOAD-panelen med Flight load (samma beräkning,
 // crew-tid), senaste flygningarna som karusell och Log flight-raden: 9-line · Log flight · Logbook.
+// Blades introduction (2026-11-28): frågan visas här efter onboarding; ljuspunkterna dash-stats, dash-9line och dash-log.
+// Under rundturen med tom loggbok visas DEMO-passen (hooks/useCrewData) och deras Flight load.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, RefreshControl, Animated, Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -33,6 +35,10 @@ import { UpdateAvailableModal } from '../../components/UpdateAvailableModal';
 import { UpdateReadyDialog } from '../../components/UpdateReadyDialog';
 import { UpdateAppliedModal } from '../../components/UpdateAppliedModal';
 import { MAPS_LOCKED } from '../../constants/crewOnly';
+import { TourSpot, useTourScrollTo } from '../../components/TourSpot';
+import { maybeStartIntroTour, useTourStore } from '../../store/tourStore';
+import { useCrewData } from '../../hooks/useCrewData';
+import { demoCrewStressHours } from '../../constants/tourCrewDemo';
 
 const GLASS_R = 27;
 const tapHaptic = () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); };
@@ -47,8 +53,8 @@ export default function CrewDashboardScreen() {
   const { width } = useWindowDimensions();
   const accent = Colors.primary;
   const frame = { borderColor: accent + '55', backgroundColor: accent + '14' };
-  const flights = useCrewFlightStore((s) => s.flights);
-  const stats = useCrewFlightStore((s) => s.stats);
+  // Pass och statistik: crew-loggboken, eller DEMO-passen under rundturen när loggboken är tom.
+  const { flights, stats, demo: tourDemo } = useCrewData();
   const load = useCrewFlightStore((s) => s.load);
   // Kameran på Latest flight-kortet (design A, = pilotens): bild eller video ur biblioteket direkt på passet. Kopieras in
   // i crew_media (som Log flight gör), annars försvinner den när bildväljarens tillfälliga fil städas bort.
@@ -85,6 +91,19 @@ export default function CrewDashboardScreen() {
   const [wxPickerOpen, setWxPickerOpen] = useState(false);
   const tabSpace = useTabBarSpace();
   const scrollRef = useRef<ScrollView>(null);
+  // Blades introduction: frågan efter onboarding visas när dashboarden får fokus (rensas först när den besvarats).
+  useFocusEffect(useCallback(() => { maybeStartIntroTour('crew'); }, []));
+  // Rundturen: WORKLOAD-panelen högst upp; 9-line- och Log flight-raden rullas fram (raden ligger i en egen behållare,
+  // så dess läge = behållarens + radens).
+  useTourScrollTo('dash-stats', scrollRef, 100000);
+  const rowWrapY = useRef(0);
+  const logRowY = useRef(0);
+  const logRowSpot = useTourStore((s2) => s2.active && (s2.spots.includes('dash-log') || s2.spots.includes('dash-9line')));
+  useEffect(() => {
+    if (!logRowSpot) return;
+    const t = setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, rowWrapY.current + logRowY.current - 170), animated: true }), 60);
+    return () => clearTimeout(t);
+  }, [logRowSpot]);
   // Globen och kartmenyn (= pilotens dashboard): enkel-tryck på globen fäller ut Global map + flygplatssökning.
   // Ingen "Visited airports" och inga pilotdata (noLogbook): crew-loggboken har inga platser.
   const [globeGrabbed, setGlobeGrabbed] = useState(false);
@@ -119,7 +138,15 @@ export default function CrewDashboardScreen() {
   }, []);
 
   const recent = flights.slice(0, 5);
-  const zc = loadZoneColor(stress.zone);
+  // DEMO-passens Flight load (samma beräkning, räknad ur demon i stället för databasen).
+  const demoStress = (() => {
+    if (!tourDemo) return null;
+    const h = demoCrewStressHours(flights);
+    const index = workloadIndex(h.recent14, h.yearAvg14, h.historyDays);
+    return { index, zone: zoneOf(index), h14: h.recent14, avg14: h.yearAvg14 };
+  })();
+  const load14 = demoStress ?? stress;
+  const zc = loadZoneColor(load14.zone);
 
   return (
     <View style={{ flex: 1 }}>
@@ -133,6 +160,7 @@ export default function CrewDashboardScreen() {
       }} />}>
       {/* ── WORKLOAD (= pilot/drönare) ── */}
       <View style={s.telPanel}>
+        <TourSpot id="dash-stats" radius={18} inset={2} />
         {wx
           ? <WxCard wx={wx} loading={wxLoading} byPosition onPress={() => setWxPickerOpen(true)} />
           : wxLoading ? <WxFetchingRow accent={accent} />
@@ -150,14 +178,14 @@ export default function CrewDashboardScreen() {
           )}
         </View>
         <View style={s.telPctRow}>
-          <LoadRing value={stress.index} pct={Math.min(stress.index, LOAD_MAX) / LOAD_MAX} color={zc} zone={stress.zone} size={110}>
+          <LoadRing value={load14.index} pct={Math.min(load14.index, LOAD_MAX) / LOAD_MAX} color={zc} zone={load14.zone} size={110}>
             <StressInfoButton style={{ position: 'absolute', left: 0, bottom: 0 }} />
           </LoadRing>
           <View style={{ flex: 1, gap: 6 }}>
             {[
               { l: 'TOTAL', v: fmtHM(stats.total), c: Colors.primary },
               { l: 'YTD', v: fmtHM(stats.ytd), c: Colors.primary },
-              { l: '14D / AVG', v: `${fmtHM(stress.h14)} / ${fmtHM(stress.avg14)}`, c: zc },
+              { l: '14D / AVG', v: `${fmtHM(load14.h14)} / ${fmtHM(load14.avg14)}`, c: zc },
             ].map((m) => (
               <View key={m.l} style={s.telReadout}>
                 <Text style={s.telReadoutLabel}>{m.l}</Text>
@@ -170,7 +198,7 @@ export default function CrewDashboardScreen() {
 
       {/* Allt ovanför globen ligger i ett högre lager (= pilotens zIndex 2): globens canvas är större än sin plats
           och bleeder uppåt, och skulle annars fånga trycken på Log flight-raden. */}
-      <View style={{ zIndex: 2 }}>
+      <View style={{ zIndex: 2 }} onLayout={(e) => { rowWrapY.current = e.nativeEvent.layout.y; }}>
       {/* ── Senaste flygningarna ── */}
       {recent.length > 0 ? (
         // Karusellen: samma mått som pilotens LatestFlightCarousel (helbredd, AutoHeightPager, prickar).
@@ -197,14 +225,16 @@ export default function CrewDashboardScreen() {
 
       {/* ── Log flight-raden (= pilot): 9-line · Log flight · Logbook. 9-LINE öppnar MEDEVAC-mottagningen (app/crew-9line);
           Import CSV finns kvar i Settings och i den tomma loggboken. ── */}
-      <View style={s.logRow}>
+      <View style={s.logRow} onLayout={(e) => { logRowY.current = e.nativeEvent.layout.y; }}>
         <TouchableOpacity style={[s.sideBtn, frame, { borderColor: Colors.danger, borderWidth: 1.5 }]} activeOpacity={0.85} onPress={() => { tapHaptic(); router.push('/crew-9line' as any); }}
           accessibilityRole="button" accessibilityLabel="Receive a 9-line MEDEVAC">
           <Text style={{ fontFamily: 'JetBrainsMono', fontSize: 15, fontWeight: '800', color: Colors.danger, lineHeight: 16 }}>9</Text>
           <Text style={{ fontFamily: 'JetBrainsMono', fontSize: 7, fontWeight: '800', letterSpacing: 1, color: Colors.textSecondary }}>LINE</Text>
+          <TourSpot id="dash-9line" radius={GLASS_R} inset={0} />
         </TouchableOpacity>
         <TouchableOpacity style={[s.addBtn, frame]} onPress={() => { tapHaptic(); router.push('/crew-flight/add' as any); }} activeOpacity={0.9}>
           <Text style={s.addBtnText}>Log flight</Text>
+          <TourSpot id="dash-log" radius={GLASS_R} inset={0} />
         </TouchableOpacity>
         <TouchableOpacity style={[s.sideBtn, frame]} onPress={() => { tapHaptic(); router.push('/(tabs)/crew-log' as any); }} activeOpacity={0.85}
           accessibilityRole="button" accessibilityLabel="Logbook">

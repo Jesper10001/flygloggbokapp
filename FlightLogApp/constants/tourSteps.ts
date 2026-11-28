@@ -1,7 +1,8 @@
 // Blades introduction — en guidad rundtur i den RIKTIGA appen: sju stopp som spelas upp av sig själva.
 // Ett kort längst ner beskriver stoppet, ett ljus (TourSpot) visar vad texten handlar om, och strecket i
 // kortet fylls medan kortet visas. Paus stannar allt; pilarna hoppar ett stopp bakåt eller framåt.
-// En sekvens för pilot, en för drönare. UI-texter = engelska och korta.
+// En sekvens för pilot, en för drönare och en för crew (2026-11-28). UI-texter = engelska och korta.
+// Crew har ingen skanning, ingen bok och ingen delning: i stället visas 9-line, Fleet och Profiler.
 //
 // Fält per steg:
 //   stop      — vilket av de sju stoppen steget hör till (strecken i kortet). Loggningsexemplet delar
@@ -19,7 +20,7 @@
 
 import { TOUR_EXAMPLE_ID } from './tourDemoData';
 
-export type TourMode = 'pilot' | 'drone';
+export type TourMode = 'pilot' | 'drone' | 'crew';
 
 export interface TourStep {
   key: string;
@@ -96,6 +97,37 @@ export const TOURS: Record<TourMode, TourStep[]> = {
       title: 'Already have hours? Bring them',
       body: 'Scan a screenshot from your controller, import a file, or enter your totals by hand. Your stats update at once.' },
     { key: 'ready', stop: 7, seconds: 0, tab: '/(tabs)/drone-dashboard', final: true,
+      title: "You're ready", body: '' },
+  ],
+  // Crew (helikopterbesättning): samma sju stopp och samma längd. Exemplet = ett nattpass med NVG och dörrskytte.
+  crew: [
+    { key: 'dashboard', stop: 1, seconds: 8, tab: '/(tabs)/crew-dashboard', spots: ['dash-stats'],
+      title: 'Your flying at a glance',
+      body: 'Your total crew time, this year so far and your workload over the last 14 days. It all updates the moment you log a flight.' },
+    { key: 'logflight', stop: 2, seconds: 6, tab: '/(tabs)/crew-dashboard', spots: ['fab', 'dash-log'],
+      title: 'Two ways to log a flight',
+      body: 'Tap the B or Log flight when you land. Spin in the time, tap your seat and what you did.' },
+    { key: 'nineline', stop: 2, seconds: 7, tab: '/(tabs)/crew-dashboard', spots: ['dash-9line'],
+      title: 'Take a 9-line MEDEVAC',
+      body: 'The 9-line button takes the request line by line. Read it back, then save or share it as an image. Nothing is kept in your logbook.' },
+    { key: 'logdemo', stop: 2, seconds: 22, tab: '/(tabs)/crew-dashboard', page: '/crew-flight/add', logDemo: true,
+      title: 'Logging an example flight', body: '' },
+    { key: 'logbook', stop: 3, seconds: 9, tab: '/(tabs)/crew-log?view=list', focusToday: true, spots: [`logrow-c${TOUR_EXAMPLE_ID}`],
+      title: 'It lands in your logbook',
+      body: 'Newest first. The edge shows how the flight was split between missions. Tap a flight to see or change it. The example disappears when the tour ends.' },
+    { key: 'fleet', stop: 4, seconds: 10, tab: '/(tabs)/crew-log?view=fleet', spots: ['crew-fleet'],
+      title: 'Every helicopter you crew',
+      body: 'Fleet keeps a card per type with your hours, NVG, rounds, hoists and drops. Add a type once and pick it with one tap when you log.' },
+    { key: 'insights', stop: 5, seconds: 9, tab: '/(tabs)/crew-insights', spots: ['insights-top'],
+      title: 'See where your hours go',
+      body: 'Your total crew time for the period you choose. Below it, the hours bank splits your hours by seat, conditions, transport and missions.' },
+    { key: 'profiles', stop: 5, seconds: 9, tab: '/(tabs)/crew-insights', spots: ['crew-profiles'],
+      title: 'Your profiles, kept current',
+      body: 'Time, cycles and rounds fired. The dot shows how long since you last did each one: green within 30 days, amber within 90.' },
+    { key: 'hours', stop: 6, seconds: 10, tab: '/(tabs)/crew-settings?expand=import', spots: ['import-rows'],
+      title: 'Already have hours? Bring them',
+      body: 'Import a CSV or Excel file, Flygtidsuppföljning too, or backfill your earlier totals by hand. Your stats update at once.' },
+    { key: 'ready', stop: 7, seconds: 0, tab: '/(tabs)/crew-dashboard', final: true,
       title: "You're ready", body: '' },
   ],
 };

@@ -7,7 +7,7 @@
 //   Export   — Export CSV (alla crew-flygningar).
 //   Security — samma rader som pilot/drönare (Face ID, position, AI, iCloud, kryptering, Manage app data).
 // Utelämnat: gratisgränsens mätare (crew har ingen gräns), Time format (crew visar alltid h:mm), pilotcertifikat,
-// skanning, loggbokssidor/CV, delade flygningar och Blades introduction (crew har ingen rundtur).
+// skanning, loggbokssidor/CV och delade flygningar. Blades introduction (2026-11-28) startas längst ner, som hos piloten.
 // Android-filen (CREW_ONLY): inga köp, ingen iCloud, ingen promokod och ingen loggboksväljare.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, ScrollView, Alert, LayoutAnimation, Linking, TouchableOpacity, Switch, ActivityIndicator, AppState, StyleSheet } from 'react-native';
@@ -19,7 +19,7 @@ import { Colors } from '../../constants/colors';
 import { FONT_SERIF } from '../../components/logbook-page/tokens';
 import { useTabBarSpace } from '../../components/GlassTabBar';
 import { Card, Row, CollapsibleSectionHeader } from '../../components/settings/SettingsUi';
-import { ModeToggleRow } from '../../components/settings/ModeToggleRow';
+import { ModeToggleRow, IntroductionButton } from '../../components/settings/ModeToggleRow';
 import { ICloudSyncRow } from '../../components/settings/ICloudSyncRow';
 import { UpgradeCard, CoinsCard, type PlanTheme } from '../../components/PlanCoinsSection';
 import { CoinInfoDialog } from '../../components/CoinInfoDialog';
@@ -41,6 +41,8 @@ import { useAiConsentStore } from '../../store/aiConsentStore';
 import { requestAiConsent } from '../../services/aiConsent';
 import { useCrewLang } from '../../utils/crewLang';
 import { CREW_ONLY, BIOMETRIC, BIOMETRIC_TITLE } from '../../constants/crewOnly';
+import { TourSpot } from '../../components/TourSpot';
+import { beginTour } from '../../store/tourStore';
 
 type Section = 'logbook' | 'import' | 'export' | 'app' | 'about';
 
@@ -69,7 +71,7 @@ export default function CrewSettingsScreen() {
   const setSv = useCrewLang((s) => s.setSv);
 
   // Öppna + scrolla fram en sektion via param (t.ex. Manage app data → "Export first"), som pilotens Settings.
-  const { expand } = useLocalSearchParams<{ expand?: string }>();
+  const { expand, t: expandNonce } = useLocalSearchParams<{ expand?: string; t?: string }>();
   const scrollRef = useRef<ScrollView>(null);
   const importSectionY = useRef(0);
   const appSectionY = useRef(0);
@@ -79,7 +81,7 @@ export default function CrewSettingsScreen() {
       const y = expand === 'import' ? importSectionY.current : expand === 'app' ? appSectionY.current : 0;
       setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true }), 360);
     }
-  }, [expand]);
+  }, [expand, expandNonce]); // nonce: rundturen kan öppna samma sektion igen
   // Lägesbyte medan sidan ligger kvar monterad → alla sektioner stängda (= pilot/drönare).
   const prevAppMode = useRef(appMode);
   useEffect(() => { if (prevAppMode.current !== appMode) { prevAppMode.current = appMode; setExpanded(null); } }, [appMode]);
@@ -254,6 +256,7 @@ export default function CrewSettingsScreen() {
         <CollapsibleSectionHeader expanded={expanded === 'import'} onPress={() => toggleSection('import')}>Import</CollapsibleSectionHeader>
       </View>
       {expanded === 'import' && (
+        <View>
         <Card backgroundColor="transparent" borderColor="transparent">
           <Row icon="document-attach-outline" iconColor={Colors.primary} title="Import CSV or Excel" subtitle="Your crew hours, also Flygtidsuppföljning"
             onClick={() => router.push('/crew-import' as any)} separatorColor={Colors.background} />
@@ -263,6 +266,8 @@ export default function CrewSettingsScreen() {
             subtitle={imported ? `${imported} ${imported === 1 ? 'flight' : 'flights'} from a file · review and delete` : 'Review and delete your imports'}
             onClick={openImported} border={false} separatorColor={Colors.background} />
         </Card>
+        <TourSpot id="import-rows" radius={16} inset={2} />
+        </View>
       )}
 
       {/* ── E. Export ── */}
@@ -341,6 +346,8 @@ export default function CrewSettingsScreen() {
 
       {/* Loggbok och layout: samma kort och ark som i pilot- och drönarläget. Android-filen har bara crew. */}
       {!CREW_ONLY ? <ModeToggleRow mode="crew" onConfirmSwitch={switchTo} /> : null}
+      {/* Blades introduction för crew (= pilotens och drönarens knapp) */}
+      <IntroductionButton onPress={() => beginTour('crew')} />
       <View style={{ height: 34 }} />
 
       {/* Blade coins — förklarande popup (= pilotens) */}

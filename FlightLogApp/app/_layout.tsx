@@ -392,7 +392,8 @@ export default function RootLayout() {
         <Stack.Screen name="drone-flight/add" options={{ title: 'Log drone flight', presentation: tourPresentation, gestureEnabled: tourGesture }} />
         <Stack.Screen name="drone-flight/[id]" options={{ headerShown: false, presentation: tourPresentation }} />
         <Stack.Screen name="drone-album" options={{ headerShown: false }} />
-        <Stack.Screen name="crew-flight/add" options={{ headerShown: false, presentation: 'modal' }} />
+        {/* Rundturen (crew) öppnar Log flight som push, som pilotens och drönarens: kortet ligger då alltid överst. */}
+        <Stack.Screen name="crew-flight/add" options={{ headerShown: false, presentation: tourPresentation, gestureEnabled: tourGesture }} />
         <Stack.Screen name="crew-flight/detail/[id]" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="crew-9line" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="crew-import" options={{ headerShown: false, presentation: 'modal' }} />

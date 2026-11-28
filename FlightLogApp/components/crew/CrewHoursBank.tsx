@@ -1,11 +1,11 @@
 // Crew-Insights — Hours bank (2026-11-26). Samma kort som pilotläget och drönaren (HoursBankView: Your/All fields,
 // tidsintervallen All/3M/6M/1Y/This yr, två kolumner) med crew-loggbokens egna fält. Räknas bara ur crew-flygningarna
-// (useCrewFlightStore): inget lånas från pilot- eller drönarloggboken.
+// (useCrewFlightStore, via useCrewData): inget lånas från pilot- eller drönarloggboken.
 import { useMemo, useState } from 'react';
 import { useInsightsTheme } from '../insights/insightsTheme';
 import { HoursBankView, rangeCut, type BankGroup } from '../insights/HoursBank';
 import type { BankRange } from '../insights/insightsData';
-import { useCrewFlightStore } from '../../store/crewFlightStore';
+import { useCrewData } from '../../hooks/useCrewData';
 import { CREW_SEATS, formationPos, seatLabel } from '../../constants/crew';
 import { ct, useCrewSv } from '../../utils/crewLang';
 
@@ -13,7 +13,7 @@ const n = (v: unknown) => Number(v) || 0;
 
 export function CrewHoursBank() {
   const C = useInsightsTheme();
-  const flights = useCrewFlightStore((s) => s.flights);
+  const { flights } = useCrewData(); // DEMO-passen under rundturen när loggboken är tom
   const [range, setRange] = useState<BankRange>('all');
   const sv = useCrewSv(); // momenten och sätena på svenska när det är valt i crew-Settings
 

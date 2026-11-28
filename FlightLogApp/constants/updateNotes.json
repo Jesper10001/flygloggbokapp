@@ -2,6 +2,14 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 272,
+      "date": "2026-11-28",
+      "notes": [
+        "New: Blades introduction for crew. A 90-second tour that plays by itself, from logging an example night flight to your profiles. Start it at the bottom of crew Settings.",
+        "Improved: On Android, full-screen pages sit below the status bar, and fonts and glass look as on iPhone."
+      ]
+    },
+    {
       "id": 271,
       "date": "2026-11-28",
       "notes": [

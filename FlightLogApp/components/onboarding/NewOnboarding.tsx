@@ -172,11 +172,12 @@ export default function NewOnboarding({ preview = false, crewOnly = false }: { p
       if (!craft) { router.replace('/(tabs)'); return; }
       if (crew) {
         // Crew rör inte en befintlig profil. Ny användare: helikopterprofil som grund, så att pilotläget fungerar om
-        // man byter dit senare (crew-läget läser den aldrig). Ingen rundtur finns för crew.
+        // man byter dit senare (crew-läget läser den aldrig). Blades introduction (crew) frågas när crew-dashboarden visas.
         if (!useProfileStore.getState().profile) await useProfileStore.getState().setProfile({ mainRole: 'pilot-manned', subRole: 'rotary' });
         await setSetting('onboarding_source', w && w !== 'start' ? `crew:${w}` : 'crew');
         await useAppModeStore.getState().setMode('crew');
         await setSetting('has_onboarded', '1');
+        await markIntroTourPending('crew');
         await new Promise((r) => setTimeout(r, 100));
         if (dest) router.replace(`${dest}?from=onboarding` as any); else router.replace(homeRoute('crew') as any);
         return;

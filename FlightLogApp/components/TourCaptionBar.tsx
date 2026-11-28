@@ -1,9 +1,10 @@
 // Blades introduction — smal bildtextrad längst ner medan loggningsexemplet fyller i formuläret
 // (ersätter kortet så inget skymmer fälten). Läser bildtext + förlopp ur tourStore. Renderas av TourHost
 // med paus och Skip (Skip hoppar bara över exemplet, inte hela rundturen). still = ingen egen intoning.
+// Android: ingen riktig blur → tät navy-yta (som rundturens kort och GlassDialog på Android).
 
 import { useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn, FadeInDown, useSharedValue, useAnimatedStyle, withRepeat, withSequence, withTiming, Easing } from 'react-native-reanimated';
@@ -35,8 +36,9 @@ export function TourCaptionBar({ onSkip, still = false, eyebrow }: { onSkip?: ()
     <Animated.View entering={still ? undefined : FadeInDown.duration(320)} pointerEvents={onSkip ? 'box-none' : 'none'}
       style={[styles.shadow, { bottom: Math.max(insets.bottom, 10) + 10 }]}>
       <View style={styles.clip}>
-        <BlurView intensity={36} tint="dark" style={StyleSheet.absoluteFill} />
-        <View style={[StyleSheet.absoluteFill, styles.tint]} />
+        {Platform.OS === 'android'
+          ? <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(15,30,58,0.96)' }]} />
+          : <><BlurView intensity={36} tint="dark" style={StyleSheet.absoluteFill} /><View style={[StyleSheet.absoluteFill, styles.tint]} /></>}
         <View style={styles.row}>
           {done
             ? <Ionicons name="checkmark-circle" size={18} color={Colors.success} />

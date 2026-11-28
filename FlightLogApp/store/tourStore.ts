@@ -5,12 +5,13 @@
 import { create } from 'zustand';
 import { getSetting, setSetting, getFlightCount, getAllAircraftTypes } from '../db/flights';
 import { getDroneFlightCount, listDrones } from '../db/drones';
+import { getCrewFlightCount, type CrewFlight } from '../db/crew';
 import { listDigitalBooks } from '../db/digitalBooks';
 import { TOURS, type TourMode } from '../constants/tourSteps';
 import type { Flight } from '../types/flight';
 import type { DroneFlight } from '../db/drones';
 
-const PENDING_KEY = 'pending_intro_tour'; // '' | 'pilot' | 'drone'
+const PENDING_KEY = 'pending_intro_tour'; // '' | 'pilot' | 'drone' | 'crew'
 
 // Äldre versioner av rundturen sparade exempelflygningen (och ev. en exempeldrönare) som riktiga rader.
 // Det görs inte längre, men services/tourDemoFlight.ts städar fortfarande en rad som blivit kvar.
@@ -33,6 +34,7 @@ interface TourStore {
   pageOpen: boolean;                     // rundturen håller Log flight öppen (sidan förblir push tills den stängts)
   examplePilot: Flight | null;           // exempelflygningen: BARA i minnet, visas överst i loggbokslistan
   exampleDrone: DroneFlight | null;
+  exampleCrew: CrewFlight | null;        // crew: exempelpasset ur Log flight, bara i minnet (som pilotens)
   pressTarget: string | null; // id på knappen som just nu "trycks" (se TourPress)
   openBackfill: boolean;      // driver BackfillMissingHours att fällas ut i Imported data-vyn
   promptMode: TourMode | null; // satt efter onboarding → visa "vill du en rundtur? Ja/Senare"
@@ -69,7 +71,7 @@ interface TourStore {
   setSpotRect: (id: string, r: SpotRect | null) => void;
   setFormReady: (v: boolean) => void;
   setPageOpen: (v: boolean) => void;
-  setExample: (e: { pilot?: Flight | null; drone?: DroneFlight | null }) => void;
+  setExample: (e: { pilot?: Flight | null; drone?: DroneFlight | null; crew?: CrewFlight | null }) => void;
 }
 
 // Återställs vid start/stopp (demoFlight städas separat av tourDemoFlight.ts, som sätter null).
@@ -78,7 +80,7 @@ const LOG_DEMO_RESET = { logForm: null, logDemoDoneAt: 0, caption: null, demoPro
 const RUN_RESET = {
   pressTarget: null, openBackfill: false, globeMenu: false, mapOpen: false, mapSearchIcao: null, demo: false,
   phase: 'moving', paused: false, spots: [] as string[], spotRects: {} as Record<string, SpotRect>,
-  examplePilot: null, exampleDrone: null, ...LOG_DEMO_RESET,
+  examplePilot: null, exampleDrone: null, exampleCrew: null, ...LOG_DEMO_RESET,
 } as const;
 
 export const useTourStore = create<TourStore>((set, get) => ({
@@ -106,6 +108,7 @@ export const useTourStore = create<TourStore>((set, get) => ({
   pageOpen: false,
   examplePilot: null,
   exampleDrone: null,
+  exampleCrew: null,
   start: (mode) => set({ ...RUN_RESET, active: true, mode, stepIndex: 0, promptMode: null }),
   setDemo: (v) => set({ demo: v }),
   next: () => {
@@ -133,7 +136,11 @@ export const useTourStore = create<TourStore>((set, get) => ({
   },
   setFormReady: (v) => set({ formReady: v }),
   setPageOpen: (v) => set({ pageOpen: v }),
-  setExample: (e) => set({ ...('pilot' in e ? { examplePilot: e.pilot ?? null } : {}), ...('drone' in e ? { exampleDrone: e.drone ?? null } : {}) }),
+  setExample: (e) => set({
+    ...('pilot' in e ? { examplePilot: e.pilot ?? null } : {}),
+    ...('drone' in e ? { exampleDrone: e.drone ?? null } : {}),
+    ...('crew' in e ? { exampleCrew: e.crew ?? null } : {}),
+  }),
   setPressTarget: (id) => set({ pressTarget: id }),
   setOpenBackfill: (v) => set({ openBackfill: v }),
   setPrompt: (mode) => set({ promptMode: mode }),
@@ -149,10 +156,13 @@ export const useTourStore = create<TourStore>((set, get) => ({
 // Starta rundturen OCH avgör om DEMO-data ska visas: bara när det aktuella lägets loggbok är HELT tom
 // (inga flygningar, ingen fleet, ingen byggd bok) → då är rundturens sidor annars tomma. Demo-datan
 // lagras aldrig i DB; den swappas bara in vid render medan `demo` är true.
+// Crew: inga crew-pass alls (crew har ingen bok; tillagda helikoptrar utan pass visas bredvid demo-passen i Fleet).
 export async function beginTour(mode: TourMode): Promise<void> {
   useTourStore.getState().start(mode);
   try {
-    const empty = mode === 'drone'
+    const empty = mode === 'crew'
+      ? (await getCrewFlightCount().catch(() => 1)) === 0
+      : mode === 'drone'
       ? ((await getDroneFlightCount().catch(() => 1)) === 0
          && (await listDrones().catch(() => [1])).length === 0
          && (await listDigitalBooks('drone').catch(() => [1])).length === 0)
@@ -164,7 +174,7 @@ export async function beginTour(mode: TourMode): Promise<void> {
     if (st.active && st.mode === mode) {
       st.setDemo(empty);
       // Börja hämta fleet-bilderna direkt så de (+ cutout) är redo när man når Fleet-steget.
-      if (empty) { try { require('./tourDemoImageStore').useTourDemoImageStore.getState().prefetch(); } catch { /* valfritt */ } }
+      if (empty && mode !== 'crew') { try { require('./tourDemoImageStore').useTourDemoImageStore.getState().prefetch(); } catch { /* valfritt */ } }
     }
   } catch { /* vid fel: ingen demo (säkrast) */ }
 }

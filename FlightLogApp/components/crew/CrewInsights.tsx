@@ -8,7 +8,9 @@
 //      räknas, TID, CYKLER och SKOTT, som rutor (tre per rad, skotten två) med senast flugen som en prick per profil
 //      (utils/crewStats crewProfiles).
 // Allt räknas i utils/crewStats.ts.
-import { useCallback, useState } from 'react';
+// Blades introduction (2026-11-28): ljuspunkterna insights-top (totalerna) och crew-profiles; tom
+// loggbok under rundturen → DEMO-passen (hooks/useCrewData).
+import { useCallback, useRef, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
@@ -21,6 +23,8 @@ import { passKindLabel } from '../../constants/crew';
 import { SeatUpright, PassOval } from './SeatPassCards';
 import { CrewHoursBank } from './CrewHoursBank';
 import { ct, useCrewSv } from '../../utils/crewLang';
+import { TourSpot, useTourScrollTo } from '../TourSpot';
+import { useCrewData } from '../../hooks/useCrewData';
 
 const MONO = 'JetBrainsMono';
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -42,13 +46,16 @@ const chunk = <T,>(xs: T[], n: number): T[][] => Array.from({ length: Math.ceil(
 
 export function CrewInsights() {
   const C = useInsightsTheme();
-  const S = useCrewFlightStore((s) => s.stats);
-  const flights = useCrewFlightStore((s) => s.flights);
+  const { stats: S, flights } = useCrewData();
   const sv = useCrewSv(); // profilernas namn, gruppernas rubriker och sätena följer crew-språket
   const load = useCrewFlightStore((s) => s.load);
   const tabSpace = useTabBarSpace();
   const [range, setRange] = useState<'ytd' | '1y' | 'all'>('all');
   useFocusEffect(useCallback(() => { load(); }, [load]));
+  // Rundturen rullar fram totalerna (överst) och profilerna.
+  const scrollRef = useRef<ScrollView>(null);
+  const onTopLayout = useTourScrollTo('insights-top', scrollRef, 12);
+  const onProfilesLayout = useTourScrollTo('crew-profiles', scrollRef, 12);
 
   if (S.flights === 0) {
     return (
@@ -74,8 +81,11 @@ export function CrewInsights() {
   const kinds = passHours(flights).filter((k) => k.key);
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, paddingBottom: tabSpace + 40, gap: 16 }}>
-      <HeroTotals data={S} title="TOTAL CREW TIME" />
+    <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ padding: 12, paddingBottom: tabSpace + 40, gap: 16 }}>
+      <View onLayout={onTopLayout}>
+        <HeroTotals data={S} title="TOTAL CREW TIME" />
+        <TourSpot id="insights-top" radius={20} inset={5} />
+      </View>
       <CrewHoursBank />
 
       {/* Din plats och Pass bredvid varandra (bara det som finns visas; ensamt kort tar hela bredden). */}
@@ -97,7 +107,8 @@ export function CrewInsights() {
       {/* Profiler (design B, 2026-11-28): periodväxeln bredvid rubriken, en rad med periodens förklaring och vad
           prickarna betyder, sedan grupperna TID, CYKLER och SKOTT som rutor. */}
       {profiles.length ? (
-        <View style={[st.card, { backgroundColor: C.card, borderColor: C.border, paddingHorizontal: 14, paddingTop: 13, paddingBottom: 14, gap: 14 }]}>
+        <View onLayout={onProfilesLayout} style={[st.card, { backgroundColor: C.card, borderColor: C.border, paddingHorizontal: 14, paddingTop: 13, paddingBottom: 14, gap: 14 }]}>
+          <TourSpot id="crew-profiles" radius={16} inset={3} />
           <View style={{ gap: 8 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Text style={[st.head, { color: C.text2, flex: 1 }]}>{sv ? 'PROFILER' : 'PROFILES'}</Text>

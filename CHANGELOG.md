@@ -10,6 +10,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### What's New
 
+- New: Blades introduction for crew. A 90-second tour that plays by itself: logging an example night flight, the 9-line, your logbook, Fleet, Insights and your profiles, and bringing in the hours you already have.
 - Improved: Crew Insights groups your profiles into time, cycles and rounds fired, with a dot that shows how long ago you last did each one.
 - Improved: The 9-line MEDEVAC opens one line at a time with big buttons and moves on by itself when a line has one answer.
 - Improved: Crew import logs formation flights from the flight names: rote, grupp, 3grp, 4grp and förband.
@@ -70,6 +71,19 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- **Blades introduction för crew (2026-11-28).** Samma rundtur som pilot och drönare, sju stopp, ca 90 s, spelas upp själv (paus, bakåt, framåt):
+  1. Dashboarden (WORKLOAD, total, i år, 14 d).
+  2. Log a flight (B:et och Log flight), 9-line MEDEVAC och ett exempelpass i crew-Log flight: tidshjulet snurras till 2:10, Night och 80 % NVG, Exercise, helikopter och säte RIGHT, dörrskytte 200 skott som del av passet, två landningar i mörker, Save.
+  3. Loggboken med exempelraden överst och månaden utfälld.
+  4. Fleet.
+  5. Insights: totalerna och profilerna.
+  6. Import (CSV/Excel, Flygtidsuppföljning, backfill).
+  7. You're ready med nästa steg för crew.
+  - Exemplet sparas aldrig (tourStore.exampleCrew). Är crew-loggboken tom visas 26 påhittade pass (constants/tourCrewDemo) i dashboarden, loggboken, Fleet och Insights, bara under rundturen (hooks/useCrewData). Flight load för dem räknas så att den hamnar i normalzonen.
+  - Frågan visas efter crew-onboardingen. Knappen "Take the Blades introduction" finns längst ner i crew-Settings.
+  - Crew-Log flight öppnas som push under rundturen. På iPhone flyttas då rubriken ner under statusraden.
+  - Rundturens kort på Android: tät navy-yta i stället för blur. Ljusets hål räknas i överläggets egna koordinater. Tillbaka-knappen går ett stopp bakåt, och på första stoppet avslutar den rundturen.
+  - Test: scripts/test-tour-crew.cjs.
 - 2026-11-28: Android-filen (crew), genomgång före nytt APK-bygge: (1) helskärmssidorna Log flight, passets detaljvy, 9-line, importen och tidigare erfarenhet lägger statusradens höjd överst på Android (hooks/useAndroidTopInset), 9-line även gestfältet nederst; (2) versionskollen visar aldrig "Update available"/"Update required" med App Store på Android (store/versionStore); (3) Georgia, Menlo och Courier New finns inte på Android: appens Fraunces och JetBrains Mono registreras under de namnen bara där (app/_layout), så rubriker och siffror blir serif/mono som på iPhone; (4) flikraden, dashboardens glasknappar och popup-rutorna får ett mörkt navy-glas på Android i stället för iPhones systemblur (GlassTabBar, GlassFill, GlassDialog); (5) app-låset heter "fingerprint or face unlock" på Android (constants/crewOnly BIOMETRIC, crew-settings, AppLockGate). iPhone oförändrad.
 - 2026-11-28: Crew Insights, Profiler design B (artifact FxrR9FKzgG7PYDA54V6RVj, components/crew/CrewInsights): tre grupper efter vad som räknas, TID (timmar, cyan), CYKLER (antal, lila; förband i pass) och SKOTT (skarpa och lösa, röd; summan i rubriken), rutor tre per rad (skotten två med stapel skarpa/lösa). Senast flugen som prick per profil: grön ≤30 dagar, gul 31–90, grå äldre (IDAG, 45 DAGAR, 3 ÅR); gjort inom 30 dagar ger en tunn kant i gruppens färg. Periodväxeln (I år/1 år/Totalt) kompakt bredvid rubriken. Tidslinjen Senast flugen och tidsgrupperna borta.
 - 2026-11-28: 9-line MEDEVAC (crew), design B rad för rad (artifact PnabGdrVdr2UZq7TNSBeSD, app/crew-9line.tsx): de nio raderna i ett kort, en rad öppen i taget med stora knappar (52 pt) och hela namnen, övriga stängda med sitt svar och siffran i cyan när raden är ifylld. Säkerhet, märkning och None på utrustning går vidare själva (220 ms); räknarraderna (3, 5, 8) har tryck = +1, minus-knapp = −1 och Next; rad 9 Done. Pyro/Smoke på rad 7 ger färgknappar (RED, GREEN, YELLOW, VIOLET, WHITE) i stället för fritext. Combat/Peacetime ligger i rad 6. Read back, Save/Share och bilden oförändrade.

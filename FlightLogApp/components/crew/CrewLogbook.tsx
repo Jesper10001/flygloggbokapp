@@ -4,10 +4,12 @@
 //   Fleet = FleetViews rubrik och karusell + ett kort per helikoptertyp i FleetCards stil (Stat-celler,
 //           registreringar med prickad linje). Inga bilder lånas från pilotens Fleet: loggböckerna hålls isär.
 // Crew har ingen fysisk loggbok, så Book (uppslagen, skanning) finns inte här.
+// Blades introduction (2026-11-28): ?view=list|fleet väljer vy; exempelpasset ur Log flight ligger överst med ljuset
+// logrow-c<id> och dess månad fälls ut; Fleet-kortet lyses upp (crew-fleet). Tom loggbok → DEMO-passen (useCrewData).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, useWindowDimensions, Image, Animated, Dimensions, Alert } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '../../constants/colors';
 import { FONT_SERIF, FONT_MONO, NIGHT_BADGE, NVG_BADGE } from '../logbook-page/tokens';
@@ -36,6 +38,9 @@ import { PhotoCreditLabel } from '../PhotoCreditLabel';
 import { ensureAircraftCutout } from '../../services/aircraftCutout';
 import { cardTouchProps, fleetScrollProps, useFleetHoldOpacity } from '../logbook-page/fleetHold';
 import { crewDateLabel } from './CrewLatestFlightCard';
+import { TourSpot } from '../TourSpot';
+import { TOUR_EXAMPLE_ID } from '../../constants/tourDemoData';
+import { useCrewData, useCrewTourExample } from '../../hooks/useCrewData';
 
 type LogView = 'list' | 'fleet';
 const OPTIONS: ToggleOption<LogView>[] = [{ key: 'list', icon: 'list' }, { key: 'fleet', icon: 'grid-outline' }];
@@ -58,6 +63,11 @@ export function CrewLogbook() {
   const load = useCrewFlightStore((s) => s.load);
   const [view, setView] = useState<LogView>('list');
   useFocusEffect(useCallback(() => { load(); }, [load]));
+  // Djuplänk till en vy (rundturen: ?view=list och ?view=fleet; t = nonce så samma vy kan väljas igen).
+  const params = useLocalSearchParams<{ view?: string; t?: string }>();
+  useEffect(() => {
+    if (params.view === 'list' || params.view === 'fleet') setView(params.view);
+  }, [params.view, params.t]);
   const toggle = <SegmentedToggle options={OPTIONS} value={view} onChange={setView} accent={accent} />;
   return view === 'list' ? <CrewList headerRight={toggle} /> : <CrewFleet headerRight={toggle} />;
 }
@@ -65,7 +75,16 @@ export function CrewLogbook() {
 function CrewList({ headerRight }: { headerRight: React.ReactNode }) {
   const router = useRouter();
   const accent = Colors.primary;
-  const flights = useCrewFlightStore((s) => s.flights);
+  const { flights: logFlights } = useCrewData();
+  // Rundturens exempelpass överst (bara i minnet, försvinner när rundturen slutar).
+  const tourExample = useCrewTourExample();
+  const flights = useMemo(
+    () => (tourExample ? [tourExample, ...logFlights].sort((a, b) => b.date.localeCompare(a.date)) : logFlights),
+    [tourExample, logFlights],
+  );
+  // Exempelpassets år och månad fälls ut (YearMonthAccordion: månadsnyckeln har månaden nollbaserad).
+  const exYear = tourExample ? Number(tourExample.date.slice(0, 4)) : null;
+  const exMonthKey = tourExample ? `${exYear}-${Number(tourExample.date.slice(5, 7)) - 1}` : null;
   useCrewSv(); // filterchipsen och raderna följer crew-språket
   const tabSpace = useTabBarSpace();
   const [q, setQ] = useState('');
@@ -134,7 +153,7 @@ function CrewList({ headerRight }: { headerRight: React.ReactNode }) {
           )
         ) : (
           <YearMonthAccordion<CrewFlight> flights={filtered} accent={accent} filter={filter === 'rope' ? 'rope' : filter} photoMode={false}
-            forceOpen={forceOpen} onOpenFlight={open}
+            forceOpen={forceOpen} onOpenFlight={open} expandYear={exYear} expandMonthKey={exMonthKey}
             renderRow={(f) => <CrewFlightRow flight={f} accent={accent} onPress={() => open(f)} />} />
         )}
         {/* Aktivitetskalendern längst ner (= pilotens loggbok), bara i ofiltrerad vy. Bara crew-flygningar. */}
@@ -212,6 +231,7 @@ function CrewFlightRow({ flight: f, onPress }: { flight: CrewFlight; accent: str
         ) : f.day_part ? <Text style={{ fontFamily: FONT_MONO, fontSize: 8.5, fontWeight: '700', letterSpacing: 0.5, color: Colors.textMuted, textTransform: 'uppercase' }}>{dayPartLabel(f.day_part)}</Text> : null}
       </View>
       <Ionicons name="chevron-forward" size={15} color={Colors.textMuted} />
+      {f.id === TOUR_EXAMPLE_ID ? <TourSpot id={`logrow-c${f.id}`} radius={12} inset={2} /> : null}
     </TouchableOpacity>
   );
 }
@@ -219,7 +239,7 @@ function CrewFlightRow({ flight: f, onPress }: { flight: CrewFlight; accent: str
 function CrewFleet({ headerRight }: { headerRight: React.ReactNode }) {
   const accent = Colors.primary;
   const { width } = useWindowDimensions();
-  const stats = useCrewFlightStore((s) => s.stats);
+  const { stats } = useCrewData(); // DEMO-passens typer under rundturen när loggboken är tom
   const fleet = useCrewFlightStore((s) => s.aircraft);
   const tabSpace = useTabBarSpace();
   const [page, setPage] = useState(0);
@@ -269,13 +289,19 @@ function CrewFleet({ headerRight }: { headerRight: React.ReactNode }) {
             <Text style={{ fontSize: 13, color: Colors.textSecondary, textAlign: 'center', marginTop: 4 }}>Add the helicopters you fly. They then show up in Log flight.</Text>
           </View>
         ) : types.length === 1 ? (
-          <TypeCard t={types[0].t} preset={types[0].preset} accent={accent} />
+          <View>
+            <TypeCard t={types[0].t} preset={types[0].preset} accent={accent} />
+            <TourSpot id="crew-fleet" radius={16} inset={2} />
+          </View>
         ) : (
           <>
+            <View>
             <AutoHeightPager pageWidth={pageW} pagingEnabled decelerationRate="fast" {...fleetScrollProps}
               onMomentumScrollEnd={(e) => { fleetScrollProps.onMomentumScrollEnd(e); setPage(Math.round(e.nativeEvent.contentOffset.x / pageW)); }}>
               {types.map((x) => <TypeCard key={x.t.type} t={x.t} preset={x.preset} accent={accent} />)}
             </AutoHeightPager>
+            <TourSpot id="crew-fleet" radius={16} inset={2} />
+            </View>
             <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 12 }}>
               {types.map((x, i) => <View key={x.t.type} style={{ width: i === page ? 18 : 6, height: 6, borderRadius: 3, backgroundColor: i === page ? accent : Colors.border }} />)}
             </View>

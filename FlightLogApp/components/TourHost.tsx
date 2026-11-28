@@ -8,10 +8,14 @@
 //
 // Rundturen öppnar en enda sida, Log flight, och den öppnas som push (app/_layout.tsx) så att kortet alltid
 // ligger överst. Inga rutor (native-modaler) öppnas — de lägger sig ovanpå kortet. Loggningsexemplet sparas
-// aldrig: raden visas ur minnet (tourStore.examplePilot/exampleDrone).
+// aldrig: raden visas ur minnet (tourStore.examplePilot/exampleDrone/exampleCrew).
+//
+// Android (crew-filen, 2026-11-28): ingen riktig blur → korten får en tät navy-yta (som GlassDialog). Ljusets rutor
+// räknas om till överläggets egna koordinater (det mäter sin egen ruta i fönstret), så att hålen hamnar rätt även om
+// fönstret och statusraden räknas olika. Tillbaka-knappen = ett stopp bakåt (på första stoppet avslutas rundturen).
 
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, Pressable, StyleSheet, AppState, AccessibilityInfo, useWindowDimensions } from 'react-native';
+import { View, Text, TouchableOpacity, Pressable, StyleSheet, AppState, AccessibilityInfo, useWindowDimensions, Platform, BackHandler } from 'react-native';
 import { useRouter } from 'expo-router';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,11 +29,14 @@ import { GlassDialog, DialogIcon } from './GlassDialog';
 import { useTourStore, beginTour, clearIntroTourPending, type SpotRect } from '../store/tourStore';
 import { TOURS, TOUR_STOPS, type TourMode, type TourStep } from '../constants/tourSteps';
 import { makeTourExampleFlight, makeTourExampleDroneFlight, tourExampleDate } from '../constants/tourDemoData';
+import { makeTourExampleCrewFlight } from '../constants/tourCrewDemo';
 import { useProfileStore } from '../store/profileStore';
 import { useToastStore } from './Toast';
 import { getAllAircraftTypes, getManualFlightCount, getSetting } from '../db/flights';
 import { getDroneFlightCount, listDrones } from '../db/drones';
 import { listDigitalBooks } from '../db/digitalBooks';
+import { getCrewFlights } from '../db/crew';
+import { getCrewAircraft } from '../db/crewAircraft';
 import { cleanupTourDemo } from '../services/tourDemoFlight';
 import { SCAN_OPEN } from '../store/scanStore';
 import { TourCaptionBar } from './TourCaptionBar';
@@ -67,6 +74,20 @@ function ensureExample(mode: TourMode) {
     st.setExample({ pilot: makeTourExampleFlight(rotary ? { aircraft_type: 'H145', registration: 'SE-HEM', me_time: 0.92 } : {}) });
   }
   if (mode === 'drone' && !st.exampleDrone) st.setExample({ drone: makeTourExampleDroneFlight() });
+  if (mode === 'crew' && !st.exampleCrew) st.setExample({ crew: makeTourExampleCrewFlight() });
+}
+
+// Kortens glas: blur på iPhone. Android har ingen riktig blur (expo-blur ritar bara en halvgenomskinlig yta), så där
+// blir kortet en tät navy-yta i stället, som appens övriga rutor på Android (GlassDialog, GlassTabBar).
+const ANDROID_GLASS = Platform.OS === 'android';
+function CardGlass({ intensity }: { intensity: number }) {
+  if (ANDROID_GLASS) return <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(15,30,58,0.97)' }]} />;
+  return (
+    <>
+      <BlurView intensity={intensity} tint="dark" style={StyleSheet.absoluteFill} />
+      <View style={[StyleSheet.absoluteFill, styles.cardTint]} />
+    </>
+  );
 }
 
 // Skanningsknappens val, som rundturen visar dem (samma val och ordning som appens egen meny).
@@ -116,6 +137,16 @@ export function TourHost() {
   const steps = TOURS[mode];
   const step: TourStep | undefined = steps[stepIndex];
 
+  // Överläggets egen ruta i fönstret: ljusets rutor (uppmätta i fönstret) räknas om till överläggets koordinater,
+  // och dämpningen ritas över hela överlägget (fönstrets höjd kan på Android sakna statusraden eller gestfältet).
+  const rootRef = useRef<View>(null);
+  const [frame, setFrame] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const measureRoot = () => {
+    rootRef.current?.measureInWindow((x, y, w, h) => {
+      if (!(w > 0 && h > 0)) return;
+      setFrame((f) => (f && Math.abs(f.x - x) < 1 && Math.abs(f.y - y) < 1 && Math.abs(f.w - w) < 1 && Math.abs(f.h - h) < 1 ? f : { x, y, w, h }));
+    });
+  };
   const openPageRef = useRef<string | null>(null); // sidan (push) som rundturen just nu håller öppen
   const runRef = useRef(0);
   const [cardH, setCardH] = useState(130);
@@ -135,6 +166,20 @@ export function TourHost() {
     const sub = AppState.addEventListener('change', (s) => setAppActive(s === 'active'));
     return () => sub.remove();
   }, []);
+  // Android: tillbaka-knappen = ett stopp bakåt (som ‹), på första stoppet avslutas rundturen. Sväljs alltid medan
+  // rundturen kör, så att den aldrig stänger Log flight eller byter flik bakom rundturens rygg.
+  useEffect(() => {
+    if (!active || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      const s = useTourStore.getState();
+      if (!s.active) return false;
+      if (s.phase === 'moving') return true;
+      if (s.stepIndex === 0) { s.stop(); useToastStore.getState().show(REPLAY_HINT); return true; }
+      s.prev();
+      return true;
+    });
+    return () => sub.remove();
+  }, [active]);
   // Med skärmläsare startar rundturen pausad: man går vidare själv med pilarna, i egen takt.
   useEffect(() => {
     if (!active) return;
@@ -262,8 +307,7 @@ export function TourHost() {
         {!moving ? (
           <Animated.View entering={FadeInDown.duration(320)} style={[styles.shadow, { left: 10, right: 10, bottom: Math.max(insets.bottom, 10) + 4 }]}>
             <View style={[styles.cardClip, { borderRadius: 30 }]}>
-              <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
-              <View style={[StyleSheet.absoluteFill, styles.cardTint]} />
+              <CardGlass intensity={40} />
               <ReadySheet mode={mode} title={step.title}
                 onBack={prev}
                 onExplore={() => { stop(); useToastStore.getState().show(REPLAY_HINT); }}
@@ -279,15 +323,19 @@ export function TourHost() {
     );
   }
 
-  // Det som lyser: bara rutor som faktiskt ligger på skärmen.
+  // Det som lyser: bara rutor som faktiskt ligger på skärmen, i överläggets koordinater (se frame).
+  const FW = frame?.w ?? W;
+  const FH = frame?.h ?? H;
+  const ox = frame?.x ?? 0;
+  const oy = frame?.y ?? 0;
   const rects = (step.spots ?? [])
-    .map((id) => ({ id, r: spotRects[id] }))
-    .filter((x): x is { id: string; r: SpotRect } => !!x.r && x.r.y + x.r.h > 0 && x.r.y < H && x.r.x + x.r.w > 0 && x.r.x < W);
-  const dimPath = `M0 0H${W}V${H}H0Z ${rects.map((x) => holePath(x.r)).join(' ')}`;
+    .map((id) => { const r = spotRects[id]; return { id, r: r ? { ...r, x: r.x - ox, y: r.y - oy } : undefined }; })
+    .filter((x): x is { id: string; r: SpotRect } => !!x.r && x.r.y + x.r.h > 0 && x.r.y < FH && x.r.x + x.r.w > 0 && x.r.x < FW);
+  const dimPath = `M0 0H${FW}V${FH}H0Z ${rects.map((x) => holePath(x.r)).join(' ')}`;
 
   // Kortet står längst ner, ovanför flikraden. Skulle det skymma det som lyser flyttas det högst upp.
   const bottomOffset = tabSpace + 12;
-  const cardTop = H - bottomOffset - cardH;
+  const cardTop = FH - bottomOffset - cardH;
   const main = rects.filter((x) => x.id !== 'fab');
   const onTop = main.some((x) => x.r.y + x.r.h > cardTop - 6 && x.r.y > insets.top + cardH + 20);
   const cardPos = onTop ? { top: insets.top + 8 } : { bottom: bottomOffset };
@@ -301,18 +349,18 @@ export function TourHost() {
   const menuItems = step.menu ? scanMenu(mode) : [];
   const menuH = menuItems.length * (PILL_H + PILL_GAP);
   const menuAbove = !!menuAnchor && menuAnchor.y - menuH >= insets.top + 8;
-  const menuLeft = !!menuAnchor && menuAnchor.x + menuAnchor.w / 2 <= W / 2;
+  const menuLeft = !!menuAnchor && menuAnchor.x + menuAnchor.w / 2 <= FW / 2;
   const hit = (x: number, y: number) => rects.some(({ r }) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      {/* Sväljer alla tryck. Ett tryck på det som lyser går vidare, precis som pilen. */}
+    <View ref={rootRef} collapsable={false} onLayout={measureRoot} style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      {/* Sväljer alla tryck. Ett tryck på det som lyser går vidare, precis som pilen (läget i överläggets koordinater). */}
       <Pressable style={StyleSheet.absoluteFill} accessible={false}
-        onPress={(e) => { if (!moving && hit(e.nativeEvent.pageX, e.nativeEvent.pageY)) next(); }} />
+        onPress={(e) => { if (!moving && hit(e.nativeEvent.locationX, e.nativeEvent.locationY)) next(); }} />
 
       {!moving ? (
         <Animated.View key={`dim-${stepIndex}`} entering={FadeIn.duration(260)} style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Svg width={W} height={H}>
+          <Svg width={FW} height={FH}>
             <Path d={dimPath} fill={rects.length ? DIM : 'rgba(4,10,20,0.28)'} fillRule="evenodd" />
             {rects.map(({ id, r }) => {
               const rad = Math.max(0, Math.min(r.r, r.w / 2, r.h / 2));
@@ -336,7 +384,7 @@ export function TourHost() {
           <View style={[styles.menuStack, {
             top: menuAbove ? menuAnchor.y - menuH : menuAnchor.y + menuAnchor.h + PILL_GAP,
             alignItems: menuLeft ? 'flex-start' : 'flex-end',
-            ...(menuLeft ? { left: menuAnchor.x } : { right: W - menuAnchor.x - menuAnchor.w }),
+            ...(menuLeft ? { left: menuAnchor.x } : { right: FW - menuAnchor.x - menuAnchor.w }),
           }]}>
             {menuItems.map((o, i) => {
               const order = menuAbove ? menuItems.length - 1 - i : i; // närmast knappen först
@@ -356,8 +404,7 @@ export function TourHost() {
         <Animated.View entering={FadeIn.duration(240)} layout={LinearTransition.duration(300)} style={[styles.shadow, styles.cardSide, cardPos]}
           onLayout={(e) => { const h = e.nativeEvent.layout.height; if (Math.abs(h - cardH) > 2) setCardH(h); }}>
           <View style={styles.cardClip}>
-            <BlurView intensity={36} tint="dark" style={StyleSheet.absoluteFill} />
-            <View style={[StyleSheet.absoluteFill, styles.cardTint]} />
+            <CardGlass intensity={36} />
             <View style={styles.cardInner}>
               <View style={styles.topRow}>
                 <Segments stop={step.stop} fillStyle={fillStyle} />
@@ -439,7 +486,17 @@ function ReadySheet({ mode, title, onGo, onExplore, onBack }: {
       try {
         const [paper, hours] = await Promise.all([getSetting('onboarding_paper').catch(() => ''), getSetting('onboarding_hours').catch(() => '')]);
         const hasHours = !!hours && hours !== 'Just starting';
-        if (mode === 'drone') {
+        if (mode === 'crew') {
+          // Crew: onboardingen sparar var timmarna finns som onboarding_source 'crew:digital' (en fil) eller 'crew:start'.
+          const [rows, fleet, src] = await Promise.all([getCrewFlights(), getCrewAircraft().catch(() => []), getSetting('onboarding_source').catch(() => '')]);
+          const real = rows.some((f) => f.source !== 'backfill');
+          list = [
+            ...(src === 'crew:digital' && !real ? [{ key: 'import', label: 'Bring in your hours', sub: 'Import your CSV or Excel file, Flygtidsuppföljning too. Your totals and profiles fill in at once.', cta: 'Import a file', go: '/crew-import', done: false }] : []),
+            { key: 'flight', label: 'Log your first flight', sub: 'Tap the B, spin in the time, tap your seat and what you did, and save.', cta: 'Log a flight', go: '/crew-flight/add', done: rows.some((f) => f.source === 'manual') },
+            { key: 'fleet', label: 'Add your helicopters', sub: 'Add the types you crew once, then pick them with one tap every time you log.', cta: 'Open Fleet', go: '/(tabs)/crew-log?view=fleet', done: fleet.length > 0 },
+            { key: 'backfill', label: 'Add your earlier hours', sub: 'Enter your totals from before Blades, so your crew time and rounds are complete.', cta: 'Backfill hours', go: '/crew-backfill', done: rows.some((f) => f.source === 'backfill') },
+          ];
+        } else if (mode === 'drone') {
           const [drones, fc, books] = await Promise.all([listDrones(), getDroneFlightCount(), listDigitalBooks('drone')]);
           list = [
             { key: 'fleet', label: 'Add your drones', sub: 'Register what you fly once, then pick it with one tap every time you log.', cta: 'Add a drone', go: '/settings/drones', done: drones.length > 0 },
