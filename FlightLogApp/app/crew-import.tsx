@@ -11,7 +11,7 @@
 // som bryter filens ordning (troligen felskrivna) får ett förslag, kapade tider och flikarnas egna summor visas, och
 // timmar före filen ("Från <år>", "Brought forward") kan läggas till som tidigare erfarenhet (backfill).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, StyleSheet, Animated, Easing } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, StyleSheet, Animated, Easing, Platform } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -501,7 +501,7 @@ export default function CrewImportScreen() {
   ) : null;
 
   return (
-    <View style={{ flex: 1, backgroundColor: Colors.background }}>
+    <View style={{ flex: 1, backgroundColor: Colors.background, paddingTop: Platform.OS === 'android' ? insets.top : 0 }}>
       {/* Toppen: bara ✕ (modalen har ingen egen rubrikrad) */}
       <View style={{ height: 52, justifyContent: 'center', paddingHorizontal: 12 }}>
         <TouchableOpacity onPress={close} hitSlop={12} style={{ width: 40, height: 40, justifyContent: 'center' }} accessibilityLabel="Close">

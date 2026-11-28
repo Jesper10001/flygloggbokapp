@@ -19,6 +19,7 @@ import {
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { useAndroidTopInset } from '../../hooks/useAndroidTopInset';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '../../constants/colors';
 import { SlideToggle } from '../../components/logflight/SlideToggle';
@@ -149,6 +150,7 @@ function CenterStepper({ value, onChange, tint }: { value: number; onChange: (v:
 
 export default function CrewLogFlightScreen() {
   const router = useRouter();
+  const topInset = useAndroidTopInset(); // Android: under statusraden
   const params = useLocalSearchParams<{ id?: string }>();
   const editId = params.id ? Number(params.id) : null;
   const reload = useCrewFlightStore((s) => s.load);
@@ -353,7 +355,7 @@ export default function CrewLogFlightScreen() {
   );
 
   return (
-    <KeyboardAvoidingView style={st.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={[st.container, { paddingTop: topInset }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {/* Rubrik (= pilotens customHeader) */}
       <TouchableOpacity style={st.customHeader} onPress={() => setShowDate(true)} activeOpacity={0.8}>
         <TouchableOpacity style={st.headerClose} onPress={() => router.back()} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} accessibilityLabel="Close">

@@ -8,3 +8,6 @@ import { Platform } from 'react-native';
 export const CREW_ONLY = Platform.OS === 'android';
 /** Kartorna (Global map, flygplatssökningen, bankartan på vädersidan) är låsta tills Google Maps-nyckeln finns. */
 export const MAPS_LOCKED = Platform.OS === 'android';
+/** Låset heter Face ID på iPhone; på Android är det fingeravtryck eller ansiktsupplåsning (2026-11-28). */
+export const BIOMETRIC = Platform.OS === 'android' ? 'fingerprint or face unlock' : 'Face ID';
+export const BIOMETRIC_TITLE = Platform.OS === 'android' ? 'Fingerprint or face unlock' : 'Face ID';

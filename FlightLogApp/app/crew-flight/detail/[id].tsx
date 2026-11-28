@@ -3,7 +3,7 @@
 // grupperade i kort. Bara fält med data visas. Läser bara crew_flights (ingen pilot- eller drönardata);
 // platsen är fritext och visas som den skrevs.
 import { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Alert, Image } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Alert, Image, Platform } from 'react-native';
 import { FlightVideo } from '../../../components/FlightVideo';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -99,7 +99,7 @@ export default function CrewFlightDetailScreen() {
   ];
 
   return (
-    <View style={{ flex: 1, backgroundColor: Colors.background }}>
+    <View style={{ flex: 1, backgroundColor: Colors.background, paddingTop: Platform.OS === 'android' ? insets.top : 0 }}>
       <View style={{ paddingTop: 12, paddingHorizontal: 16, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: Colors.separator }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <TouchableOpacity onPress={() => router.back()} activeOpacity={0.7} accessibilityLabel="Back"

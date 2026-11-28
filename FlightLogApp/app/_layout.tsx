@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, Linking, ActivityIndicator, AppState, Image, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, Linking, ActivityIndicator, AppState, Image, Alert, Platform } from 'react-native';
 import { Stack, useRouter, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
@@ -148,6 +148,14 @@ export default function RootLayout() {
           DSEG7Classic: require('../assets/fonts/DSEG7Classic-Bold.ttf'),
           ChakraPetch: require('../assets/fonts/ChakraPetch-SemiBold.ttf'),
           'ChakraPetch-SemiBold': require('../assets/fonts/ChakraPetch-SemiBold.ttf'),
+          // Android (2026-11-28): Georgia, Menlo och Courier New finns bara på iPhone; utan dem blir rubriker och
+          // siffror vanlig Roboto. Appens egna typsnitt registreras under samma namn, bara på Android, så att samma
+          // stilar (fontFamily: 'Georgia' / 'Menlo') ger serif och mono även där. iPhone använder systemets.
+          ...(Platform.OS === 'android' ? {
+            Georgia: require('../assets/fonts/Fraunces-Variable.ttf'),
+            Menlo: require('../assets/fonts/JetBrainsMono-Variable.ttf'),
+            'Courier New': require('../assets/fonts/JetBrainsMono-Variable.ttf'),
+          } : {}),
         }).catch(() => { /* fonter ej kritiska – fall back till system */ });
         setFontsLoaded(true);
 

@@ -155,7 +155,12 @@ export const useVersionStore = create<VersionState>((set, get) => ({
     const forceUpdate = proxyForce || compareVersions(currentVersion, proxyMin) < 0;
 
     const parsed = parseReleaseNotes(storeVersion ? storeNotes : proxyNotes);
-    set({ updateAvailable, forceUpdate, latestVersion, storeUrl, releaseNotes: parsed.notes, releaseNotesMore: parsed.more, news, lastChecked: now });
+    // Android-filen (lokal APK utanför Google Play, 2026-11-28): det finns ingen butik att uppdatera från, så
+    // "Update available" och "Update required" (som pekar på App Store) visas aldrig där. Nytt kommer som EAS Update
+    // eller en ny APK; nyheterna (news) visas som vanligt.
+    const storeless = Platform.OS === 'android';
+    set({ updateAvailable: storeless ? false : updateAvailable, forceUpdate: storeless ? false : forceUpdate, latestVersion, storeUrl,
+      releaseNotes: parsed.notes, releaseNotesMore: parsed.more, news, lastChecked: now });
   },
 }));
 

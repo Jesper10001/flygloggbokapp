@@ -21,6 +21,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { Colors } from '../constants/colors';
 import { formatCoord } from '../utils/coords';
 import { shareFileAsync } from '../services/shareFile';
+import { useAndroidTopInset, useAndroidBottomInset } from '../hooks/useAndroidTopInset';
 
 const MONO = 'JetBrainsMono';
 type Opt = [string, string];
@@ -70,6 +71,8 @@ export default function NineLineScreen() {
   const [s, setS] = useState<S>(blank);
   const [received, setReceived] = useState(() => new Date());
   const [readBack, setReadBack] = useState(false);
+  const topInset = useAndroidTopInset();       // Android: under statusraden
+  const bottomInset = useAndroidBottomInset(); // Android: ovanför gestfältet
   const [active, setActive] = useState(0);   // raden som är öppen (−1 = ingen)
   const advTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (advTimer.current) clearTimeout(advTimer.current); }, []);
@@ -269,7 +272,7 @@ export default function NineLineScreen() {
   };
 
   const footer = (
-    <View style={st.foot}>
+    <View style={[st.foot, bottomInset ? { paddingBottom: 14 + bottomInset } : null]}>
       <TouchableOpacity style={[st.fBtn, readBack && { opacity: 0.45 }]} disabled={readBack} onPress={() => { tap(); setReadBack(true); }} activeOpacity={0.85}>
         <Ionicons name="list" size={17} color={Colors.textPrimary} /><Text style={st.fTxt}>Read back</Text>
       </TouchableOpacity>
@@ -284,7 +287,7 @@ export default function NineLineScreen() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: Colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={st.head}>
+      <View style={[st.head, topInset ? { paddingTop: 10 + topInset } : null]}>
         {readBack ? (
           <TouchableOpacity onPress={() => setReadBack(false)} hitSlop={10} style={st.headSide}><Text style={st.headLink}>‹ Edit</Text></TouchableOpacity>
         ) : (

@@ -40,7 +40,7 @@ import { useAppLockStore } from '../../store/appLockStore';
 import { useAiConsentStore } from '../../store/aiConsentStore';
 import { requestAiConsent } from '../../services/aiConsent';
 import { useCrewLang } from '../../utils/crewLang';
-import { CREW_ONLY } from '../../constants/crewOnly';
+import { CREW_ONLY, BIOMETRIC, BIOMETRIC_TITLE } from '../../constants/crewOnly';
 
 type Section = 'logbook' | 'import' | 'export' | 'app' | 'about';
 
@@ -111,7 +111,7 @@ export default function CrewSettingsScreen() {
 
   // ── Security (= pilotens) ──
   const toggleAppLock = async (next: boolean) => {
-    if (next && !appLockAvailable) { Alert.alert('Face ID unavailable', 'Set up Face ID or Touch ID for your device, then try again.'); return; }
+    if (next && !appLockAvailable) { Alert.alert(`${BIOMETRIC_TITLE} unavailable`, CREW_ONLY ? 'Set up a fingerprint or face unlock on your device, then try again.' : 'Set up Face ID or Touch ID for your device, then try again.'); return; }
     await useAppLockStore.getState().setEnabled(next);
   };
   const aiConsent = useAiConsentStore((s) => s.consent);
@@ -282,8 +282,8 @@ export default function CrewSettingsScreen() {
       </View>
       {expanded === 'app' && (
         <Card backgroundColor="transparent" borderColor="transparent">
-          <Row icon="finger-print-outline" iconColor={Colors.primary} title="Require Face ID to open"
-            subtitle={appLockAvailable ? (appLockEnabled ? 'On · Face ID required to open the app' : 'Off') : 'Set up Face ID / Touch ID to enable'}
+          <Row icon="finger-print-outline" iconColor={Colors.primary} title={`Require ${BIOMETRIC} to open`}
+            subtitle={appLockAvailable ? (appLockEnabled ? `On · ${BIOMETRIC} required to open the app` : 'Off') : (CREW_ONLY ? 'Set up a fingerprint or face unlock to enable' : 'Set up Face ID / Touch ID to enable')}
             right={<Switch value={appLockEnabled} disabled={!appLockAvailable} onValueChange={toggleAppLock} trackColor={{ false: Colors.elevated, true: Colors.primary }} />}
             pressable={false} separatorColor={Colors.background} />
           <Row icon="location-outline" iconColor={Colors.primary} title="Allow app to show my position"

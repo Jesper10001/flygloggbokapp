@@ -5,7 +5,7 @@
 // de ser likadana ut i hela appen.
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { View, Text, Pressable, StyleSheet, Modal, useWindowDimensions, type ViewStyle, type StyleProp, TouchableOpacity } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Modal, useWindowDimensions, Platform, type ViewStyle, type StyleProp, TouchableOpacity } from 'react-native';
 import { useShareSheetStore } from '../services/shareFile';
 import { useMapScreenStore } from '../store/mapScreenStore';
 import { useSystemAlertStore } from '../services/alertGuard';
@@ -30,8 +30,9 @@ export function GlassSurface({ radius = DIALOG_RADIUS }: { radius?: number }) {
   return (
     <>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}>
-        <BlurView tint="systemThickMaterialDark" intensity={95} style={StyleSheet.absoluteFill} />
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(12,26,48,0.6)' }]} />
+        {/* Android: ingen systemblur → nästan täckande navy (2026-11-28) */}
+        {Platform.OS === 'android' ? null : <BlurView tint="systemThickMaterialDark" intensity={95} style={StyleSheet.absoluteFill} />}
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: Platform.OS === 'android' ? 'rgba(15,30,58,0.97)' : 'rgba(12,26,48,0.6)' }]} />
       </View>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.16)' }]} />
     </>

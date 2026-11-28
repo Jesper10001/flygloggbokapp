@@ -112,7 +112,7 @@ export default function CrewBackfillScreen() {
   const anyAdded = !!bf && Object.values(bf).some((x) => x > 0);
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: Colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: Colors.background, paddingTop: Platform.OS === 'android' ? insets.top : 0 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={{ height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 }}>
         <TouchableOpacity onPress={() => router.back()} hitSlop={12} style={{ width: 40, height: 40, justifyContent: 'center' }} accessibilityLabel="Close">
           <Ionicons name="close" size={24} color={Colors.textSecondary} />

@@ -3,7 +3,7 @@
 // native-modulen → systemets blur (expo-blur). Aktiv flik markeras med en ljus kapsel som glider mellan flikarna.
 // Flikskärmarnas rullistor lägger useTabBarSpace() i botten, så sista raden går att rulla fram ovanför baren.
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
-import { View, Text, Pressable, StyleSheet, type LayoutChangeEvent } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Platform, type LayoutChangeEvent } from 'react-native';
 import type { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
@@ -44,6 +44,15 @@ function GlassSurface() {
     return (
       <GlassView pointerEvents="none" glassEffectStyle="regular" colorScheme="dark" tintColor="rgba(10,22,40,0.32)"
         style={[StyleSheet.absoluteFill, { borderRadius: RADIUS }]} />
+    );
+  }
+  // Android (2026-11-28): expo-blur ritar ingen riktig blur där och systemets material-toner finns inte, så kapseln
+  // blir ett mörkt, nästan täckande glas i appens navy (samma känsla som på iPhone, texten alltid läsbar).
+  if (Platform.OS === 'android') {
+    return (
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.fallbackClip, { backgroundColor: 'rgba(15,30,58,0.94)' }]}>
+        <View style={[StyleSheet.absoluteFill, s.fallbackEdge]} />
+      </View>
     );
   }
   return (

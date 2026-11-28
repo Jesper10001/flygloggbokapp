@@ -1,3 +1,4 @@
+import { BIOMETRIC } from '../constants/crewOnly';
 import { useEffect, useRef } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Image, AppState, type AppStateStatus } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -34,7 +35,7 @@ export function AppLockGate() {
       <Image source={require('../assets/logo-splashscreen.png')} style={s.logo} resizeMode="contain" />
       <View style={s.badge}><Ionicons name="lock-closed" size={22} color={Colors.primary} /></View>
       <Text style={s.title}>Blades is locked</Text>
-      <Text style={s.sub}>Unlock with Face ID to continue.</Text>
+      <Text style={s.sub}>Unlock with {BIOMETRIC} to continue.</Text>
       <TouchableOpacity style={s.btn} onPress={() => { if (!prompting.current) { prompting.current = true; authenticate().finally(() => { prompting.current = false; }); } }} activeOpacity={0.85}>
         <Ionicons name="finger-print" size={18} color={Colors.textInverse} />
         <Text style={s.btnText}>Unlock</Text>
