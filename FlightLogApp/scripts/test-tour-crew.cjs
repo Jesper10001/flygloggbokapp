@@ -47,6 +47,7 @@ ok('alla flikar är crew-flikar', crew.every((s) => s.tab.startsWith('/(tabs)/cr
 ok('unika nycklar', new Set(crew.map((s) => s.key)).size === crew.length);
 ok('varje kort med text har en rubrik och högst 160 tecken', crew.filter((s) => !s.final && !s.logDemo).every((s) => s.title && s.body && s.body.length <= 160),
   crew.filter((s) => s.body && s.body.length > 160).map((s) => `${s.key}: ${s.body.length}`).join(', '));
+ok('säger flight time, aldrig "crew time" eller "you crew" (besättningen flyger också)', crew.every((s) => !/crew time|you crew/i.test(`${s.title} ${s.body}`)));
 ok('inga ord som bara gäller piloten (scan, ACARS, Book, PDF)', crew.every((s) => !/\b(scan|ACARS|PDF|Book lays)\b/i.test(`${s.title} ${s.body}`)));
 
 console.log('2. Ljuspunkterna finns i skärmarna');
@@ -62,6 +63,8 @@ ok('Log flight-raden rullas fram för båda knapparna', read('app/(tabs)/crew-da
 ok('Insights rullar fram totalerna och profilerna', /useTourScrollTo\('insights-top'/.test(src) && /useTourScrollTo\('crew-profiles'/.test(src));
 ok('Settings: rundturen kan öppna Import igen (nonce)', read('app/(tabs)/crew-settings.tsx').includes('[expand, expandNonce]'));
 ok('Logbook läser ?view=list|fleet', read('components/crew/CrewLogbook.tsx').includes("params.view === 'list' || params.view === 'fleet'"));
+ok('Insights och nästa steg säger flight time', read('components/crew/CrewInsights.tsx').includes('TOTAL FLIGHT TIME') && !/crew time|you crew/i.test(read('components/TourHost.tsx')));
+ok('dashboarden har bara WORKLOAD (ingen CREW-etikett)', !read('app/(tabs)/crew-dashboard.tsx').includes('>CREW</Text>'));
 ok('Settings har knappen för rundturen', read('app/(tabs)/crew-settings.tsx').includes("beginTour('crew')"));
 ok('dashboarden frågar efter onboarding', read('app/(tabs)/crew-dashboard.tsx').includes("maybeStartIntroTour('crew')"));
 ok('onboardingen (crew) sätter frågan', read('components/onboarding/NewOnboarding.tsx').includes("markIntroTourPending('crew')"));

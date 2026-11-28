@@ -258,7 +258,7 @@ export default function CrewSettingsScreen() {
       {expanded === 'import' && (
         <View>
         <Card backgroundColor="transparent" borderColor="transparent">
-          <Row icon="document-attach-outline" iconColor={Colors.primary} title="Import CSV or Excel" subtitle="Your crew hours, also Flygtidsuppföljning"
+          <Row icon="document-attach-outline" iconColor={Colors.primary} title="Import CSV or Excel" subtitle="Your flight hours, also Flygtidsuppföljning"
             onClick={() => router.push('/crew-import' as any)} separatorColor={Colors.background} />
           <Row icon="create-outline" iconColor={Colors.primary} title="Backfill missing hours" subtitle="Hours from before your first flight"
             onClick={() => router.push('/crew-backfill' as any)} separatorColor={Colors.background} />

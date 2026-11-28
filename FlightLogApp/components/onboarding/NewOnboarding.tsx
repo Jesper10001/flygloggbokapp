@@ -299,7 +299,7 @@ export default function NewOnboarding({ preview = false, crewOnly = false }: { p
               {crewOnly ? (
                 <Image source={LOCKUP} style={{ width: 150, height: 34, marginBottom: 40 }} resizeMode="contain" accessibilityLabel="Blades" />
               ) : null}
-              <Text style={s.h1}>{crew ? 'Where are your crew hours today?' : 'Where are your hours today?'}</Text>
+              <Text style={s.h1}>{crew ? 'Where are your flight hours today?' : 'Where are your hours today?'}</Text>
               <Text style={s.sub}>Blades brings them in, so your totals are right from the first day.</Text>
               {crew ? (
                 <View style={{ gap: 10, marginTop: 22 }}>

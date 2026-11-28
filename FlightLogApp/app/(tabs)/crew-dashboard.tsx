@@ -167,9 +167,9 @@ export default function CrewDashboardScreen() {
           : wxMissed ? <WxNotFoundRow accent={accent} />
           : null}
         <View style={s.telGaugeHeader}>
+          {/* Bara WORKLOAD, som pilotens dashboard (CREW-etiketten borttagen 2026-11-28) */}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Text style={s.telGaugeLabel}>WORKLOAD</Text>
-            <Text style={[s.telGaugeLabel, { color: Colors.gold }]}>CREW</Text>
           </View>
           {!wx && !wxLoading && !wxMissed && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>

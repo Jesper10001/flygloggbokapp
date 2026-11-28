@@ -493,8 +493,8 @@ function ReadySheet({ mode, title, onGo, onExplore, onBack }: {
           list = [
             ...(src === 'crew:digital' && !real ? [{ key: 'import', label: 'Bring in your hours', sub: 'Import your CSV or Excel file, Flygtidsuppföljning too. Your totals and profiles fill in at once.', cta: 'Import a file', go: '/crew-import', done: false }] : []),
             { key: 'flight', label: 'Log your first flight', sub: 'Tap the B, spin in the time, tap your seat and what you did, and save.', cta: 'Log a flight', go: '/crew-flight/add', done: rows.some((f) => f.source === 'manual') },
-            { key: 'fleet', label: 'Add your helicopters', sub: 'Add the types you crew once, then pick them with one tap every time you log.', cta: 'Open Fleet', go: '/(tabs)/crew-log?view=fleet', done: fleet.length > 0 },
-            { key: 'backfill', label: 'Add your earlier hours', sub: 'Enter your totals from before Blades, so your crew time and rounds are complete.', cta: 'Backfill hours', go: '/crew-backfill', done: rows.some((f) => f.source === 'backfill') },
+            { key: 'fleet', label: 'Add your helicopters', sub: 'Add the types you fly once, then pick them with one tap every time you log.', cta: 'Open Fleet', go: '/(tabs)/crew-log?view=fleet', done: fleet.length > 0 },
+            { key: 'backfill', label: 'Add your earlier hours', sub: 'Enter your totals from before Blades, so your flight time and rounds are complete.', cta: 'Backfill hours', go: '/crew-backfill', done: rows.some((f) => f.source === 'backfill') },
           ];
         } else if (mode === 'drone') {
           const [drones, fc, books] = await Promise.all([listDrones(), getDroneFlightCount(), listDigitalBooks('drone')]);

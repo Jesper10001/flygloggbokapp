@@ -10,6 +10,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### What's New
 
+- Improved: Crew mode says flight time instead of crew time, since crew fly too.
 - New: Blades introduction for crew. A 90-second tour that plays by itself: logging an example night flight, the 9-line, your logbook, Fleet, Insights and your profiles, and bringing in the hours you already have.
 - Improved: Crew Insights groups your profiles into time, cycles and rounds fired, with a dot that shows how long ago you last did each one.
 - Improved: The 9-line MEDEVAC opens one line at a time with big buttons and moves on by itself when a line has one answer.
@@ -71,6 +72,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- 2026-11-28: Crew säger flight time i stället för crew time (användarbeslut: besättningen flyger också). Insights TOTAL FLIGHT TIME; dashboardens WORKLOAD utan CREW-etiketten (som pilotens); rundtur: "Your total flight time" och "Every helicopter you fly"; nästa steg "types you fly"/"flight time"; import, Settings och onboarding "flight hours" i stället för "crew hours". test-tour-crew kontrollerar orden.
 - **Blades introduction för crew (2026-11-28).** Samma rundtur som pilot och drönare, sju stopp, ca 90 s, spelas upp själv (paus, bakåt, framåt):
   1. Dashboarden (WORKLOAD, total, i år, 14 d).
   2. Log a flight (B:et och Log flight), 9-line MEDEVAC och ett exempelpass i crew-Log flight: tidshjulet snurras till 2:10, Night och 80 % NVG, Exercise, helikopter och säte RIGHT, dörrskytte 200 skott som del av passet, två landningar i mörker, Save.

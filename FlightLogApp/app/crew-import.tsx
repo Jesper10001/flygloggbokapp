@@ -41,7 +41,7 @@ const T: ReportTheme = {
   accent: Colors.primary, success: Colors.success, warning: Colors.warning, danger: Colors.danger, onAccent: Colors.textInverse,
 };
 const HOW_IT_WORKS = [
-  { t: 'Pick your file', d: 'A CSV or an Excel workbook with your crew hours, in any layout. Every tab is read, also when the tabs have different columns.' },
+  { t: 'Pick your file', d: 'A CSV or an Excel workbook with your flight hours, in any layout. Every tab is read, also when the tabs have different columns.' },
   { t: 'AI recognises the layout', d: 'Claude looks at a small sample and works out the dates, times, aircraft, kind of flight, rounds, crew and summary rows. Every flight is then read on your device. Known templates like Flygtidsuppföljning are recognised on your device without coins.' },
   { t: 'Review before saving', d: 'You see the flights, hours and anything to check first: tab totals, odd dates, times longer than the flight. Nothing is saved until you tap Save.' },
 ];
@@ -528,7 +528,7 @@ export default function CrewImportScreen() {
           <>
             <View style={{ gap: 4, marginBottom: 2 }}>
               <Text style={st.title}>Import crew logbook</Text>
-              <Text style={st.subtitle}>Bring the crew hours you already have, from any spreadsheet. Your totals are right from the first day.</Text>
+              <Text style={st.subtitle}>Bring the flight hours you already have, from any spreadsheet. Your totals are right from the first day.</Text>
             </View>
             {/* Uppladdningskortet: hela kortet är tryckytan (= pilotimporten) */}
             <TouchableOpacity style={st.uploadCard} onPress={pick} disabled={overlay !== 'hidden'} activeOpacity={0.9}>

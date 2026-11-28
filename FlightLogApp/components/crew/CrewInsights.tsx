@@ -83,7 +83,8 @@ export function CrewInsights() {
   return (
     <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ padding: 12, paddingBottom: tabSpace + 40, gap: 16 }}>
       <View onLayout={onTopLayout}>
-        <HeroTotals data={S} title="TOTAL CREW TIME" />
+        {/* Flight time, inte crew time: besättningen flyger också (2026-11-28). */}
+        <HeroTotals data={S} title="TOTAL FLIGHT TIME" />
         <TourSpot id="insights-top" radius={20} inset={5} />
       </View>
       <CrewHoursBank />
