@@ -40,6 +40,18 @@ import { crewDateLabel } from './CrewLatestFlightCard';
 type LogView = 'list' | 'fleet';
 const OPTIONS: ToggleOption<LogView>[] = [{ key: 'list', icon: 'list' }, { key: 'fleet', icon: 'grid-outline' }];
 const FILTERS: [string, string][] = [['all', 'All'], ['nvg', 'NVG'], ['night', 'Night'], ['formation', 'Formation'], ['shooting', 'Fire'], ['rope', 'Rope'], ['winch', 'Winch'], ['dustoff', 'Dust off'], ['cargo', 'Cargo'], ['training', 'Training']];
+/** Vilka flygningar varje filterchip visar. Bara chips med minst en flygning visas (användarbeslut 2026-11-28). */
+const FILTER_TEST: Record<string, (f: CrewFlight) => boolean> = {
+  nvg: (f) => f.nvg > 0,
+  night: (f) => f.night > 0,
+  formation: (f) => !!f.formation,
+  shooting: (f) => f.marksman_rounds > 0 || f.live_rounds > 0,
+  rope: (f) => f.rappels > 0 || f.fast_ropes > 0 || (f.ladders || 0) > 0 || (f.fries || 0) > 0,
+  winch: (f) => f.hoist_operator > 0 || f.hoist_swimmer > 0,
+  dustoff: (f) => f.casevac > 0 || f.medevac > 0,
+  cargo: (f) => f.sling_loads > 0 || f.bambi_drops > 0,
+  training: (f) => !!f.training,
+};
 
 export function CrewLogbook() {
   const accent = Colors.primary;
@@ -59,18 +71,20 @@ function CrewList({ headerRight }: { headerRight: React.ReactNode }) {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('all');
 
+  // Bara filter som har minst en flygning; "All" bara när det finns något annat att välja. Försvinner det valda
+  // filtrets sista flygning (raderad, ändrad) går listan tillbaka till All.
+  const chips = useMemo(() => {
+    const has = FILTERS.filter(([k]) => k !== 'all' && flights.some(FILTER_TEST[k]));
+    return has.length ? [FILTERS[0], ...has] : [];
+  }, [flights]);
+  useEffect(() => {
+    if (filter !== 'all' && !chips.some(([k]) => k === filter)) setFilter('all');
+  }, [chips, filter]);
   const filtered = useMemo(() => {
     const ql = q.trim().toLowerCase();
+    const test = filter === 'all' ? null : FILTER_TEST[filter];
     return flights.filter((f) => {
-      if (filter === 'nvg' && !(f.nvg > 0)) return false;
-      if (filter === 'night' && !(f.night > 0)) return false;
-      if (filter === 'formation' && !f.formation) return false;
-      if (filter === 'shooting' && !(f.marksman_rounds > 0 || f.live_rounds > 0)) return false;
-      if (filter === 'rope' && !(f.rappels > 0 || f.fast_ropes > 0 || (f.ladders || 0) > 0 || (f.fries || 0) > 0)) return false;
-      if (filter === 'winch' && !(f.hoist_operator > 0 || f.hoist_swimmer > 0)) return false;
-      if (filter === 'dustoff' && !(f.casevac > 0 || f.medevac > 0)) return false;
-      if (filter === 'cargo' && !(f.sling_loads > 0 || f.bambi_drops > 0)) return false;
-      if (filter === 'training' && !f.training) return false;
+      if (test && !test(f)) return false;
       if (ql) {
         const hay = `${f.aircraft_type} ${f.registration} ${f.role} ${f.seat} ${f.remarks} ${parseCrew(f.crew).map((m) => m.name).join(' ')}`.toLowerCase();
         if (!hay.includes(ql)) return false;
@@ -95,8 +109,8 @@ function CrewList({ headerRight }: { headerRight: React.ReactNode }) {
             autoCapitalize="characters" style={{ flex: 1, color: Colors.textPrimary, fontSize: 13.5, padding: 0 }} />
           {q ? <TouchableOpacity onPress={() => setQ('')}><Ionicons name="close" size={15} color={Colors.textMuted} /></TouchableOpacity> : null}
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginTop: 10 }}>
-          {FILTERS.map(([k, label]) => {
+        {chips.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginTop: 10 }}>
+          {chips.map(([k, label]) => {
             const sel = filter === k;
             return (
               <TouchableOpacity key={k} onPress={() => setFilter(k)} activeOpacity={0.8}
@@ -105,7 +119,7 @@ function CrewList({ headerRight }: { headerRight: React.ReactNode }) {
               </TouchableOpacity>
             );
           })}
-        </ScrollView>
+        </ScrollView> : null}
       </View>
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: tabSpace + 28 }} keyboardShouldPersistTaps="handled">

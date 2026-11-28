@@ -1,13 +1,16 @@
 // 9-line MEDEVAC för crew-läget (2026-11-26, design i artifact "Crew 9-line"): ta emot en MEDEVAC-begäran rad för
 // rad medan den läses upp. Knappen 9-LINE till vänster om Log flight på crew-dashboarden öppnar skärmen.
-//   · De nio raderna i formatkortets ordning, snabbval där formatet har bokstäver, räknare för antal.
+//   · Rad för rad (design B, användarbeslut 2026-11-28, artifact PnabGdrVdr2UZq7TNSBeSD): de nio raderna i ett kort,
+//     en rad öppen i taget med stora knappar och hela namnen, övriga stängda med sitt svar. Rader med ett svar
+//     (säkerhet, märkning, None på utrustning) går vidare själva; räknarraderna har Next. Tryck = +1, minus = −1.
+//     Pyro/Smoke på rad 7 ger färgknappar i stället för fritext.
 //   · Combat / Peacetime på rad 6: i fredstid blir rad 6 skador i fritext och rad 9 terrängen i fritext.
 //   · Read back: svaren rad för rad i radioformat; varje rad kan skrivas om (EDITED, ↺ återställer).
 //   · Save sparar bilden i Bilder, Share öppnar delningsrutan. Bilden = formatkortet med svaren i grönt
 //     (NineLineCard nedan, fångas med react-native-view-shot).
 // Inget sparas i appen: när skärmen stängs är 9-linen borta (bara den sparade/delade bilden finns kvar).
-import { useMemo, useRef, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Platform, KeyboardAvoidingView, Alert, ActivityIndicator } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Platform, KeyboardAvoidingView, Alert, ActivityIndicator, type TextInputProps } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -25,12 +28,15 @@ const PREC: Opt[] = [['A', 'Urgent'], ['B', 'Urgent Surgical'], ['C', 'Priority'
 const EQUIP: Opt[] = [['A', 'None'], ['B', 'Hoist'], ['C', 'Extraction equipment'], ['D', 'Ventilator']];
 const PTYPE: Opt[] = [['A', 'Litter'], ['B', 'Ambulatory']];
 const SEC: Opt[] = [['N', 'No enemy troops in area'], ['P', 'Possible enemy troops in area (approach with caution)'], ['E', 'Enemy troops in area (approach with caution)'], ['X', 'Enemy troops in area (armed escort required)']];
-const SEC_SHORT: Record<string, string> = { N: 'No enemy', P: 'Possible enemy', E: 'Enemy, caution', X: 'Armed escort' };
 const MARK: Opt[] = [['A', 'Panels'], ['B', 'Pyrotechnic signal'], ['C', 'Smoke signal'], ['D', 'None'], ['E', 'Other']];
-const MARK_SHORT: Record<string, string> = { A: 'Panels', B: 'Pyro', C: 'Smoke', D: 'None', E: 'Other' };
 const NAT: Opt[] = [['A', 'Coalition military'], ['B', 'Coalition civilian'], ['C', 'Non-coalition military'], ['D', 'Non-coalition civilian'], ['E', 'EPW (Enemy Prisoner of War)']];
-const NAT_SHORT: Record<string, string> = { A: 'Coal. mil', B: 'Coal. civ', C: 'Non-coal. mil', D: 'Non-coal. civ', E: 'EPW' };
 const NBC: Opt[] = [['N', 'Nuclear'], ['B', 'Biological'], ['C', 'Chemical']];
+// Knapparnas texter när raden är öppen (formatkortets texter står kvar i bilden ovan).
+const SEC_TILE: Opt[] = [['N', 'No enemy troops'], ['P', 'Possible enemy, caution'], ['E', 'Enemy, caution'], ['X', 'Enemy, armed escort']];
+const MARK_TILE: Opt[] = [['A', 'Panels'], ['B', 'Pyrotechnic'], ['C', 'Smoke'], ['D', 'None'], ['E', 'Other']];
+const NAT_TILE: Opt[] = [['A', 'Coalition military'], ['B', 'Coalition civilian'], ['C', 'Non-coalition military'], ['D', 'Non-coalition civilian'], ['E', 'EPW']];
+const MARK_COLORS: [string, string][] = [['RED', '#FF4D6A'], ['GREEN', '#2FBF71'], ['YELLOW', '#FFD23F'], ['VIOLET', '#9B8CFF'], ['WHITE', '#FFFFFF']];
+const rowsOf = <T,>(xs: T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, r) => xs.slice(r * n, r * n + n));
 const TITLES = ['Location of the pick-up site', 'Radio frequency, call sign, and suffix', 'Number of patients by precedence:', 'Special equipment required:',
   'Number of patients:', 'Security at pick-up site:', 'Method of marking pick-up site:', 'Patient nationality and status:', 'NBC Contamination:'];
 const TITLES_PEACE: Record<number, string> = { 5: 'Number and types of wounds, injuries, and illnesses:', 8: 'Terrain description of pick-up site:' };
@@ -64,6 +70,12 @@ export default function NineLineScreen() {
   const [s, setS] = useState<S>(blank);
   const [received, setReceived] = useState(() => new Date());
   const [readBack, setReadBack] = useState(false);
+  const [active, setActive] = useState(0);   // raden som är öppen (−1 = ingen)
+  const advTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (advTimer.current) clearTimeout(advTimer.current); }, []);
+  const goTo = (i: number) => { if (advTimer.current) clearTimeout(advTimer.current); setActive(i); };
+  // Rader med ett svar går vidare själva, efter en kort stund så att man ser valet.
+  const advance = (to: number) => { if (advTimer.current) clearTimeout(advTimer.current); advTimer.current = setTimeout(() => setActive(to), 220); };
   const [busy, setBusy] = useState<'' | 'save' | 'share' | 'gps'>('');
   const [toast, setToast] = useState('');
   const shot = useRef<ViewShotRef>(null);
@@ -110,76 +122,149 @@ export default function NineLineScreen() {
   };
   const clear = () => Alert.alert('Clear the 9-line?', 'Everything you entered is removed.', [
     { text: 'Cancel', style: 'cancel' },
-    { text: 'Clear', style: 'destructive', onPress: () => { setS(blank()); setReceived(new Date()); } },
+    { text: 'Clear', style: 'destructive', onPress: () => { setS(blank()); setReceived(new Date()); goTo(0); } },
   ]);
 
-  const step = (group: 'prec' | 'ptype' | 'nat', k: string, label: string) => {
-    const v = s[group][k] || 0;
-    const set = (n: number) => { tap(); setS((p) => ({ ...p, [group]: { ...p[group], [k]: Math.max(0, n) } })); };
-    return (
-      <View key={k} style={st.st}>
-        <Text style={st.stK} numberOfLines={1}><Text style={{ color: Colors.textPrimary }}>{k}</Text> {label}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <TouchableOpacity onPress={() => set(v - 1)} style={st.stBtn} hitSlop={6} accessibilityLabel={`${label} minus`}><Ionicons name="remove" size={18} color={Colors.textSecondary} /></TouchableOpacity>
-          <Text style={[st.stV, !v && { color: Colors.textMuted }]}>{v}</Text>
-          <TouchableOpacity onPress={() => set(v + 1)} style={st.stBtn} hitSlop={6} accessibilityLabel={`${label} plus`}><Ionicons name="add" size={18} color={Colors.primary} /></TouchableOpacity>
+  // ── Rad för rad (design B) ──────────────────────────────────────────────────
+  // Knapparna i rader om `cols`; en rad som inte är full fylls ut så att knapparna behåller sin bredd.
+  const tileGrid = (cols: number, cells: ReactNode[]) => (
+    <View style={{ gap: 6 }}>
+      {rowsOf(cells, cols).map((row, r) => (
+        <View key={r} style={{ flexDirection: 'row', gap: 6 }}>
+          {row}
+          {Array.from({ length: cols - row.length }, (_, j) => <View key={`pad${j}`} style={{ flex: 1 }} />)}
         </View>
+      ))}
+    </View>
+  );
+  // Antal (rad 3, 5, 8): tryck = en till, minus = en mindre.
+  const counter = (group: 'prec' | 'ptype' | 'nat', [k, label]: Opt) => {
+    const n = s[group][k] || 0;
+    const set = (v: number) => { tap(); setS((p) => ({ ...p, [group]: { ...p[group], [k]: Math.max(0, v) } })); };
+    return (
+      <View key={k} style={{ flex: 1 }}>
+        <TouchableOpacity onPress={() => set(n + 1)} activeOpacity={0.8} style={[st.tile, n > 0 && st.tileCount, n > 0 && { paddingRight: 46 }]}
+          accessibilityRole="button" accessibilityLabel={`${k}, ${label}: ${n}. Tap to add one.`}>
+          <Text style={[st.tileK, n > 0 && { color: Colors.primary }]}>{k}</Text>
+          <Text style={[st.tileT, n > 0 && { color: Colors.textPrimary }]} numberOfLines={2}>{label}</Text>
+          <View style={{ flex: 1 }} />
+          {n > 0 ? <Text style={st.tileN}>{n}</Text> : null}
+        </TouchableOpacity>
+        {n > 0 ? (
+          <TouchableOpacity onPress={() => set(n - 1)} style={st.minus} hitSlop={6} accessibilityRole="button" accessibilityLabel={`One less ${label}`}>
+            <Ionicons name="remove" size={15} color={Colors.textSecondary} />
+          </TouchableOpacity>
+        ) : null}
       </View>
     );
   };
-  const chips = (opts: Opt[], on: (k: string) => boolean, press: (k: string) => void, short?: Record<string, string>) => (
-    <View style={st.chips}>
-      {opts.map(([k, l]) => {
-        const sel = on(k);
+  const choice = ([k, label]: Opt, on: boolean, press: () => void) => (
+    <TouchableOpacity key={k} onPress={() => { tap(); press(); }} activeOpacity={0.8} style={[st.tile, { flex: 1 }, on && st.tileOn]}
+      accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${k}, ${label}`}>
+      <Text style={[st.tileK, on && { color: Colors.textInverse }]}>{k}</Text>
+      <Text style={[st.tileT, on && { color: Colors.textInverse }]} numberOfLines={2}>{label}</Text>
+    </TouchableOpacity>
+  );
+  const field = (label: string, value: string, onChange: (v: string) => void, props: TextInputProps = {}, text = false, flex = 1) => (
+    <View style={[st.field, { flex }, text && st.fieldText]}>
+      <Text style={st.fieldL}>{label}</Text>
+      <TextInput value={value} onChangeText={onChange} placeholderTextColor={Colors.textMuted} accessibilityLabel={label}
+        style={[st.fieldIn, text && st.fieldInText]} multiline={text} {...props} />
+    </View>
+  );
+  const nextBtn = (i: number) => (
+    <TouchableOpacity onPress={() => { tap(); goTo(i < 8 ? i + 1 : -1); }} style={st.next} activeOpacity={0.8} accessibilityRole="button">
+      <Text style={st.nextT}>{i < 8 ? `Next · line ${i + 2}` : 'Done'}</Text>
+    </TouchableOpacity>
+  );
+  const toggleEquip = (k: string) => {
+    if (k === 'A') { up({ equip: ['A'] }); advance(4); return; }
+    setS((p) => {
+      const cur = p.equip.filter((x) => x !== 'A');
+      const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
+      return { ...p, equip: next.length ? next : ['A'] };
+    });
+  };
+  const pickMark = (k: string) => {
+    const on = s.mark === k;
+    up({ mark: on ? '' : k, markColor: on ? '' : s.markColor });
+    if (!on && k !== 'B' && k !== 'C') advance(7);
+  };
+  const peaceToggle = (
+    <View style={[st.seg, { alignSelf: 'flex-start' }]} accessibilityRole="radiogroup">
+      {(['Combat', 'Peacetime'] as const).map((m) => {
+        const on = (m === 'Peacetime') === s.peace;
         return (
-          <TouchableOpacity key={k} onPress={() => { tap(); press(k); }} activeOpacity={0.8} style={[st.chip, sel && st.chipOn]}>
-            <Text style={[st.chipK, sel && { color: Colors.textInverse }]}>{k}</Text>
-            <Text style={[st.chipT, sel && { color: Colors.textInverse }]}>{short ? short[k] : l}</Text>
+          <TouchableOpacity key={m} onPress={() => { tap(); up({ peace: m === 'Peacetime' }); }} style={[st.segB, on && { backgroundColor: Colors.gold }]}
+            accessibilityRole="radio" accessibilityState={{ selected: on }}>
+            <Text style={[st.segT, on && { color: Colors.textInverse }]}>{m.toUpperCase()}</Text>
           </TouchableOpacity>
         );
       })}
     </View>
   );
-  const toggleEquip = (k: string) => setS((p) => {
-    if (k === 'A') return { ...p, equip: ['A'] };
-    const cur = p.equip.filter((x) => x !== 'A');
-    const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
-    return { ...p, equip: next.length ? next : ['A'] };
-  });
 
-  const inner = (i: number) => {
+  const body = (i: number) => {
     switch (i) {
       case 0: return (
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <TextInput value={s.grid} onChangeText={(v) => up({ grid: v.toUpperCase() })} placeholder="MGRS grid" placeholderTextColor={Colors.textMuted}
-            autoCapitalize="characters" autoCorrect={false} style={[st.in, { flex: 1 }]} />
-          <TouchableOpacity onPress={myPosition} style={st.gps} activeOpacity={0.8} disabled={busy === 'gps'}>
-            {busy === 'gps' ? <ActivityIndicator size="small" color={Colors.primary} /> : <><Ionicons name="locate" size={15} color={Colors.primary} /><Text style={st.gpsT}>My position</Text></>}
-          </TouchableOpacity>
-        </View>
+        <>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {field('MGRS GRID', s.grid, (v) => up({ grid: v.toUpperCase() }), { placeholder: '33V VN 12345 67890', autoCapitalize: 'characters', autoCorrect: false })}
+            <TouchableOpacity onPress={myPosition} style={st.gps} activeOpacity={0.8} disabled={busy === 'gps'} accessibilityRole="button" accessibilityLabel="Use my position">
+              {busy === 'gps' ? <ActivityIndicator size="small" color={Colors.primary} /> : <Ionicons name="locate" size={20} color={Colors.primary} />}
+            </TouchableOpacity>
+          </View>
+          {nextBtn(0)}
+        </>
       );
       case 1: return (
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <TextInput value={s.freq} onChangeText={(v) => up({ freq: v })} placeholder="Freq" placeholderTextColor={Colors.textMuted} keyboardType="numbers-and-punctuation" style={[st.in, { flex: 1 }]} />
-          <TextInput value={s.call} onChangeText={(v) => up({ call: v.toUpperCase() })} placeholder="Call sign" placeholderTextColor={Colors.textMuted} autoCapitalize="characters" autoCorrect={false} style={[st.in, { flex: 1 }]} />
-        </View>
+        <>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {field('FREQ', s.freq, (v) => up({ freq: v }), { placeholder: '—', keyboardType: 'numbers-and-punctuation' })}
+            {field('CALL SIGN', s.call, (v) => up({ call: v.toUpperCase() }), { placeholder: '—', autoCapitalize: 'characters', autoCorrect: false }, false, 1.3)}
+          </View>
+          {nextBtn(1)}
+        </>
       );
-      case 2: return <View style={st.steps}>{PREC.map(([k, l]) => step('prec', k, l))}</View>;
-      case 3: return chips(EQUIP, (k) => s.equip.includes(k), toggleEquip);
-      case 4: return <View style={st.steps}>{PTYPE.map(([k, l]) => step('ptype', k, l))}</View>;
-      case 5: return s.peace
-        ? <TextInput value={s.wounds} onChangeText={(v) => up({ wounds: v })} placeholder="e.g. 2 gunshot wounds, 1 burn" placeholderTextColor={Colors.textMuted} style={[st.in, st.free]} multiline />
-        : chips(SEC, (k) => s.sec === k, (k) => up({ sec: s.sec === k ? '' : k }), SEC_SHORT);
+      case 2: return <>{tileGrid(2, PREC.map((o) => counter('prec', o)))}{nextBtn(2)}</>;
+      case 3: return <>{tileGrid(2, EQUIP.map((o) => choice(o, s.equip.includes(o[0]), () => toggleEquip(o[0]))))}{nextBtn(3)}</>;
+      case 4: return <>{tileGrid(2, PTYPE.map((o) => counter('ptype', o)))}{nextBtn(4)}</>;
+      case 5: return (
+        <>
+          {peaceToggle}
+          {s.peace ? (
+            <>{field('WOUNDS, INJURIES, ILLNESSES', s.wounds, (v) => up({ wounds: v }), { placeholder: 'e.g. 2 gunshot wounds, 1 burn' }, true)}{nextBtn(5)}</>
+          ) : tileGrid(2, SEC_TILE.map((o) => choice(o, s.sec === o[0], () => {
+            const on = s.sec === o[0];
+            up({ sec: on ? '' : o[0] });
+            if (!on) advance(6);
+          })))}
+        </>
+      );
       case 6: return (
-        <View style={{ gap: 8 }}>
-          {chips(MARK, (k) => s.mark === k, (k) => up({ mark: s.mark === k ? '' : k }), MARK_SHORT)}
-          {s.mark === 'B' || s.mark === 'C' ? <TextInput value={s.markColor} onChangeText={(v) => up({ markColor: v.toUpperCase() })} placeholder="Colour" placeholderTextColor={Colors.textMuted} autoCapitalize="characters" style={st.in} /> : null}
-        </View>
+        <>
+          {tileGrid(3, MARK_TILE.map((o) => choice(o, s.mark === o[0], () => pickMark(o[0]))))}
+          {s.mark === 'B' || s.mark === 'C' ? tileGrid(5, MARK_COLORS.map(([name, hex]) => {
+            const on = s.markColor === name;
+            return (
+              <TouchableOpacity key={name} onPress={() => { tap(); up({ markColor: on ? '' : name }); if (!on) advance(7); }} activeOpacity={0.8}
+                style={[st.color, on && st.tileOn]} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={name}>
+                <View style={[st.colorDot, { backgroundColor: hex }]} />
+                <Text style={[st.colorT, on && { color: Colors.textInverse }]}>{name}</Text>
+              </TouchableOpacity>
+            );
+          })) : null}
+        </>
       );
-      case 7: return <View style={st.steps}>{NAT.map(([k]) => step('nat', k, NAT_SHORT[k]))}</View>;
-      default: return s.peace
-        ? <TextInput value={s.terrain} onChangeText={(v) => up({ terrain: v })} placeholder="e.g. Open field, power lines to the north" placeholderTextColor={Colors.textMuted} style={[st.in, st.free]} multiline />
-        : chips(NBC, (k) => s.nbc.includes(k), (k) => setS((p) => ({ ...p, nbc: p.nbc.includes(k) ? p.nbc.filter((x) => x !== k) : [...p.nbc, k] })));
+      case 7: return <>{tileGrid(2, NAT_TILE.map((o) => counter('nat', o)))}{nextBtn(7)}</>;
+      default: return (
+        <>
+          {s.peace
+            ? field('TERRAIN AT PICK-UP', s.terrain, (v) => up({ terrain: v }), { placeholder: 'e.g. Open field, power lines to the north' }, true)
+            : tileGrid(3, NBC.map((o) => choice(o, s.nbc.includes(o[0]), () => setS((p) => ({ ...p, nbc: p.nbc.includes(o[0]) ? p.nbc.filter((x) => x !== o[0]) : [...p.nbc, o[0]] })))))}
+          {nextBtn(8)}
+        </>
+      );
     }
   };
 
@@ -228,33 +313,26 @@ export default function NineLineScreen() {
           <Text style={st.rbHint}>Read the lines back over the radio. Tap a line to fix what you heard.</Text>
         </ScrollView>
       ) : (
-        <ScrollView contentContainerStyle={{ padding: 12, gap: 8, paddingBottom: 20 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
-          {Array.from({ length: 9 }, (_, i) => {
-            const v = answer(i);
-            return (
-              <View key={i} style={[st.ln, !!v && { borderColor: Colors.primary + '44' }]}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <View style={[st.num, !!v && st.numOn]}><Text style={[st.numT, !!v && { color: Colors.textInverse }]}>{i + 1}</Text></View>
-                  <Text style={st.lnT} numberOfLines={1}>{title(i)}</Text>
-                  {i === 5 ? (
-                    <View style={st.seg}>
-                      {(['Combat', 'Peacetime'] as const).map((m) => {
-                        const on = (m === 'Peacetime') === s.peace;
-                        return (
-                          <TouchableOpacity key={m} onPress={() => { tap(); up({ peace: m === 'Peacetime' }); }} style={[st.segB, on && { backgroundColor: Colors.gold }]}>
-                            <Text style={[st.segT, on && { color: Colors.textInverse }]}>{m}</Text>
-                          </TouchableOpacity>
-                        );
-                      })}
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 10, paddingTop: 8, paddingBottom: 20 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+          <View style={st.card}>
+            {Array.from({ length: 9 }, (_, i) => {
+              const v = answer(i);
+              const on = active === i;
+              return (
+                <View key={i} style={[i > 0 && st.rowSep, on && { backgroundColor: Colors.primary + '12' }]}>
+                  <TouchableOpacity onPress={() => { tap(); goTo(on ? -1 : i); }} activeOpacity={0.7} style={st.rowBtn}
+                    accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`Line ${i + 1}, ${title(i)}${v ? `: ${v}` : ''}`}>
+                    <View style={[st.num, v ? st.numOn : on ? st.numCur : null]}>
+                      <Text style={[st.numT, v ? { color: Colors.textInverse } : on ? { color: Colors.textPrimary } : null]}>{i + 1}</Text>
                     </View>
-                  ) : (
-                    <Text style={st.lnV} numberOfLines={1}>{v}</Text>
-                  )}
+                    <Text style={[st.rowT, on && { color: Colors.textPrimary }]} numberOfLines={1}>{title(i).toUpperCase()}</Text>
+                    <Text style={[st.rowV, !v && { color: Colors.textMuted }]} numberOfLines={1}>{v || '—'}</Text>
+                  </TouchableOpacity>
+                  {on ? <View style={st.body}>{body(i)}</View> : null}
                 </View>
-                {inner(i)}
-              </View>
-            );
-          })}
+              );
+            })}
+          </View>
         </ScrollView>
       )}
       {footer}
@@ -362,29 +440,38 @@ const st = StyleSheet.create({
   headLink: { color: Colors.textSecondary, fontSize: 15, fontWeight: '700' },
   headT: { fontFamily: 'Georgia', fontSize: 20, fontWeight: '700', color: Colors.textPrimary, letterSpacing: -0.4 },
   headS: { fontFamily: MONO, fontSize: 8.5, fontWeight: '700', letterSpacing: 1.2, color: Colors.textSecondary, marginTop: 2 },
-  ln: { backgroundColor: Colors.card, borderWidth: 1, borderColor: Colors.border, borderRadius: 12, padding: 11, gap: 9 },
-  num: { width: 24, height: 24, borderRadius: 7, backgroundColor: Colors.elevated, borderWidth: 1, borderColor: Colors.border, alignItems: 'center', justifyContent: 'center' },
+  // Rad för rad: ett kort, en rad per linje, den öppna raden med knappar under.
+  card: { backgroundColor: Colors.card, borderWidth: 1, borderColor: Colors.border, borderRadius: 14, overflow: 'hidden' },
+  rowSep: { borderTopWidth: 1, borderTopColor: Colors.separator },
+  rowBtn: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12 },
+  num: { width: 22, height: 22, borderRadius: 6, backgroundColor: Colors.elevated, borderWidth: 1, borderColor: Colors.border, alignItems: 'center', justifyContent: 'center' },
   numOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  numT: { fontFamily: MONO, fontSize: 12, fontWeight: '800', color: Colors.textSecondary },
-  lnT: { flex: 1, fontSize: 11, fontWeight: '700', letterSpacing: 0.9, textTransform: 'uppercase', color: Colors.textSecondary },
-  lnV: { maxWidth: '46%', fontFamily: MONO, fontSize: 12, fontWeight: '800', color: Colors.textPrimary },
-  in: { height: 42, borderRadius: 9, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.elevated, color: Colors.textPrimary, fontFamily: MONO, fontSize: 15, fontWeight: '800', letterSpacing: 1, paddingHorizontal: 11 },
-  free: { height: undefined, minHeight: 42, paddingVertical: 10, fontFamily: undefined, fontSize: 14, fontWeight: '600', letterSpacing: 0.2 },
-  gps: { height: 42, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, borderRadius: 9, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.elevated },
-  gpsT: { color: Colors.primary, fontSize: 12, fontWeight: '700' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.elevated },
-  chipOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  chipK: { fontFamily: MONO, fontSize: 11, fontWeight: '800', color: Colors.textPrimary },
-  chipT: { fontSize: 11.5, fontWeight: '700', color: Colors.textSecondary },
-  steps: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  st: { flexBasis: '31%', flexGrow: 1, alignItems: 'center', gap: 3, paddingVertical: 6, paddingHorizontal: 4, borderRadius: 9, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.elevated },
-  stK: { fontFamily: MONO, fontSize: 8.5, fontWeight: '700', letterSpacing: 0.6, color: Colors.textSecondary, textTransform: 'uppercase' },
-  stBtn: { width: 30, height: 28, alignItems: 'center', justifyContent: 'center' },
-  stV: { minWidth: 18, textAlign: 'center', fontFamily: MONO, fontSize: 15, fontWeight: '800', color: Colors.textPrimary },
+  numCur: { backgroundColor: 'transparent', borderColor: Colors.textPrimary, borderWidth: 1.5 },
+  numT: { fontFamily: MONO, fontSize: 11, fontWeight: '800', color: Colors.textSecondary },
+  rowT: { flex: 1, fontFamily: MONO, fontSize: 9.5, fontWeight: '700', letterSpacing: 1.2, color: Colors.textSecondary },
+  rowV: { maxWidth: 150, fontFamily: MONO, fontSize: 12, fontWeight: '800', color: Colors.textPrimary },
+  body: { gap: 8, paddingLeft: 46, paddingRight: 12, paddingBottom: 12 },
+  tile: { minHeight: 52, borderRadius: 11, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.elevated, flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 6, paddingHorizontal: 11 },
+  tileOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  tileCount: { backgroundColor: Colors.primary + '24', borderColor: Colors.primary },
+  tileK: { fontFamily: MONO, fontSize: 16, fontWeight: '800', color: Colors.textPrimary },
+  tileT: { flexShrink: 1, fontSize: 12.5, fontWeight: '600', color: Colors.textSecondary },
+  tileN: { fontFamily: MONO, fontSize: 17, fontWeight: '800', color: Colors.primary },
+  minus: { position: 'absolute', right: 6, top: '50%', marginTop: -16, width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
+  field: { height: 52, borderRadius: 11, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.elevated, paddingHorizontal: 11, paddingTop: 7, gap: 2 },
+  fieldText: { height: undefined, minHeight: 52, paddingBottom: 7 },
+  fieldL: { fontFamily: MONO, fontSize: 8, fontWeight: '700', letterSpacing: 1.2, color: Colors.textSecondary },
+  fieldIn: { flex: 1, padding: 0, color: Colors.textPrimary, fontFamily: MONO, fontSize: 16, fontWeight: '800', letterSpacing: 0.6 },
+  fieldInText: { flex: undefined, fontFamily: undefined, fontSize: 15, fontWeight: '600', letterSpacing: 0 },
+  gps: { width: 52, height: 52, borderRadius: 11, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.elevated, alignItems: 'center', justifyContent: 'center' },
+  next: { height: 44, borderRadius: 11, borderWidth: 1, borderColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
+  nextT: { color: Colors.primary, fontSize: 14, fontWeight: '800' },
+  color: { flex: 1, height: 44, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.elevated, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 2 },
+  colorDot: { width: 9, height: 9, borderRadius: 5, borderWidth: 1, borderColor: 'rgba(10,22,40,0.6)' },
+  colorT: { fontFamily: MONO, fontSize: 8.5, fontWeight: '700', letterSpacing: 0.4, color: Colors.textSecondary },
   seg: { flexDirection: 'row', padding: 2, borderRadius: 8, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.background },
-  segB: { paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6 },
-  segT: { fontFamily: MONO, fontSize: 9.5, fontWeight: '800', color: Colors.textSecondary },
+  segB: { height: 28, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 6 },
+  segT: { fontFamily: MONO, fontSize: 9.5, fontWeight: '800', letterSpacing: 0.6, color: Colors.textSecondary },
   foot: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingTop: 10, paddingBottom: Platform.OS === 'ios' ? 30 : 14, backgroundColor: Colors.surface, borderTopWidth: 0.5, borderTopColor: Colors.separator },
   fBtn: { flex: 1, height: 48, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.elevated },
   fPri: { backgroundColor: Colors.primary, borderColor: Colors.primary },

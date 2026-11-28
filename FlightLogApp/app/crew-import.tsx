@@ -78,7 +78,7 @@ function fieldLabel(f: string): string {
 }
 
 const dupKey = (f: { date: string; aircraft_type: string; total_time: number }) => `${f.date}|${(f.aircraft_type || '').toUpperCase().replace(/\s+/g, '')}|${Math.round((f.total_time || 0) * 60)}`;
-const GROUP_ICON: Record<string, keyof typeof Ionicons.glyphMap> = { dups: 'copy-outline', order: 'calendar-outline', capped: 'cut-outline', sameday: 'return-down-forward-outline' };
+const GROUP_ICON: Record<string, keyof typeof Ionicons.glyphMap> = { dups: 'copy-outline', order: 'calendar-outline', capped: 'cut-outline', sameday: 'return-down-forward-outline', formation: 'git-network-outline' };
 
 type Review = { groups: ReviewGroup[]; order: Map<number, { suggestion: string; prev: string; next: string }> };
 
@@ -127,6 +127,17 @@ function buildReview(res: CrewImportResult, dups: Map<number, CrewFlight>): Revi
       id: 'sameday', todo: false, title: 'Flights without their own date',
       about: `${one ? 'This flight has' : 'These flights have'} no date in your file and ${one ? 'takes' : 'take'} the date of the flight above, as the file is written.`,
       flights: same.map(({ i }) => ({ ...base(i), detail: `Same day as the row above (${res.meta[i].sheet})` })),
+    });
+  }
+  // Förbandsflygning ur passets namn eller anteckning (rote, grupp, 3grp, förband …), 2026-11-28.
+  const fmn = res.meta.map((m, i) => ({ m, i })).filter(({ m }) => !!m.formationWord);
+  if (fmn.length) {
+    const one = fmn.length === 1;
+    const words = [...new Set(fmn.map(({ m }) => m.formationWord!))].slice(0, 5).map((w) => `"${w}"`).join(', ');
+    groups.push({
+      id: 'formation', todo: false, title: 'Formation flights from the names',
+      about: `${one ? 'This flight says' : 'These flights say'} ${words} in the name or notes, so ${one ? 'it is' : 'they are'} logged as formation ${one ? 'flight' : 'flights'}. Your place in the formation isn't read; you can set it later with Edit.`,
+      flights: fmn.map(({ m, i }) => ({ ...base(i), detail: `Read "${m.formationWord}"` })),
     });
   }
   return { groups, order };

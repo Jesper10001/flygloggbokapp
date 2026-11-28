@@ -37,7 +37,7 @@ export type SeatKey = typeof SEAT_KEYS[number];
 /** Roller för övrig besättning (constants/crew CREW_ROLE_OPTS), i den ordning de sparas: andra US överst, sedan PIC och SIC. */
 export const MEMBER_ROLES = ['MS', 'PIC', 'SIC', 'TECH', 'DG', 'MKS', 'HOIST', 'MED'] as const;
 export type MemberRole = typeof MEMBER_ROLES[number];
-/** Filägarens egen roll (constants/crew CREW_ROLES + MS = uppdragsspecialist). */
+/** Filägarens egen roll (constants/crew CREW_ROLES, MS = uppdragsspecialist). */
 export const OWNER_ROLES = ['CC', 'DG', 'MKS', 'HOIST', 'LM', 'MS', 'OTHER'] as const;
 export type TimeUnit = 'hours' | 'minutes' | 'day_fraction';
 export type SheetUse = 'flights' | 'drone' | 'ignore';
@@ -69,7 +69,10 @@ export interface CrewImportSpec {
 }
 
 export type CappedTime = { field: string; from: number; to: number; used: boolean };
-export interface CrewRowMeta { sheet: string; row: number; inherited: boolean; capped: CappedTime[]; label: string }
+export interface CrewRowMeta {
+  sheet: string; row: number; inherited: boolean; capped: CappedTime[]; label: string;
+  formationWord?: string;   // ordet i passets namn/anteckning som gjorde passet till förbandsflygning ("rote", "3grp" …)
+}
 export interface CrewSheetResult {
   name: string; use: SheetUse | 'none'; flights: number; hours: number;
   fileHours: number | null;   // flikens egen summa (periodrad, eller totalen minus Från-raden)
@@ -379,11 +382,33 @@ export function emptyCrewRow(): CrewFlightInput {
   } as CrewFlightInput;
 }
 
+// ── Förbandsflygning ur anteckningen (användarbeslut 2026-11-28) ────────────────
+// Ord i passets namn eller anteckning som betyder förbandsflygning: rote, grupp/3grp/4grp (tregrupp), förband, och
+// engelska formation/fmn/2-ship. Platsen i förbandet läses inte (den väljs i Log flight). Hela ord, inte delar av
+// ord: "förbandsövning" (övning med förbandet) och "trupp" räknas inte.
+const FORMATION_TOKENS: RegExp[] = [
+  /^rote(n|r|rna)?$/, /^rotar(na)?$/, /^rot(e)?flyg(ning|ningar|ningen)?$/, /^rotepass(et)?$/,
+  /^\d*grp$/, /^\d*grupp(en|er|erna)?$/, /^(två|tva|tre|fyr|fyra)grupp(en|er)?$/, /^grupp(flyg|flygning|flygningar|pass)$/,
+  /^f(ö|o)rband(et|en)?$/, /^f(ö|o)rbandsflyg(ning|ningar|ningen)?$/,
+  /^formation(s)?$/, /^fmn$/, /^\d+ship$/,
+];
+/** Ordet som gör passet till förbandsflygning, eller '' (ingen träff). */
+export function formationWord(text: string): string {
+  const low = String(text ?? '').toLowerCase();
+  const ship = /(?:^|[^a-z0-9])([2-9])\s*-?\s*ship(?![a-z])/.exec(low);
+  if (ship) return `${ship[1]}-ship`;
+  for (const tok of low.split(/[^a-z0-9åäöæøüé]+/)) {
+    if (tok && FORMATION_TOKENS.some((re) => re.test(tok))) return tok;
+  }
+  return '';
+}
+
 type RawRounds = { doorLive: number; left: number; right: number; mksLive: number; blankDoor: number; blankMks: number; blankAny: number };
 // col* = skott som kom från vanliga kolumner (Rounds, Marksman …), före sida/vapen-kolumnerna.
 type Mapped = {
   f: CrewFlightInput; rounds: RawRounds; capped: CappedTime[]; notes: string[]; members: CrewMember[]; label: string; transportAny: number;
   col: { live: number; mks: number; doorBlank: boolean; mksBlank: boolean };
+  formationWord: string;
 };
 
 /** En rad → en flygning (utan datum). total = redan tolkad flygtid. */
@@ -395,10 +420,12 @@ function mapRow(r: unknown[], spec: CrewImportSpec, R: Resolved, total: number, 
   const notes: string[] = [], extras: string[] = [], remarks: string[] = [];
   let transportAny = 0;
   let passFromCol = '';
+  let formationCol = false;   // en förbandskolumn med värde vinner över orden i anteckningen
   for (const [ref, field] of Object.entries(spec.columns)) {
     const raw = cell(ref);
     const v = textOf(raw);
     if (!v) continue;
+    if (field === 'formation' || field === 'formation_pos') formationCol = true;
     if ((TIME_FIELDS as readonly string[]).includes(field)) { (f as any)[field] = parseDuration(raw, unit); continue; }
     if ((COUNT_FIELDS as readonly string[]).includes(field)) { (f as any)[field] = (f as any)[field] + intOf(raw); continue; }
     switch (field) {
@@ -492,15 +519,22 @@ function mapRow(r: unknown[], spec: CrewImportSpec, R: Resolved, total: number, 
   }
   // Anteckningar: fritextkolumnerna, noteringar och kolumner som sparas som "Rubrik: värde".
   for (const ref of spec.remarks_cols ?? []) { const v = textOf(cell(ref)); if (v) remarks.push(v); }
+  const keepVals: string[] = [];
   for (const ref of spec.keep_cols ?? []) {
     const i = R.idx(ref);
     const v = i >= 0 ? textOf(r[i]) : '';
-    if (v && v !== '0') extras.push(`${isIndexRef(ref) ? R.headerText(i) : ref}: ${v}`);
+    if (v && v !== '0') { extras.push(`${isIndexRef(ref) ? R.headerText(i) : ref}: ${v}`); keepVals.push(v); }
   }
   f.remarks = [[...remarks, ...notes].filter(Boolean).join(' · '), ...extras].filter(Boolean).join(' | ');
   if (f.formation_pos && !f.formation) f.formation = 1;
+  // Förbandsflygning ur passets namn/anteckning (rote, 3grp, förband …) när filen inte har en egen förbandskolumn.
+  let fw = '';
+  if (!formationCol && !f.formation) {
+    fw = formationWord([...remarks, ...keepVals].join(' '));
+    if (fw) f.formation = 1;
+  }
   const label = (spec.remarks_cols ?? []).map((ref) => textOf(cell(ref))).find(Boolean) ?? remarks[0] ?? '';
-  return { f, rounds, capped: [], notes, members, label, transportAny, col };
+  return { f, rounds, capped: [], notes, members, label, transportAny, col, formationWord: fw };
 }
 
 /** Tider får aldrig vara längre än passet. Transport utan uppdelning (TRUPP & PAX) blir Pax när inget annat finns. */
@@ -646,7 +680,7 @@ export function applyCrewSpec(sheets: CrewSheet[], spec: CrewImportSpec): CrewIm
         calls.set(k, c);
       }
       res.rows.push(m.f);
-      res.meta.push({ sheet: sh.name, row: ri, inherited, capped: m.capped, label: m.label });
+      res.meta.push({ sheet: sh.name, row: ri, inherited, capped: m.capped, label: m.label, ...(m.formationWord ? { formationWord: m.formationWord } : {}) });
       base.flights++; base.hours += total;
       if (!base.firstDate || date < base.firstDate) base.firstDate = date;
       if (!base.lastDate || date > base.lastDate) base.lastDate = date;

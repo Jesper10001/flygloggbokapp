@@ -2,14 +2,16 @@
 // Säten och dygnsdelar översätts när Svenska är valt i crew-Settings (utils/crewLang).
 import { ct, dayPartSv } from '../utils/crewLang';
 
-/** Din roll ombord (YOUR ROLE i Log flight). */
-export const CREW_ROLES: { key: string; label: string; long: string }[] = [
+/** Din roll ombord (YOUR ROLE i Log flight). MS = uppdragsspecialist (US), sätts av importen av Flygtidsuppföljning.
+ *  longSv = fullt namn när svenska är valt (flight detail), bara där den svenska benämningen är känd. */
+export const CREW_ROLES: { key: string; label: string; long: string; longSv?: string }[] = [
   { key: 'CC', label: 'CC', long: 'Crew chief' },
-  { key: 'DG', label: 'DG', long: 'Door gunner' },
-  { key: 'MKS', label: 'MKS', long: 'Marksman' },
-  { key: 'HOIST', label: 'HOIST', long: 'Hoist operator' },
+  { key: 'MS', label: 'MS', long: 'Mission specialist', longSv: 'Uppdragsspecialist' },
+  { key: 'DG', label: 'DG', long: 'Door gunner', longSv: 'Dörrskytt' },
+  { key: 'MKS', label: 'MKS', long: 'Marksman', longSv: 'Prickskytt' },
+  { key: 'HOIST', label: 'HOIST', long: 'Hoist operator', longSv: 'Vinschoperatör' },
   { key: 'LM', label: 'LM', long: 'Loadmaster' },
-  { key: 'OTHER', label: 'OTHER', long: 'Other' },
+  { key: 'OTHER', label: 'OTHER', long: 'Other', longSv: 'Annan' },
 ];
 
 /** Ditt säte i helikoptern (sätesskissen ovanifrån i Log flight). Äldre värden (CABIN, COCKPIT) visas med egen text. */
@@ -25,7 +27,8 @@ const OLD_SEATS: Record<string, string> = { CABIN: 'Middle', COCKPIT: 'Cockpit' 
 export const CREW_MEMBER_SEATS = ['PIC', 'CP', 'CC', 'DG', 'MKS', 'HOIST', 'MED'];
 
 /** Besättningens roller i Log flight (2026-11-27, pilotens PersonPicker med roll-pill). Svenska förkortningar när
- *  svenska är valt: US (uppdragsspecialist), BFH (befälhavare), STM (styrman). Äldre CP visas som SIC. */
+ *  svenska är valt: US (uppdragsspecialist), BFH (befälhavare), STM (styrman), TIF (tekniker i flygtjänst).
+ *  Äldre CP visas som SIC. */
 export const CREW_ROLE_OPTS: { key: string; en: string; sv: string }[] = [
   { key: 'MS', en: 'MS', sv: 'US' },
   { key: 'PIC', en: 'PIC', sv: 'BFH' },
@@ -64,7 +67,11 @@ export const seatLabel = (k: string) => ct(CREW_SEATS.find((s) => s.key === k)?.
 export const seatShort = (k: string) => ct(CREW_SEATS.find((s) => s.key === k)?.short ?? (OLD_SEATS[k]?.toUpperCase()) ?? (k || '—'));
 /** Förbandsplatsen: LEAD eller TRAIL (äldre WING visas som TRAIL). */
 export const formationPos = (p: string) => (p === 'WING' ? 'TRAIL' : p);
-export const roleLong = (k: string) => CREW_ROLES.find((r) => r.key === k)?.long ?? (k || '—');
+/** Din rolls fulla namn (flight detail): svenska när svenska är valt och namnet finns, annars engelska. */
+export const roleLong = (k: string, sv = false) => {
+  const r = CREW_ROLES.find((x) => x.key === k);
+  return r ? (sv && r.longSv) || r.long : (k || '—');
+};
 
 /** När på dygnet passet flögs (Log flight, flygkorten, ordningen samma dag). */
 export const DAY_PARTS: { key: string; label: string; short: string; icon: string }[] = [

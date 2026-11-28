@@ -2,6 +2,16 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 270,
+      "date": "2026-11-28",
+      "notes": [
+        "Improved: The 9-line MEDEVAC opens one line at a time with big buttons and moves on by itself when a line has one answer.",
+        "Improved: Crew import marks flights named rote, grupp, 3grp or 4grp as formation flights.",
+        "Improved: The crew logbook only shows filters you have flights for.",
+        "Improved: Crew flight details show your role in full, in Swedish when Swedish is chosen."
+      ]
+    },
+    {
       "id": 269,
       "date": "2026-11-28",
       "notes": [

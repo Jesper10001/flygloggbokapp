@@ -74,7 +74,7 @@ export default function CrewFlightDetailScreen() {
       ['Departure', f.dep_place || DASH],
       ['Arrival', f.arr_place || DASH],
     ] as [string, string][] }] : []),
-    { title: 'You', rows: [['Role', f.role ? roleLong(f.role) : DASH], ['Seat', f.seat ? seatLabel(f.seat) : DASH], ['Flight', f.pass_kind ? passKindLabel(f.pass_kind, sv) : num(f.training) ? 'Training' : DASH]] },
+    { title: 'You', rows: [['Role', f.role ? roleLong(f.role, sv) : DASH], ['Seat', f.seat ? seatLabel(f.seat) : DASH], ['Flight', f.pass_kind ? passKindLabel(f.pass_kind, sv) : num(f.training) ? 'Training' : DASH]] },
     { title: 'Time', rows: [['Time of day', dayPartLabel(f.day_part) || DASH], ['Total', t(f.total_time)], ['Night', t(f.night)], ['NVG', t(f.nvg)], ['Instrument', t(f.imc)]] },
     { title: ct('Transport'), color: Colors.primary, rows: [[ct('Pax'), t(f.t_pax)], [ct('Troops'), t(f.t_troop)], [ct('Patrol'), t(f.t_patrol)], [ct('Police'), t(f.t_police)]] },
     { title: 'Formation', color: CREW_COLORS.formation, rows: [['Position', num(f.formation) ? formation : DASH]] },

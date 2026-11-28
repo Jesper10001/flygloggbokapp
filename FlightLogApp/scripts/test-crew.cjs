@@ -342,5 +342,34 @@ console.log('14. Latest flight-kortet, design A: passets namn, delar och moment'
   eq('delens färg = momentets färg', H.crewPassParts({ ...base, total_time: 1.4, t_troop: 1.4 })[0].color, H.crewCardMain({ ...base, total_time: 1.4, t_troop: 1.4 }).color);
 }
 
+console.log('15. Rollernas namn: US på svenska, fullt namn i flight detail');
+{
+  const C = load('constants/crew.ts');
+  eq('MS kort på svenska', C.crewRoleShort('MS', true), 'US');
+  eq('MS kort på engelska', C.crewRoleShort('MS', false), 'MS');
+  eq('TIF kort på svenska', C.crewRoleShort('TECH', true), 'TIF');
+  eq('MS fullt namn på svenska', C.roleLong('MS', true), 'Uppdragsspecialist');
+  eq('MS fullt namn på engelska', C.roleLong('MS', false), 'Mission specialist');
+  eq('utan svenskt namn: engelska', C.roleLong('CC', true), 'Crew chief');
+  eq('okänd roll: koden', C.roleLong('XYZ', true), 'XYZ');
+}
+
+console.log('16. Förbandsflygning ur passets namn vid import (rote, grupp, 3grp, förband)');
+{
+  const E = load('services/crewImportEngine.ts');
+  eq('orden som betyder förband', ['NVG rote 2', 'Nav 3grp', '4grp lågflyg', 'TTP grupp', 'Tregrupp NVG', 'Förband TTP', 'forbandsflygning', 'Formation trg', '2-ship lead', 'KAO 3.grp'].map(E.formationWord),
+    ['rote', '3grp', '4grp', 'grupp', 'tregrupp', 'förband', 'forbandsflygning', 'formation', '2-ship', 'grp']);
+  eq('ord som inte är förband', ['Förbandsövning', 'Trupptransport', 'PSK 3.hkpskv', 'NVG KAO', 'Gruppchef', 'Rotorbroms', ''].map(E.formationWord), ['', '', '', '', '', '', '']);
+  const file = [{ name: 's', rows: [['Datum', 'Pass', 'Tid', 'Övrigt'],
+    ['2026-10-01', 'NVG rote', '1:00', ''], ['2026-10-02', 'Nav', '1:00', '3grp'], ['2026-10-03', 'Förbandsövning', '1:00', ''], ['2026-10-04', 'PSK', '1:00', '']] }];
+  const r = E.applyCrewSpec(file, E.sanitizeSpec({ date: { col: 'Datum' }, total: { col: 'Tid' }, remarks_cols: ['Pass'], keep_cols: ['Övrigt'] }, file));
+  eq('förband ur passets namn och ur en sparad kolumn', [r.rows.map((x) => x.formation), r.meta.map((m) => m.formationWord ?? '')], [[1, 1, 0, 0], ['rote', '3grp', '', '']]);
+  eq('platsen i förbandet läses inte', r.rows.map((x) => [x.formation_pos, x.formation_no]), [['', 0], ['', 0], ['', 0], ['', 0]]);
+  // En egen förbandskolumn vinner (Blades egen CSV: Formation = No även om passet heter "rote").
+  const own = [{ name: 's', rows: [['Datum', 'Pass', 'Tid', 'Förband'], ['2026-10-01', 'NVG rote', '1:00', 'No'], ['2026-10-02', 'Nav', '1:00', 'Yes'], ['2026-10-03', 'Grupp', '1:00', '']] }];
+  const r2 = E.applyCrewSpec(own, E.sanitizeSpec({ date: { col: 'Datum' }, total: { col: 'Tid' }, remarks_cols: ['Pass'], columns: { 'Förband': 'formation' } }, own));
+  eq('förbandskolumnen vinner, tom cell läser namnet', r2.rows.map((x) => x.formation), [0, 1, 1]);
+}
+
 console.log(fails ? `\n${fails} FEL` : '\nAlla tester gick igenom');
 process.exit(fails ? 1 : 0);

@@ -10,6 +10,10 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### What's New
 
+- Improved: The 9-line MEDEVAC opens one line at a time with big buttons and moves on by itself when a line has one answer.
+- Improved: Crew import logs formation flights from the flight names: rote, grupp, 3grp, 4grp and förband.
+- Improved: The crew logbook only shows filters you have flights for.
+- Improved: Crew flight details show your role in full, in Swedish when Swedish is chosen (Uppdragsspecialist).
 - Fixed: Crew logbook rows no longer grow several screens tall.
 - New: Crew Insights shows your seat and your kinds of flight side by side: the helicopter nose up with your share per seat, and an upright oval with the kinds of flight in their own colours.
 - Improved: Crew logbook rows show the name of the flight, the kind of flight and the main moment, with the same NVG and night symbols as the pilot logbook.
@@ -65,6 +69,10 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- 2026-11-28: 9-line MEDEVAC (crew), design B rad för rad (artifact PnabGdrVdr2UZq7TNSBeSD, app/crew-9line.tsx): de nio raderna i ett kort, en rad öppen i taget med stora knappar (52 pt) och hela namnen, övriga stängda med sitt svar och siffran i cyan när raden är ifylld. Säkerhet, märkning och None på utrustning går vidare själva (220 ms); räknarraderna (3, 5, 8) har tryck = +1, minus-knapp = −1 och Next; rad 9 Done. Pyro/Smoke på rad 7 ger färgknappar (RED, GREEN, YELLOW, VIOLET, WHITE) i stället för fritext. Combat/Peacetime ligger i rad 6. Read back, Save/Share och bilden oförändrade.
+- 2026-11-28: Crew-importen läser förbandsflygning ur passets namn och anteckning (services/crewImportEngine formationWord): rote/roten/rotar/roteflygning, grupp/grp med eller utan antal (3grp, 4-grp, 3 grupp, tregrupp, fyrgrupp), förband/förbandsflygning, formation/fmn/2-ship. Hela ord, så Förbandsövning, Trupp och Gruppchef räknas inte. En egen förbandskolumn med värde vinner (Blades CSV tur och retur oförändrad). Platsen i förbandet läses inte. Importrapporten visar gruppen "Formation flights from the names" med ordet per pass; AI-prompten säger att passets namn alltid ska vara med i remarks_cols. Mot Flygtidsuppföljningen: 42 av 292 pass, inga missade stavningar. Test: test-crew avsnitt 16.
+- 2026-11-28: Crew-loggbokens filterchips: bara filter med minst en flygning visas (FILTER_TEST i components/crew/CrewLogbook), All bara när något annat finns, hela raden döljs annars; försvinner valt filters sista flygning går listan tillbaka till All. Pilot och drönare oförändrade.
+- 2026-11-28: Crew flight detail: Role-raden visar rollens fulla namn i stället för koden (MS → Mission specialist, på svenska Uppdragsspecialist; även Dörrskytt, Prickskytt, Vinschoperatör, Annan). MS finns nu i constants/crew CREW_ROLES (longSv), roleLong(k, sv). Förkortningarna är som förut: US på svenska, MS på engelska; TIF = tekniker i flygtjänst (rättat i AI-prompten, stod flygtekniker). Test: test-crew avsnitt 15.
 - 2026-11-28: Crew-loggbokens rader (notes 268) blev flera skärmar höga med bara den lila kanten synlig: kantens delar hade höjd i procent i en kolumn utan fast höjd. Kanten ritas nu absolut i en tom 3 px-kolumn och delarna fördelas med flex (components/crew/CrewLogbook CrewFlightRow).
 - 2026-11-27: Crew Insights: Din plats och Pass bredvid varandra utan rubriker (artifact WvNmUxVR9RQ4jNt2DN1fpP, components/crew/SeatPassCards): helikoptern stående (nosen upp, kolumnerna vänster/mitten/höger med texten längs helikoptern, rampen i stjärten, tiderna två och två under) och passen i en stående oval med fasta färger per slag (constants/crew PASS_COLORS), totalen och största slaget i mitten. Gamla YOUR SEAT- och PASS-korten borta.
 - 2026-11-27: Crew-loggbokens rader design A (artifact 7MsWHvcV4cvugjM3fTT92J): som pilotens FlightCardRow med passets namn, pilotens märken (Badge: IMC, måne för mörker, kikare för NVG, media), slag · farkost · moment i momentets färg, tiden och besättningens antal; kanten till vänster = passets delar. Latest flight-kortet och detaljvyn använder också pilotens kikare och måne (i stället för glasögon/NGT/NVG-text).
