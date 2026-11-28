@@ -145,6 +145,7 @@ function CrewFlightRow({ flight: f, onPress }: { flight: CrewFlight; accent: str
   const sv = useCrewSv();
   const name = crewPassName(f, ct, (k) => passKindLabel(k, sv));
   const parts = crewPassParts(f);
+  const partsRest = parts.length ? Math.max(0, 1 - parts.reduce((a, p) => a + p.frac, 0)) : 0;
   const main = crewCardMain(f, ct);
   const type = crewPreset(f.aircraft_type)?.type ?? (f.aircraft_type || '');
   const kind = f.pass_kind ? passKindLabel(f.pass_kind, sv).toUpperCase() : '';
@@ -156,8 +157,13 @@ function CrewFlightRow({ flight: f, onPress }: { flight: CrewFlight; accent: str
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.7}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 11, paddingLeft: 10, paddingRight: 13, borderTopWidth: 1, borderTopColor: Colors.separator }}>
-      <View style={{ width: 3, alignSelf: 'stretch', borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(127,168,200,0.16)' }}>
-        {parts.map((p) => <View key={p.key} style={{ height: `${Math.round(p.frac * 1000) / 10}%`, backgroundColor: p.color }} />)}
+      {/* Kanten ritas absolut inne i en tom 3 px-kolumn: höjd i procent i en kolumn utan fast höjd fick raden att
+          växa sig flera skärmar hög (notes 268). Nu följer kanten bara radens höjd och delarna fördelas med flex. */}
+      <View style={{ width: 3, alignSelf: 'stretch' }}>
+        <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(127,168,200,0.16)' }}>
+          {parts.map((p) => <View key={p.key} style={{ flex: p.frac, backgroundColor: p.color }} />)}
+          {partsRest > 0.001 ? <View style={{ flex: partsRest }} /> : null}
+        </View>
       </View>
       <View style={{ width: 30, alignItems: 'center' }}>
         <Text style={{ fontFamily: FONT_SERIF, fontSize: 20, fontWeight: '600', color: Colors.textPrimary, lineHeight: 22 }}>{dayOfMonth(f.date)}</Text>

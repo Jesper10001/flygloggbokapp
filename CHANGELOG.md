@@ -10,6 +10,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### What's New
 
+- Fixed: Crew logbook rows no longer grow several screens tall.
 - New: Crew Insights shows your seat and your kinds of flight side by side: the helicopter nose up with your share per seat, and an upright oval with the kinds of flight in their own colours.
 - Improved: Crew logbook rows show the name of the flight, the kind of flight and the main moment, with the same NVG and night symbols as the pilot logbook.
 - New: A fuller Latest flight card in crew mode: the name of the flight, NVG and kind of flight, the parts of the flight as a coloured edge, your crew, and a camera to add a photo.
@@ -64,6 +65,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- 2026-11-28: Crew-loggbokens rader (notes 268) blev flera skärmar höga med bara den lila kanten synlig: kantens delar hade höjd i procent i en kolumn utan fast höjd. Kanten ritas nu absolut i en tom 3 px-kolumn och delarna fördelas med flex (components/crew/CrewLogbook CrewFlightRow).
 - 2026-11-27: Crew Insights: Din plats och Pass bredvid varandra utan rubriker (artifact WvNmUxVR9RQ4jNt2DN1fpP, components/crew/SeatPassCards): helikoptern stående (nosen upp, kolumnerna vänster/mitten/höger med texten längs helikoptern, rampen i stjärten, tiderna två och två under) och passen i en stående oval med fasta färger per slag (constants/crew PASS_COLORS), totalen och största slaget i mitten. Gamla YOUR SEAT- och PASS-korten borta.
 - 2026-11-27: Crew-loggbokens rader design A (artifact 7MsWHvcV4cvugjM3fTT92J): som pilotens FlightCardRow med passets namn, pilotens märken (Badge: IMC, måne för mörker, kikare för NVG, media), slag · farkost · moment i momentets färg, tiden och besättningens antal; kanten till vänster = passets delar. Latest flight-kortet och detaljvyn använder också pilotens kikare och måne (i stället för glasögon/NGT/NVG-text).
 - 2026-11-27: Crew-dashboardens Latest flight-kort, design A (artifact 5eQFd1NsoH1reVyMuy4HeE): passets namn i serif (utils/crewHighlight crewPassName: importerat pass = första delen av anteckningen, annars momentet, kort anteckning, passets slag), flygtiden till höger; mörker/IMC/slag/plats till vänster och besättningen liten till höger (roller via crewRoleShort, högst tre + antal); passets delar som tunn kant ovanför remsan (crewPassParts, överlapp skalas, utan delar NVG/natt) i samma färg som remsans moment-ruta (crewCardMain); remsan Farkost (liten) · Pass · moment · Plats · Förband. Kameran lägger bild/video direkt på passet (crew_media). Wingman-rutan borta. Nya svenska ord i crewLang (Farkost, Skott, Flygtid …). Tester: scripts/test-crew.cjs avsnitt 14.
