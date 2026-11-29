@@ -79,10 +79,6 @@ import { UnitCard } from './UnitCard';
 import { UnitSourcesPopup } from './UnitSources';
 import { RoleTag } from './RoleTag';
 import { getMilBase, baseRoles, milCounts, ROLES, ROLE_ORDER, typeFamilies, typeFamiliesIn, baseHasFamily, suggestFamilies, type RoleKey } from '../utils/milAirbases';
-import { ReachPanel, type ReachSetup } from './ReachPanel';
-import { ReachResults, type ReachHit } from './ReachResults';
-import { reachLeg, reachShape, reachSpan, destination } from '../utils/reach';
-import { useAppModeStore } from '../store/appModeStore';
 import { useOsintStore } from '../store/osintStore';
 import { useAirportInfoStore, useAirportInfo } from '../store/airportInfoStore';
 import { AirportInfoPanel } from './AirportInfoPanel';
@@ -164,12 +160,7 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
   const newsIncidents = useIncidentNewsStore((st) => st.incidents);
   const [cameFromNews, setCameFromNews] = useState(false); // kom hit via "Map" i nyhetsrutan → visa "Back to news"
   const [satellite, setSatellite] = useState(true); // satellitläge förvalt
-  // Reach (2026-11-29): popuprutan, inställningen som räknas (efter Find) och vald flygplats i resultatet.
-  const [reachOpen, setReachOpen] = useState(false);
-  const [reachSetup, setReachSetup] = useState<ReachSetup | null>(null);
-  const [reachSel, setReachSel] = useState<string | null>(null);
-  const appMode = useAppModeStore((s) => s.mode);
-  const reachMode: 'pilot' | 'crew' | null = noLogbook || appMode === 'crew' ? 'crew' : appMode === 'drone' ? null : 'pilot';
+  const [layersOpen, setLayersOpen] = useState(false); // kartstilsväljaren nere till höger (design C, 2026-11-29)
   useEffect(() => { if (visible) setSatellite(true); }, [visible]); // alltid satellit vid öppning
   useEffect(() => { if (visible) { useOsintStore.getState().load(); useAirportInfoStore.getState().load(); } }, [visible]);
   useEffect(() => { setInfoOpen(false); }, [focusAirport]);
@@ -263,6 +254,7 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
   const [closedMode, setClosedMode] = useState<'hide' | 'include' | 'only'>('hide'); // closed döljs som standard
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
   const [favMode, setFavMode] = useState(false); // Favorites-knappen: visa bara favoriter (filtrerbart)
+  const [favBtnW, setFavBtnW] = useState(0);     // News-knappen får samma bredd som Favorites (symmetri)
   // Vilken expander-panel under typ-raden som är öppen (en i taget): Properties / Weather / Access / Closed.
   const [openSection, setOpenSection] = useState<null | string>(null); // 'props' | 'access' | 'closed' | 'g:<grupp>'
   const [specificPage, setSpecificPage] = useState(false); // Air Bases-panelens andra sida (Specific)
@@ -367,57 +359,6 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
   const filteredSeed = useMemo(() => filterRows(activeKeys), [filterRows, activeKeys]);
   // Specific → Types: bara baser med någon av de valda modellfamiljerna
   const typedSeed = useMemo(() => (typeSel.size ? filteredSeed.filter((r) => baseHasFamily(r[0], typeSel)) : filteredSeed), [filteredSeed, typeSel]);
-  // ── Reach: flygplatserna inom räckhåll bland dem kartans filter visar, raka vägen med vinden på varje kurs ──
-  const reachEval = useMemo(() => {
-    if (!reachSetup) return null;
-    const p = { ac: reachSetup.ac, wind: reachSetup.wind, onBoard: reachSetup.onBoard, reserveMin: reachSetup.reserveMin };
-    const o = reachSetup.origin;
-    const span = reachSpan(p);
-    // Grov ruta först (längsta räckvidden + marginal) så att inte alla 80 000 flygplatser räknas med trigonometri.
-    const dLat = span.hi / 60 + 0.5;
-    const dLon = dLat / Math.max(0.1, Math.cos((o.lat * Math.PI) / 180));
-    const hits: ReachHit[] = [];
-    let outside: ReachHit | null = null;
-    for (const r of typedSeed) {
-      if (o.icao && r[0] === o.icao) continue;
-      if (Math.abs(r[4] - o.lat) > dLat * 1.3) continue;
-      let dl = Math.abs(r[5] - o.lon); if (dl > 180) dl = 360 - dl;
-      if (dl > dLon * 1.3) continue;
-      const leg = reachLeg(o.lat, o.lon, r[4], r[5], p);
-      if (leg.inReach) hits.push({ row: r, leg });
-      else if (isFinite(leg.etaH) && (!outside || leg.spareH > outside.leg.spareH)) outside = { row: r, leg };
-    }
-    hits.sort((a, b) => a.leg.dist - b.leg.dist);
-    return { hits, outside, span, shape: reachShape(o.lat, o.lon, p) };
-  }, [reachSetup, typedSeed]);
-  const reachSeed = useMemo<SeedRow[] | null>(() => {
-    if (!reachEval || !reachSetup) return null;
-    const rows = reachEval.hits.map((h) => h.row);
-    const from = reachSetup.origin.icao ? seedData.find((r) => r[0] === reachSetup.origin.icao) : undefined;
-    return from ? [from, ...rows] : rows;
-  }, [reachEval, reachSetup, seedData]);
-  // Raka vägen (storcirkel, 24 delar) till flygplatserna inom räckhåll: alla när de är få, annars bara den valda.
-  const reachLines = useMemo(() => {
-    if (!reachEval || !reachSetup) return undefined;
-    const o = reachSetup.origin;
-    const list = reachEval.hits.length <= 30 ? reachEval.hits : reachEval.hits.filter((h) => h.row[0] === reachSel);
-    return list.map((h) => ({
-      key: h.row[0], strong: h.row[0] === reachSel, edge: h.leg.spareH < 10 / 60,
-      coords: Array.from({ length: 25 }, (_, i) => destination(o.lat, o.lon, h.leg.track, (h.leg.dist * i) / 24)),
-    }));
-  }, [reachEval, reachSetup, reachSel]);
-  const findReach = (s: ReachSetup) => {
-    setReachOpen(false); setReachSel(null); setFocusAirport(null); setDrillStack([]);
-    if (s.origin.kind === 'me') setUserPos({ lat: s.origin.lat, lon: s.origin.lon });
-    setReachSetup(s);
-    // Kameran ramar in formen (kartan monteras om med den nya nyckeln; kommandot körs när den är redo)
-    const p = { ac: s.ac, wind: s.wind, onBoard: s.onBoard, reserveMin: s.reserveMin };
-    const pts = reachShape(s.origin.lat, s.origin.lon, p, 30).map((q) => ({ lat: q.latitude, lon: q.longitude }));
-    setCamCmd({ key: `reach-${Date.now()}`, kind: 'fit', pts: [...pts, { lat: s.origin.lat, lon: s.origin.lon }], padding: { top: insets.top + 140, bottom: insets.bottom + 300, left: 28, right: 28 } });
-  };
-  const clearReach = () => { setReachOpen(false); setReachSetup(null); setReachSel(null); };
-  const reachKey = reachSetup ? `|RCH${reachSetup.origin.lat.toFixed(3)},${reachSetup.origin.lon.toFixed(3)}_${reachSetup.ac.type}_${reachSetup.wind.dir}_${reachSetup.wind.kt}_${Math.round(reachSetup.onBoard)}_${reachSetup.reserveMin}` : '';
-
   // Baserna Types väljer bland: samma filter som kartan, med Specific på (All om ingen roll är vald, som pickType gör).
   // Bara när Specific/Types är öppet eller en typ är vald (det är en extra genomgång av flygplatserna).
   const typePool = useMemo<SeedRow[] | null>(() => {
@@ -438,8 +379,8 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
   // zoom. Efter remount monteras kartan på currentNode via initialRegion={frameRegion} (ingen världshopp).
   const mapKey = useMemo(
     () => (clusterMode ? 'C' : 'R') + '|' + [...activeKeys].sort().join(',') + `|${mapProps.minLenM}_${mapProps.maxLenM}_${mapProps.surface.join('+')}|${closedMode}` + (favMode ? `|F${favorites.size}` : '') + (wxCat && wxCountry ? `|W${wxCat}_${wxCountry}_${wxResults.size}` : '')
-      + ([...activeKeys].some(isSpecificKey) ? `|O${osintVersion}|T${[...typeSel].sort().join('+')}` : '') + reachKey,
-    [clusterMode, activeKeys, mapProps, closedMode, favMode, favorites, wxCat, wxCountry, wxResults, osintVersion, typeSel, reachKey],
+      + ([...activeKeys].some(isSpecificKey) ? `|O${osintVersion}|T${[...typeSel].sort().join('+')}` : ''),
+    [clusterMode, activeKeys, mapProps, closedMode, favMode, favorites, wxCat, wxCountry, wxResults, osintVersion, typeSel],
   );
 
   // ── Aktuell drill-nod → flygplatser härleds LIVE ur typedSeed (stanna kvar vid filterändring) ──
@@ -456,11 +397,8 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
   // Favorites: samma sak — favoriterna syns som pins på ALLA zoomnivåer, även i världsvyn. (Förr klustrades
   // de i klusterläget → syntes först när man zoomat in på platsen.) Över taket: flaggor/kluster som vanligt.
   const favDirect = favMode && !currentNode && typedSeed.length > 0 && typedSeed.length <= DIRECT_PIN_LIMIT;
-  // Reach: flygplatserna inom räckhåll som pins på alla zoomnivåer så länge de ryms under taket.
-  const reachDirect = !!reachSeed && reachSeed.length > 0 && reachSeed.length <= DIRECT_PIN_LIMIT;
-  const directPins = wxDirect || favDirect || reachDirect;
-  const pins = reachDirect ? reachSeed!
-    : directPins ? typedSeed
+  const directPins = wxDirect || favDirect;
+  const pins = directPins ? typedSeed
     : currentNode && !isBranch ? currentAirports
     : undefined;
   const regionMarkers = isBranch
@@ -563,7 +501,6 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
   const closeMap = () => {
     setFlyTo(false); setFlyToFrozen(false); setUnitSourceOpen(false); setLayerInfoOpen(false); setTypeSel(new Set()); setTypesPage(false); setTypeQuery('');
     setDrillStack([]); setFocusAirport(null); setMapSearch(''); setMapRegion(WORLD);
-    clearReach();
     setActiveKeys(new Set()); setMapProps(EMPTY_PROPS); setSatellite(false); setClosedMode('hide'); setFavMode(false);
     clearWeather();
     onClose();
@@ -814,7 +751,9 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
     if (wxRunRef.current === token) setWxLoading(false);
   };
 
-  const showMapCtrls = !focusAirport && !newsOpen && !reachOpen && !reachSetup; // Reach har egna knappar (Edit, ✕)
+  const showMapCtrls = !focusAirport && !newsOpen;
+  // Knapparna döljs (flygplatskort/News) → väljaren stängs, så den inte står öppen när de kommer tillbaka.
+  useEffect(() => { if (!showMapCtrls) setLayersOpen(false); }, [showMapCtrls]);
 
   // Min position: flyg till dig och zooma bara in så långt att närmaste flygplats fortfarande syns.
   const goToMe = async () => {
@@ -884,7 +823,7 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
         {visible && (
           <GlobalAirportMap
             key={mapKey}
-            airports={reachSeed ?? typedSeed}
+            airports={typedSeed}
             // Klusterläge: montera på SENAST kända vyn (mapRegion) → filterändring (mapKey-remount) hoppar
             // inte till världen. frameRegion lämnas otilldelad (annars animerar den tillbaka till WORLD).
             initialRegion={clusterMode ? mapRegion : frameRegion}
@@ -897,12 +836,13 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
             onRegionChange={(r) => {
               if (clusterMode) setMapRegion(r);
               if (Date.now() > meGuardRef.current) setMeActive(false); // man drog i kartan → pilen blir kontur igen
+              setLayersOpen(false); // kartan rör sig → kartstilsväljaren fälls ihop
               // Zooma ut tillräckligt → avmarkera flygplatsen automatiskt (flygplatskortet försvinner).
               // (Inte under Play: uppspelningen zoomar ut med flygplatsen vald.)
               if (focusAirport && Date.now() > playGuardRef.current && r.latitudeDelta > 2.5) setFocusAirport(null);
             }}
             onSelectCountry={clusterMode ? undefined : handleSelectCountry}
-            onSelectAirport={(icao) => { if (reachEval?.hits.some((h) => h.row[0] === icao)) { setReachSel(icao); return; } focusByIcao(icao); }}
+            onSelectAirport={focusByIcao}
             onSelectRegion={handleSelectRegion}
             focus={focusAirport}
             hideCountries={hideCountries}
@@ -927,8 +867,6 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
             onHeading={(h) => setMapHeading(Math.round(h))}
             camCmd={camCmd}
             showsUser={!!userPos}
-            reachShape={reachEval?.shape}
-            reachLines={reachLines}
           >
             {playOn && playCand && <FlightReplayLayer r={playCand} t={play.t} playing={play.playing} labels />}
             {/* News: platserna i listan; vald post lyser (större prick med gloria). */}
@@ -1126,7 +1064,7 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
 
         {/* Utan fokus: nere till vänster. I väderläget döljs landskortet (onödigt) och bara legenden visas.
             Med News uppe syns ingetdera (2026-11-25: flaggan låg över nyheterna). */}
-        {!focusAirport && !newsOpen && !reachSetup && !reachOpen && ((countryCardEl && !wxCat) || wxLegendShown) && (
+        {!focusAirport && !newsOpen && ((countryCardEl && !wxCat) || wxLegendShown) && (
           <View pointerEvents="none" style={{ position: 'absolute', zIndex: 24, bottom: 24 + (showBack ? 42 : 0), left: 12, alignItems: 'flex-start', gap: 8 }}>
             {!wxCat && countryCardEl}
             {wxLegendShown && (
@@ -1188,8 +1126,8 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
 
                 {/* Expander-rad: Properties (banlängd+höjd) · Access (public/private/joint) · Closed (hide/show/only).
                     Bara EN panel öppen i taget (openSection). Access/Closed delar state med filter-boxen. */}
-                {/* Rad två (2026-11-29, användarbeslut): Properties · Access · Favorites · Clear rullar i sidled, News står fast
-                    längst till höger (förr en rund knapp vid kartknapparna; nu ligger Reach ensam där). ⓘ under Properties. */}
+                {/* Rad två (2026-11-29, användarbeslut): Properties · Access · Favorites · News · Clear, rullar i sidled vid behov.
+                    News var förr en rund knapp vid kartknapparna. ⓘ ligger under Properties. */}
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flex: 1 }}
                     contentContainerStyle={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -1206,9 +1144,16 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
                       <Text style={[styles.propsToggleTxt, accessCount > 0 && { color: Colors.primary }]}>{accessCount ? `Access · ${accessCount}` : 'Access'}</Text>
                       <Ionicons name={openSection === 'access' ? 'chevron-up' : 'chevron-down'} size={12} color="#fff" />
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={toggleFavMode} activeOpacity={0.85} style={[styles.favBtn, favMode && styles.favBtnOn]}>
+                    <TouchableOpacity onPress={toggleFavMode} activeOpacity={0.85} style={[styles.favBtn, favMode && styles.favBtnOn]}
+                      onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (Math.abs(w - favBtnW) > 1) setFavBtnW(w); }}>
                       <Ionicons name={favMode ? 'star' : 'star-outline'} size={10} color={favMode ? '#062024' : Colors.gold} />
                       <Text style={[styles.favBtnTxt, favMode && { color: '#062024' }]}>Favorites{favorites.size ? ` · ${favorites.size}` : ''}</Text>
+                    </TouchableOpacity>
+                    {/* News tätt efter Favorites, samma mått (favBtn), i vitt i stället för guld (2026-11-29, användarbeslut) */}
+                    <TouchableOpacity onPress={() => { setNewsSel(null); setNewsOpen(true); }} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="News"
+                      style={[styles.favBtn, { borderColor: 'rgba(255,255,255,0.3)', justifyContent: 'center' }, favBtnW ? { width: favBtnW } : null]}>
+                      <Ionicons name="newspaper-outline" size={10} color="#fff" />
+                      <Text style={[styles.favBtnTxt, { color: '#fff' }]}>News</Text>
                     </TouchableOpacity>
                     {anyFilterOn && (
                       <TouchableOpacity onPress={clearAll} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Clear all filters" style={styles.clearBtn}>
@@ -1217,11 +1162,6 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
                       </TouchableOpacity>
                     )}
                   </ScrollView>
-                  <TouchableOpacity onPress={() => { setNewsSel(null); setNewsOpen(true); }} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="News"
-                    style={styles.propsToggle}>
-                    <Ionicons name="newspaper-outline" size={12} color="#fff" />
-                    <Text style={styles.propsToggleTxt}>News</Text>
-                  </TouchableOpacity>
                 </View>
                 {/* Info om datakälla + senast uppdaterad + friskrivning: under Properties, till vänster */}
                 <View style={{ flexDirection: 'row', marginTop: 4 }}>
@@ -1524,17 +1464,17 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
           </View>
         )}
 
-        {/* Kartknapparna nere till höger (Apple Kartor-stil): kompass (bara när kartan är vriden), News,
-            kapsel med kartlager + min position. Döljs när ett flygplatskort eller News är öppet. */}
+        {/* Kartknapparna nere till höger (Apple Kartor-stil): kompass (bara när kartan är vriden),
+            kapsel med kartstil (fäller ut väljaren) + min position. Döljs när ett flygplatskort eller News är öppet. */}
         {showMapCtrls && (
           <MapControlStack
             style={{ position: 'absolute', right: 16, bottom: insets.bottom + 16 }}
             heading={mapHeading}
             onNorth={() => setCamCmd({ key: `north-${Date.now()}`, kind: 'north' })}
-            onReach={reachMode ? () => setReachOpen(true) : undefined}
-            reachActive={!!reachSetup}
             satellite={satellite}
-            onToggleLayer={() => setSatellite((v) => !v)}
+            layersOpen={layersOpen}
+            onLayersOpen={setLayersOpen}
+            onPickLayer={(sat) => { setSatellite(sat); setLayersOpen(false); }}
             meActive={meActive}
             meBusy={meBusy}
             locOff={locOff}
@@ -1543,19 +1483,6 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
           />
         )}
 
-        {/* Reach: popuprutan (Find räknar) och resultatkortet. Döljs medan ett flygplatskort eller Fly to är öppet. */}
-        {reachOpen && reachMode && !focusAirport && (
-          <ReachPanel mode={reachMode} initial={reachSetup} userPos={userPos} onFind={findReach} onClose={() => setReachOpen(false)}
-            maxHeight={Math.max(320, Dimensions.get('window').height - insets.top - insets.bottom - 80)}
-            style={{ position: 'absolute', left: 12, right: 12, top: insets.top + 56, zIndex: 40 }} />
-        )}
-        {reachSetup && reachEval && !reachOpen && !focusAirport && !flyTo && (
-          <ReachResults setup={reachSetup} span={reachEval.span} hits={reachEval.hits} outside={reachEval.outside}
-            selected={reachSel} onSelect={setReachSel} onEdit={() => setReachOpen(true)} onClose={clearReach}
-            onInfo={(row) => setFocusAirport(row)}
-            onFlyTo={(row) => { setFocusAirport(row); setFlyToFrozen(false); setFlyToMetar(null); setFlyTo(true); }}
-            style={{ position: 'absolute', left: 12, right: 12, bottom: insets.bottom + 12, zIndex: 30 }} />
-        )}
 
         {/* Vald flygplats → infokort i botten */}
         {focusAirport && (() => {

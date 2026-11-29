@@ -1,10 +1,11 @@
 // Kartknapparna nere till höger på Global map, i Apple Kartor-stil (design 2026-11-18, artifact
 // BZeSBM6qZVe53pHAoznFhd): kompass överst (bara när kartan är vriden; tryck = norr uppåt), News som egen
-// rund knapp, och en kapsel med kartlager (ikonen visar lagret man tittar på: grön-cyan jordglob på satellit,
-// gråvit karta på det mörka lagret) och min position (Apples pil; fylld cyan när kartan står på dig).
+// rund knapp, och en kapsel med kartlager och min position (Apples pil; fylld cyan när kartan står på dig).
+// Kartlagret (design C, 2026-11-29, artifact 8gEM7eRZCnXSFoDSFEcnx4): lagerknappen fäller ut en väljare
+// till vänster, "MAP STYLE" med Satellite och Dark map som små kartbilder av samma plats i två stilar.
 import { useEffect, useRef } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Animated, ActivityIndicator, type ViewStyle, type StyleProp } from 'react-native';
-import Svg, { Path, Circle, G, Text as SvgText } from 'react-native-svg';
+import Svg, { Path, G, Rect, Ellipse, Defs, LinearGradient, Stop, Text as SvgText } from 'react-native-svg';
 import { Colors } from '../constants/colors';
 
 const GLASS = 'rgba(28,34,46,0.86)';
@@ -22,18 +23,6 @@ function Compass({ heading }: { heading: number }) {
   );
 }
 
-// Reach: punkt med två ringar (den yttre streckad), cyan.
-function ReachRings({ active }: { active: boolean }) {
-  const c = active ? '#7FE6F5' : Colors.primary;
-  return (
-    <Svg width={24} height={24} viewBox="0 0 26 26" fill="none">
-      <Circle cx={13} cy={13} r={2.4} fill={c} />
-      <Circle cx={13} cy={13} r={7} stroke={c} strokeWidth={1.9} />
-      <Circle cx={13} cy={13} r={11.5} stroke={c} strokeWidth={1.9} strokeDasharray="3 3" />
-    </Svg>
-  );
-}
-
 function NewsIcon() {
   return (
     <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={1.8} strokeLinejoin="round">
@@ -42,19 +31,102 @@ function NewsIcon() {
   );
 }
 
-function LayerIcon({ satellite }: { satellite: boolean }) {
-  return satellite ? (
-    <Svg width={23} height={23} viewBox="0 0 24 24" fill="none" strokeWidth={1.8} strokeLinecap="round">
-      <Circle cx={12} cy={12} r={9} stroke={Colors.primary} />
-      <Path d="M7.5 6.5c1.5 1 1.2 2.6 2.8 3.1 1.4.4 1.1 2.2 0 2.8-1.2.7-.6 2.4-1.8 3.4" stroke="#7FD99A" />
-      <Path d="M15.5 4.6c-.6 1.5.4 2.4 1.6 2.6 1.3.2 1.6 1.6 1 2.6" stroke="#7FD99A" />
-      <Path d="M14 14.5c1 .3 1.4 1.4 2.6 1.3" stroke="#7FD99A" />
+// Tre staplade lager, det översta i cyan.
+function LayersIcon() {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M3.5 16 L12 20.5 L20.5 16" stroke="#FFFFFF" strokeOpacity={0.5} />
+      <Path d="M3.5 12 L12 16.5 L20.5 12" stroke="#FFFFFF" />
+      <Path d="M12 3.5 L20.5 8 L12 12.5 L3.5 8 Z" stroke={Colors.primary} fill="rgba(0,200,232,0.22)" />
     </Svg>
-  ) : (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" strokeWidth={1.8} strokeLinejoin="round">
-      <Path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z" stroke="#C9D6E6" fill="rgba(201,214,230,0.12)" />
-      <Path d="M9 4v14M15 6v14" stroke="#C9D6E6" />
+  );
+}
+
+// Samma plats i båda kartbilderna (kust, ö, motorväg, flygplatsens bana) så man ser att det är samma karta i två stilar.
+const LAND = 'M0 0 H44 V12 C38 13 35 17 31 18 C27 19 26 23 22 25 C18 27 17 32 13 34 C9 36 5 35 0 38 Z';
+const COAST = 'M44 12 C38 13 35 17 31 18 C27 19 26 23 22 25 C18 27 17 32 13 34 C9 36 5 35 0 38';
+const ISLAND = 'M33 31 C35 29.5 38 30 38.5 32 C38.8 34 36.5 35.2 34.5 34.6 C32.8 34 32 32.4 33 31 Z';
+const PARK = 'M3 5 C7 2 13 3 14 7 C15 11 10 13 6 12 C2 11 1 8 3 5 Z';
+const MOTORWAY = 'M0 28 C7 24 12 17 17 12 C21 8 26 5 31 0';
+const RUNWAY = 'M25 13 L35 8';
+
+function SatelliteThumb({ size }: { size: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 44 44">
+      <Defs>
+        <LinearGradient id="mcsSea" x1="1" y1="1" x2="0" y2="0">
+          <Stop offset="0" stopColor="#0B2A4D" /><Stop offset="1" stopColor="#2D79A8" />
+        </LinearGradient>
+        <LinearGradient id="mcsLand" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor="#6E8A45" /><Stop offset="1" stopColor="#4D6B33" />
+        </LinearGradient>
+      </Defs>
+      <Rect width={44} height={44} fill="url(#mcsSea)" />
+      <Path d={COAST} fill="none" stroke="#4FA3C4" strokeWidth={3.4} strokeOpacity={0.45} />
+      <Path d={LAND} fill="url(#mcsLand)" />
+      <Path d={ISLAND} fill="#5E7C3D" stroke="#D9C995" strokeWidth={0.6} />
+      <Path d={PARK} fill="#3B5729" />
+      <Path d="M17 1 C22 0 27 2 26 5 C25 8 20 8 18 6 Z" fill="#9A8656" fillOpacity={0.85} />
+      <Path d="M4 18 C7 16 10 17 10 20 C10 23 7 24 4.5 22.5 Z" fill="#8C7B4E" fillOpacity={0.7} />
+      <Path d={COAST} fill="none" stroke="#D9C995" strokeWidth={0.8} />
+      <Path d={MOTORWAY} fill="none" stroke="#F4E3A1" strokeWidth={0.9} strokeOpacity={0.6} />
+      <Path d={RUNWAY} stroke="#BDB7A6" strokeWidth={1.8} strokeLinecap="round" strokeOpacity={0.9} />
+      <Ellipse cx={34} cy={25} rx={6} ry={2.2} fill="#FFFFFF" fillOpacity={0.28} />
+      <Ellipse cx={31} cy={26.3} rx={4} ry={1.6} fill="#FFFFFF" fillOpacity={0.3} />
+      <Ellipse cx={13} cy={40} rx={5} ry={1.8} fill="#FFFFFF" fillOpacity={0.22} />
     </Svg>
+  );
+}
+
+function DarkMapThumb({ size }: { size: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 44 44">
+      <Rect width={44} height={44} fill="#121B28" />
+      <Path d={LAND} fill="#252E3B" />
+      <Path d={ISLAND} fill="#252E3B" />
+      <Path d={PARK} fill="#21362E" />
+      <Path d="M17 12 C17 18 15 24 13 32" fill="none" stroke="#364457" strokeWidth={0.9} />
+      <Path d="M0 11 C5 11 10 14 13 18" fill="none" stroke="#364457" strokeWidth={0.9} />
+      <Path d={MOTORWAY} fill="none" stroke="#7C6236" strokeWidth={1.8} strokeLinecap="round" />
+      <Path d="M23.5 11 L33.5 6 L36.5 11.5 L26.5 16.5 Z" fill="#2F3A49" />
+      <Path d={RUNWAY} stroke="#A3AFBF" strokeWidth={2} strokeLinecap="round" />
+      <Path d="M27 15.2 L35.6 10.9" stroke="#4A576A" strokeWidth={0.8} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={Colors.primary} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M5 12l5 5 9-10" />
+    </Svg>
+  );
+}
+
+// Väljaren till vänster om lagerknappen. Tonar in och glider ett par punkter åt vänster.
+function LayerChooser({ satellite, onPick }: { satellite: boolean; onPick: (satellite: boolean) => void }) {
+  const a = useRef(new Animated.Value(0)).current;
+  useEffect(() => { Animated.timing(a, { toValue: 1, duration: 160, useNativeDriver: true }).start(); }, [a]);
+  const opts = [
+    { sat: true, label: 'Satellite', Thumb: SatelliteThumb },
+    { sat: false, label: 'Dark map', Thumb: DarkMapThumb },
+  ];
+  return (
+    <Animated.View accessibilityRole="radiogroup" accessibilityLabel="Map style"
+      style={[s.chooser, { opacity: a, transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>
+      <Text style={s.chooserHead}>MAP STYLE</Text>
+      {opts.map(({ sat, label, Thumb }) => {
+        const on = sat === satellite;
+        return (
+          <TouchableOpacity key={label} onPress={() => onPick(sat)} activeOpacity={0.75} style={[s.opt, on && s.optOn]}
+            accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: on }}>
+            <View style={[s.thumb, on && s.thumbOn]}><Thumb size={on ? 40 : 42} /></View>
+            <Text style={[s.optTxt, on && s.optTxtOn]}>{label}</Text>
+            <View style={s.check}>{on ? <CheckIcon /> : null}</View>
+          </TouchableOpacity>
+        );
+      })}
+    </Animated.View>
   );
 }
 
@@ -67,15 +139,15 @@ function ArrowIcon({ active, off }: { active: boolean; off: boolean }) {
   );
 }
 
-export function MapControlStack({ style, heading, onNorth, onNews, onReach, reachActive, satellite, onToggleLayer, meActive, meBusy, locOff, onMe, onOpenSettings }: {
+export function MapControlStack({ style, heading, onNorth, onNews, satellite, layersOpen, onLayersOpen, onPickLayer, meActive, meBusy, locOff, onMe, onOpenSettings }: {
   style?: StyleProp<ViewStyle>;
   heading: number;          // kartans vridning i grader
   onNorth: () => void;
-  onNews?: () => void;      // utan = ingen News-knapp här (Global map: News ligger uppe till höger, 2026-11-29)
-  onReach?: () => void;     // Reach (2026-11-29): flygplatser inom räckhåll; utan = ingen knapp (t.ex. drönarläget)
-  reachActive?: boolean;
+  onNews?: () => void;      // utan = ingen News-knapp här (Global map: News ligger i filterraden, 2026-11-29)
   satellite: boolean;
-  onToggleLayer: () => void;
+  layersOpen: boolean;      // väljaren utfälld (styrs av kartan så den kan stängas när man drar i kartan)
+  onLayersOpen: (open: boolean) => void;
+  onPickLayer: (satellite: boolean) => void;
   meActive: boolean;
   meBusy: boolean;
   locOff: boolean;          // platstjänster nekade → ruta med "Open Settings"
@@ -98,33 +170,31 @@ export function MapControlStack({ style, heading, onNorth, onNews, onReach, reac
           </TouchableOpacity>
         </View>
       )}
-      <View style={{ alignItems: 'center', gap: 10 }} pointerEvents="box-none">
+      <View style={{ alignItems: 'flex-end', gap: 10 }} pointerEvents="box-none">
         <Animated.View style={{ opacity: fade, transform: [{ scale: fade.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] }} pointerEvents={turned ? 'auto' : 'none'}>
           <TouchableOpacity onPress={onNorth} activeOpacity={0.8} style={s.round} accessibilityRole="button" accessibilityLabel="Turn map to north">
             <Compass heading={h} />
           </TouchableOpacity>
         </Animated.View>
-        {onReach ? (
-          <TouchableOpacity onPress={onReach} activeOpacity={0.8} style={[s.round, reachActive && { borderColor: Colors.primary, borderWidth: 1.5 }]}
-            accessibilityRole="button" accessibilityLabel="Reach: airports you can fly to">
-            <ReachRings active={!!reachActive} />
-          </TouchableOpacity>
-        ) : null}
         {onNews ? (
           <TouchableOpacity onPress={onNews} activeOpacity={0.8} style={s.round} accessibilityRole="button" accessibilityLabel="News">
             <NewsIcon />
           </TouchableOpacity>
         ) : null}
-        <View style={s.capsule}>
-          <TouchableOpacity onPress={onToggleLayer} activeOpacity={0.7} style={s.cell} accessibilityRole="button"
-            accessibilityLabel={satellite ? 'Map layer: satellite. Tap for dark map' : 'Map layer: dark map. Tap for satellite'}>
-            <LayerIcon satellite={satellite} />
-          </TouchableOpacity>
-          <View style={s.divider} />
-          <TouchableOpacity onPress={onMe} activeOpacity={0.7} style={s.cell} accessibilityRole="button"
-            accessibilityLabel="Show my position" accessibilityState={{ selected: meActive, busy: meBusy }}>
-            {meBusy ? <ActivityIndicator size="small" color="#FFFFFF" /> : <ArrowIcon active={meActive} off={locOff} />}
-          </TouchableOpacity>
+        {/* Väljaren ligger i samma rad som kapseln (inte utanför dess ram), så tryck når den även på Android. */}
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }} pointerEvents="box-none">
+          {layersOpen ? <LayerChooser satellite={satellite} onPick={onPickLayer} /> : null}
+          <View style={[s.capsule, layersOpen && s.capsuleOpen]}>
+            <TouchableOpacity onPress={() => onLayersOpen(!layersOpen)} activeOpacity={0.7} style={s.cell} accessibilityRole="button"
+              accessibilityLabel={`Map style: ${satellite ? 'satellite' : 'dark map'}`} accessibilityState={{ expanded: layersOpen }}>
+              <LayersIcon />
+            </TouchableOpacity>
+            <View style={s.divider} />
+            <TouchableOpacity onPress={onMe} activeOpacity={0.7} style={s.cell} accessibilityRole="button"
+              accessibilityLabel="Show my position" accessibilityState={{ selected: meActive, busy: meBusy }}>
+              {meBusy ? <ActivityIndicator size="small" color="#FFFFFF" /> : <ArrowIcon active={meActive} off={locOff} />}
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
     </View>
@@ -137,7 +207,20 @@ const s = StyleSheet.create({
   capsule: { width: 48, borderRadius: 24, backgroundColor: GLASS, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.22)',
     shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
   cell: { height: 50, alignItems: 'center', justifyContent: 'center' },
+  capsuleOpen: { borderColor: Colors.primary },
   divider: { height: StyleSheet.hairlineWidth, marginHorizontal: 9, backgroundColor: 'rgba(255,255,255,0.25)' },
+  // Väljaren: botten i höjd med lagerknappen (ovanför pilen), 50 = cellhöjden
+  chooser: { marginBottom: 50, padding: 8, gap: 4, borderRadius: 16, backgroundColor: 'rgba(28,34,46,0.92)',
+    borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.22)',
+    shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
+  chooserHead: { color: '#8FA3B8', fontSize: 9, fontWeight: '800', letterSpacing: 1, paddingHorizontal: 4, paddingTop: 2, paddingBottom: 4 },
+  opt: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 4, borderRadius: 12 },
+  optOn: { backgroundColor: 'rgba(0,200,232,0.12)' },
+  thumb: { width: 44, height: 44, borderRadius: 10, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' },
+  thumbOn: { borderWidth: 2, borderColor: Colors.primary },
+  optTxt: { width: 62, color: '#C9DBEA', fontSize: 12.5, fontWeight: '700' },
+  optTxtOn: { color: '#FFFFFF', fontWeight: '800' },
+  check: { width: 14, height: 14 },
   toast: { maxWidth: 260, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 14,
     backgroundColor: GLASS, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.22)' },
   toastTxt: { color: '#FFFFFF', fontSize: 12.5, flexShrink: 1 },

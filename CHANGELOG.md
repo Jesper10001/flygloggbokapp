@@ -10,8 +10,8 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### What's New
 
-- Improved: News on the Global map is a button at the top right, and the info button sits under Properties.
-- New: Reach on the Global map. Pick an aircraft from your Fleet, the fuel on board and how much you want to land with, and see every airport you can fly to direct, with the wind from the nearest METAR on each track.
+- Improved: The map style button on the Global map opens a small chooser with a picture of each style, Satellite and Dark map.
+- Improved: News on the Global map is a button right next to Favorites, and the info button sits under Properties.
 - Improved: On the Global map, picking an aircraft type under Air Bases takes the map to the nearest base with that type, and the list only shows types you can actually see on the map with your filters.
 - Improved: Crew Insights shows your seat and kinds of flight below your profiles, with a new half ring for the kinds of flight.
 - Improved: Crew profiles can show the last 3 or 6 months as well as YTD, 1Y and total, and the seat percentages in the helicopter read the normal way.
@@ -80,6 +80,8 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- 2026-11-29: Global map, kartstilsknappen (design C, artifact 8gEM7eRZCnXSFoDSFEcnx4 board C2): lagerknappen i kapseln nere till höger visar tre staplade lager och fäller ut väljaren "MAP STYLE" till vänster med Satellite och Dark map. Varje val har en liten kartbild av samma plats (kust, ö, motorväg, flygplatsens bana) i respektive stil; det valda har cyan kant, tonad rad och bock. Val byter stil och stänger väljaren; den stängs också när kartan rör sig (onRegionChangeComplete) eller när knapparna döljs (flygplatskort/News). Väljaren ligger i samma rad som kapseln så tryck når den även på Android. Ingen Modal/Alert (kartfrysningsregeln). test-map-types.cjs avsnitt 5. (components/MapControlStack.tsx, components/GlobalMapModal.tsx)
+- 2026-11-29: Reach BORTTAGEN (användarbeslut, gillade den inte): utils/reach.ts, components/ReachPanel och ReachResults, test-reach.cjs och kopplingen i GlobalMapModal, GlobalAirportMap och MapControlStack. News sitter nu direkt efter Favorites med samma mått (favBtn) och samma bredd som Favorites (mäts med onLayout), i vitt; Clear sist. ⓘ ligger kvar på egen rad under Properties. Test: test-map-types avsnitt 4.
 - 2026-11-29: Global map, användarbeslut.
   - **News** är en knapp med text ("News") längst till höger på rad två. Properties, Access, Favorites och Clear rullar i sidled, så att News alltid får plats.
   - **Reach** ligger ensam ovanför kartknapparna. MapControlStack visar News bara när onNews skickas.

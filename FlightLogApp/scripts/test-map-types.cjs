@@ -73,6 +73,23 @@ const ok = (label, cond, info = '') => { if (!cond) fails++; console.log(`  ${co
   ok('vald typ → regionkommando till närmaste bas (5°)', /kind: 'region', region: \{ latitude: best\[4\], longitude: best\[5\], latitudeDelta: 5, longitudeDelta: 5 \}/.test(modal));
   ok('kartan kör kommandot först när den är redo, och bara en gång', map.includes('onMapReady={() => { mapReady.current = true;') && map.includes('if (CAM_DONE.has(cmd.key)) return;') && map.includes("cmd.kind === 'region'"));
 
+  console.log('4. Filterraden (2026-11-29): News bredvid Favorites, ⓘ under Properties, Reach borttagen');
+  const iFav = modal.indexOf('onPress={toggleFavMode}'), iNews = modal.indexOf('accessibilityLabel="News"'), iClear = modal.indexOf('accessibilityLabel="Clear all filters"');
+  ok('ordningen Favorites · News · Clear', iFav > 0 && iNews > iFav && iClear > iNews);
+  ok('News har Favorites mått och samma bredd', /style=\{\[styles\.favBtn, \{ borderColor: 'rgba\(255,255,255,0\.3\)', justifyContent: 'center' \}, favBtnW \? \{ width: favBtnW \} : null\]\}/.test(modal));
+  ok('ingen News-knapp vid kartknapparna', !/onNews=\{/.test(modal));
+  ok('ⓘ på egen rad efter filterraden', modal.indexOf('accessibilityLabel="About the airport data"') > iClear);
+  ok('Reach helt borttagen (användarbeslut)', !/[Rr]each/.test(modal) && !fs.existsSync(path.join(ROOT, 'components', 'ReachPanel.tsx')) && !fs.existsSync(path.join(ROOT, 'utils', 'reach.ts')) && !/reachShape|onReach/.test(map + fs.readFileSync(path.join(ROOT, 'components', 'MapControlStack.tsx'), 'utf8')));
+
+  console.log('5. Kartstilsväljaren (design C, 2026-11-29)');
+  const stack = fs.readFileSync(path.join(ROOT, 'components', 'MapControlStack.tsx'), 'utf8');
+  ok('lagerknappen fäller ut väljaren (ingen direktväxling kvar)', stack.includes('onPress={() => onLayersOpen(!layersOpen)}') && !/onToggleLayer|LayerIcon\b/.test(stack + modal));
+  ok('väljaren har Satellite och Dark map med kartbild och bock på den valda', /label: 'Satellite', Thumb: SatelliteThumb/.test(stack) && /label: 'Dark map', Thumb: DarkMapThumb/.test(stack) && stack.includes('{on ? <CheckIcon /> : null}'));
+  ok('väljaren ligger i kapselns rad (inte utanför ramen, tryck når den på Android)', /flexDirection: 'row', alignItems: 'flex-end', gap: 8 \}\} pointerEvents="box-none">\s*\{layersOpen \? <LayerChooser/.test(stack));
+  ok('val → byter stil och stänger väljaren', modal.includes('onPickLayer={(sat) => { setSatellite(sat); setLayersOpen(false); }}'));
+  ok('väljaren stängs när kartan rör sig eller knapparna döljs', modal.includes('setLayersOpen(false); // kartan rör sig') && modal.includes('useEffect(() => { if (!showMapCtrls) setLayersOpen(false); }, [showMapCtrls]);'));
+  ok('ingen Modal/Alert i kartknapparna (kartfrysningsregeln)', !/\bModal\b|Alert\.|GlassDialog/.test(stack));
+
   console.log(fails ? `\n${fails} FEL` : '\nAlla tester gick igenom');
   process.exit(fails ? 1 : 0);
 })();
