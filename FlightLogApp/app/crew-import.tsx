@@ -519,7 +519,7 @@ export default function CrewImportScreen() {
               <Text style={st.primaryText}>Open logbook</Text>
             </TouchableOpacity>
             {/* Äldre timmar som inte finns i filen: klumpsumma per fält (backfill, som i pilotläget). */}
-            <TouchableOpacity style={st.chooseOtherBtn} onPress={() => router.push('/crew-backfill' as any)} activeOpacity={0.7} hitSlop={8}>
+            <TouchableOpacity style={st.chooseOtherBtn} onPress={() => router.push('/crew-imported?backfill=1' as any)} activeOpacity={0.7} hitSlop={8}>
               <Ionicons name="calculator-outline" size={15} color={Colors.primary} />
               <Text style={[st.chooseOtherText, { color: Colors.primary }]}>{bfAdded > 0 ? 'Check previous experience' : 'Hours from before this file? Backfill them'}</Text>
             </TouchableOpacity>

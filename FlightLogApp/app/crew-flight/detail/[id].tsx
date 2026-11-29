@@ -119,7 +119,7 @@ export default function CrewFlightDetailScreen() {
             <Text style={{ fontFamily: FONT_MONO, fontSize: 18, fontWeight: '700', color: accent }}>{fmtHM(f.total_time)}</Text>
             <Text style={{ fontFamily: FONT_MONO, fontSize: 8, color: Colors.textMuted, letterSpacing: 1 }}>TOTAL</Text>
           </View>
-          <TouchableOpacity onPress={() => router.push((f.source === 'backfill' ? '/crew-backfill' : `/crew-flight/add?id=${id}`) as any)} activeOpacity={0.7} hitSlop={6} accessibilityRole="button" accessibilityLabel="Edit flight"
+          <TouchableOpacity onPress={() => router.push((f.source === 'backfill' ? '/crew-imported?backfill=1' : `/crew-flight/add?id=${id}`) as any)} activeOpacity={0.7} hitSlop={6} accessibilityRole="button" accessibilityLabel="Edit flight"
             style={{ height: 34, paddingHorizontal: 13, borderRadius: 9, justifyContent: 'center', backgroundColor: accent + '18', borderWidth: 1, borderColor: accent + '88' }}>
             <Text style={{ fontSize: 14, fontWeight: '700', color: accent }}>Edit</Text>
           </TouchableOpacity>

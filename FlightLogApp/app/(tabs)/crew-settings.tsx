@@ -3,7 +3,8 @@
 // Blade coins-kort, samma hopfällbara sektioner (General, Import, Export, Security, About) med samma rader och
 // samma loggboksväljare. Crew-anpassat:
 //   General  — Flight album (crew-album), Change log (crew_audit_log), Language (bara crew-momenten).
-//   Import   — Import CSV/Excel (även Flygtidsuppföljning), Backfill missing hours, Imported data (ta bort).
+//   Import   — Import CSV/Excel (även Flygtidsuppföljning) och Imported data (app/crew-imported: Backfill missing hours
+//              som undermeny överst + importerna, som pilotens, 2026-11-29).
 //   Export   — Export CSV (alla crew-flygningar).
 //   Security — samma rader som pilot/drönare (Face ID, position, AI, iCloud, kryptering, Manage app data).
 // Utelämnat: gratisgränsens mätare (crew har ingen gräns), Time format (crew visar alltid h:mm), pilotcertifikat,
@@ -28,7 +29,7 @@ import { useAppModeStore, settingsRoute, type AppMode } from '../../store/appMod
 import { useProfileStore, type MainRole, type SubRole } from '../../store/profileStore';
 import { getSetting, setSetting } from '../../db/flights';
 import { useCrewFlightStore } from '../../store/crewFlightStore';
-import { deleteImportedCrewFlights, getImportedCrewCount, parseCrew } from '../../db/crew';
+import { parseCrew } from '../../db/crew';
 import { crewCsvText, shareCrewCsv } from '../../services/crewCsv';
 import { useVersionStore } from '../../store/versionStore';
 import { useFlightStore } from '../../store/flightStore';
@@ -54,7 +55,6 @@ export default function CrewSettingsScreen() {
   const flights = useCrewFlightStore((s) => s.flights);
   const load = useCrewFlightStore((s) => s.load);
   const { isPremium, isMax, setIsPremium } = useFlightStore();
-  const [imported, setImported] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [expanded, setExpanded] = useState<Section | null>(null);
   const [showCoinInfo, setShowCoinInfo] = useState(false);
@@ -91,7 +91,6 @@ export default function CrewSettingsScreen() {
     useTokenQuotaStore.getState().load();
     useVersionStore.getState().check().catch(() => {}); // App Store-koll (strypt 1/min) → About-badge
     load();
-    getImportedCrewCount().then(setImported).catch(() => {});
     Location.getForegroundPermissionsAsync().then((p) => setLocGranted(p.granted)).catch(() => {});
     (async () => {
       const first = (await getSetting('profile_first_name')) ?? '';
@@ -160,14 +159,6 @@ export default function CrewSettingsScreen() {
     try { await shareCrewCsv(crewCsvText(flights, parseCrew)); }
     catch (e: any) { Alert.alert('Export failed', e?.message ?? 'Try again.'); }
     finally { setExporting(false); }
-  };
-
-  const openImported = () => {
-    if (!imported) { Alert.alert('Imported data', 'No crew flights have been imported from a file yet.'); return; }
-    Alert.alert('Imported data', `${imported} crew ${imported === 1 ? 'flight came' : 'flights came'} from a file. Flights you logged yourself and your previous experience are kept if you remove them.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: `Remove ${imported} imported`, style: 'destructive', onPress: async () => { await deleteImportedCrewFlights(); await load(); setImported(0); } },
-    ]);
   };
 
   const checkVersion = () => {
@@ -260,11 +251,9 @@ export default function CrewSettingsScreen() {
         <Card backgroundColor="transparent" borderColor="transparent">
           <Row icon="document-attach-outline" iconColor={Colors.primary} title="Import CSV or Excel" subtitle="Your flight hours, also Flygtidsuppföljning"
             onClick={() => router.push('/crew-import' as any)} separatorColor={Colors.background} />
-          <Row icon="create-outline" iconColor={Colors.primary} title="Backfill missing hours" subtitle="Hours from before your first flight"
-            onClick={() => router.push('/crew-backfill' as any)} separatorColor={Colors.background} />
-          <Row icon="folder-open-outline" iconColor={Colors.primary} title="Imported data"
-            subtitle={imported ? `${imported} ${imported === 1 ? 'flight' : 'flights'} from a file · review and delete` : 'Review and delete your imports'}
-            onClick={openImported} border={false} separatorColor={Colors.background} />
+          {/* Imported data (= pilotens): Backfill missing hours ligger som undermeny överst på sidan. */}
+          <Row icon="folder-open-outline" iconColor={Colors.primary} title="Imported data" subtitle="Review and delete your imports"
+            onClick={() => router.push('/crew-imported' as any)} border={false} separatorColor={Colors.background} />
         </Card>
         <TourSpot id="import-rows" radius={16} inset={2} />
         </View>

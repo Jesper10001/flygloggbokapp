@@ -2,8 +2,8 @@
 // Insights (HeroTotals, mono-rubriker som HoursBank, LED-siffror, hårlinjer):
 //   1. TOTAL CREW TIME: pilotens HeroTotals med crew-siffrorna (inkl. valbar period).
 //   1b. HOURS BANK: pilotens kort (HoursBankView) med crew-fälten och intervallen All/3M/6M/1Y/This yr (CrewHoursBank).
-//   2. Din plats och Pass bredvid varandra (2026-11-27, artifact WvNmUxVR9RQ4jNt2DN1fpP, utan rubriker): helikoptern
-//      stående med andelen per säte och tiderna under, passens fördelning i en stående oval (components/crew/SeatPassCards).
+//   2. (Sist, under Profiler, 2026-11-29) Din plats och Pass bredvid varandra: helikoptern stående med andelen per säte
+//      (procenten upprätt) och tiderna under, passens fördelning som halvring och lista (components/crew/SeatPassCards).
 //   3. PROFILER (design B, 2026-11-28, artifact FxrR9FKzgG7PYDA54V6RVj): profilerna i tre grupper efter vad som
 //      räknas, TID, CYKLER och SKOTT, som rutor (tre per rad, skotten två) med senast flugen som en prick per profil
 //      (utils/crewStats crewProfiles).
@@ -20,7 +20,7 @@ import { useTabBarSpace } from '../GlassTabBar';
 import { useCrewFlightStore } from '../../store/crewFlightStore';
 import { fmtHM, crewProfiles, passHours, type ProfileStat } from '../../utils/crewStats';
 import { passKindLabel } from '../../constants/crew';
-import { SeatUpright, PassOval } from './SeatPassCards';
+import { SeatUpright, PassHalfRing } from './SeatPassCards';
 import { CrewHoursBank } from './CrewHoursBank';
 import { ct, useCrewSv } from '../../utils/crewLang';
 import { TourSpot, useTourScrollTo } from '../TourSpot';
@@ -50,7 +50,9 @@ export function CrewInsights() {
   const sv = useCrewSv(); // profilernas namn, gruppernas rubriker och sätena följer crew-språket
   const load = useCrewFlightStore((s) => s.load);
   const tabSpace = useTabBarSpace();
-  const [range, setRange] = useState<'ytd' | '1y' | 'all'>('all');
+  // Profilernas period (2026-11-29, användarbeslut): 3M, 6M, YTD, 1Y, TOTAL. Etiketterna är desamma på svenska.
+  type Range = 'm3' | 'm6' | 'ytd' | '1y' | 'all';
+  const [range, setRange] = useState<Range>('all');
   useFocusEffect(useCallback(() => { load(); }, [load]));
   // Rundturen rullar fram totalerna (överst) och profilerna.
   const scrollRef = useRef<ScrollView>(null);
@@ -75,8 +77,9 @@ export function CrewInsights() {
   // Profilerna: alla typer man genomfört, senast genomförd överst (utils/crewStats crewProfiles).
   const profiles = crewProfiles(flights);
   // Profilernas period (2026-11-27): I år, senaste året eller alla år (backfill räknas bara i alla år).
-  const valueOf = (p: { ytd: number; y1: number; total: number }) => (range === 'ytd' ? p.ytd : range === '1y' ? p.y1 : p.total);
-  const RANGES: { k: 'ytd' | '1y' | 'all'; en: string; sv: string }[] = [{ k: 'ytd', en: 'YTD', sv: 'I ÅR' }, { k: '1y', en: '1Y', sv: '1 ÅR' }, { k: 'all', en: 'ALL', sv: 'TOTALT' }];
+  const valueOf = (p: { m3: number; m6: number; ytd: number; y1: number; total: number }) =>
+    (range === 'm3' ? p.m3 : range === 'm6' ? p.m6 : range === 'ytd' ? p.ytd : range === '1y' ? p.y1 : p.total);
+  const RANGES: { k: Range; label: string }[] = [{ k: 'm3', label: '3M' }, { k: 'm6', label: '6M' }, { k: 'ytd', label: 'YTD' }, { k: '1y', label: '1Y' }, { k: 'all', label: 'TOTAL' }];
   // Pass (2026-11-27): timmar per passets syfte, en färg i olika styrka (som Profiles). Visas när något pass har ett syfte.
   const kinds = passHours(flights).filter((k) => k.key);
 
@@ -88,22 +91,6 @@ export function CrewInsights() {
         <TourSpot id="insights-top" radius={20} inset={5} />
       </View>
       <CrewHoursBank />
-
-      {/* Din plats och Pass bredvid varandra (bara det som finns visas; ensamt kort tar hela bredden). */}
-      {seatTotal > 0 || kinds.length ? (
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          {seatTotal > 0 ? (
-            <View style={[st.card, { flex: 1, backgroundColor: C.card, borderColor: C.border, paddingHorizontal: 12, paddingTop: 14, paddingBottom: 12 }]}>
-              <SeatUpright pct={seatPct} hours={seatHours} />
-            </View>
-          ) : null}
-          {kinds.length ? (
-            <View style={[st.card, { flex: 1, backgroundColor: C.card, borderColor: C.border, paddingHorizontal: 12, paddingTop: 14, paddingBottom: 12 }]}>
-              <PassOval kinds={kinds} />
-            </View>
-          ) : null}
-        </View>
-      ) : null}
 
       {/* Profiler (design B, 2026-11-28): periodväxeln bredvid rubriken, en rad med periodens förklaring och vad
           prickarna betyder, sedan grupperna TID, CYKLER och SKOTT som rutor. */}
@@ -119,8 +106,8 @@ export function CrewInsights() {
                   return (
                     <TouchableOpacity key={r.k} onPress={() => setRange(r.k)} activeOpacity={0.8} hitSlop={{ top: 8, bottom: 8 }}
                       accessibilityRole="radio" accessibilityState={{ selected: on }}
-                      style={{ height: 28, paddingHorizontal: 10, borderRadius: 7, justifyContent: 'center', backgroundColor: on ? C.primary : 'transparent' }}>
-                      <Text style={{ fontFamily: MONO, fontSize: 10, fontWeight: '800', letterSpacing: 0.7, color: on ? C.card : C.text2 }}>{sv ? r.sv : r.en}</Text>
+                      style={{ height: 28, paddingHorizontal: 8, borderRadius: 7, justifyContent: 'center', backgroundColor: on ? C.primary : 'transparent' }}>
+                      <Text style={{ fontFamily: MONO, fontSize: 10, fontWeight: '800', letterSpacing: 0.5, color: on ? C.card : C.text2 }}>{r.label}</Text>
                     </TouchableOpacity>
                   );
                 })}
@@ -128,7 +115,9 @@ export function CrewInsights() {
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Text style={{ flex: 1, color: C.text2, fontSize: 11.5, lineHeight: 15 }}>
-                {range === 'ytd' ? (sv ? 'Sedan 1 januari.' : 'Since 1 January.')
+                {range === 'm3' ? (sv ? 'De senaste 3 månaderna.' : 'The last 3 months.')
+                  : range === 'm6' ? (sv ? 'De senaste 6 månaderna.' : 'The last 6 months.')
+                  : range === 'ytd' ? (sv ? 'Sedan 1 januari.' : 'Since 1 January.')
                   : range === '1y' ? (sv ? 'De senaste 12 månaderna.' : 'The last 12 months.')
                   : (sv ? 'Alla år, även tidigare erfarenhet.' : 'All years, including previous experience.')}
               </Text>
@@ -206,6 +195,22 @@ export function CrewInsights() {
               </View>
             );
           })}
+        </View>
+      ) : null}
+      {/* Din plats och Pass bredvid varandra, under Profiler (2026-11-29, användarbeslut). Bara det som finns visas;
+          ensamt kort tar hela bredden. Pass = design C: halvring och lista (artifact 29GQMtFG5cgG2Z9hhX5sNg). */}
+      {seatTotal > 0 || kinds.length ? (
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {seatTotal > 0 ? (
+            <View style={[st.card, { flex: 1, backgroundColor: C.card, borderColor: C.border, paddingHorizontal: 12, paddingTop: 14, paddingBottom: 12 }]}>
+              <SeatUpright pct={seatPct} hours={seatHours} />
+            </View>
+          ) : null}
+          {kinds.length ? (
+            <View style={[st.card, { flex: 1, backgroundColor: C.card, borderColor: C.border, paddingHorizontal: 12, paddingTop: 14, paddingBottom: 12 }]}>
+              <PassHalfRing kinds={kinds} />
+            </View>
+          ) : null}
         </View>
       ) : null}
     </ScrollView>

@@ -204,3 +204,18 @@ export async function deleteImportedCrewFlights(): Promise<void> {
   const db = await getDatabase();
   await db.runAsync(`DELETE FROM crew_flights WHERE source = 'import'`);
 }
+
+/** Raderar en hel import (Imported data, 2026-11-29): passen med de här id:na, i en transaktion. Ändringsloggen får en
+ *  rad per import (inte per pass), som pilotens "Delete import". */
+export async function deleteCrewFlightsByIds(ids: number[], note = ''): Promise<void> {
+  if (!ids.length) return;
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    for (let i = 0; i < ids.length; i += 400) {
+      const part = ids.slice(i, i + 400);
+      await db.runAsync(`DELETE FROM crew_flights WHERE id IN (${part.map(() => '?').join(', ')})`, part);
+    }
+    await db.runAsync(`INSERT INTO crew_audit_log (flight_id, field_name, old_value, new_value, reason) VALUES (0, 'import', ?, NULL, 'Deleted import')`,
+      [note || `${ids.length} flights`]).catch(() => {});
+  });
+}

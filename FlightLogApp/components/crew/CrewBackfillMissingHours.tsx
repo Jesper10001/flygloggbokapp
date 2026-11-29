@@ -1,30 +1,29 @@
-// Backfill missing hours för crew-loggboken (2026-11-27, som pilotens components/import/BackfillMissingHours):
-// tre kolumner Logged · Current · Added. Current är redigerbar: skriv vad din riktiga loggbok visar; Added är
+// "Backfill missing hours" för crew-loggboken — överst i Imported data (app/crew-imported.tsx), som pilotens
+// components/import/BackfillMissingHours: ett kort som fälls ut (2026-11-29, användarbeslut: samma upplägg som pilot).
+// Tre kolumner Logged · Current · Added. Current är redigerbar: skriv vad din riktiga crew-loggbok visar; Added är
 // skillnaden mot de loggade passen. Vid redigering visas ✓ (spara) och ✗ (ångra) per fält. Sparas som raden
-// "Blades previous experience" dagen före första passet (db/crewBackfill). Nås från crew-Settings och efter import.
+// "Blades previous experience" dagen före första passet (db/crewBackfill), valfritt knuten till en farkosttyp.
 import { useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView, Alert, KeyboardAvoidingView, Platform } from 'react-native';
-import { useRouter } from 'expo-router';
+import { View, Text, TextInput, TouchableOpacity, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors } from '../constants/colors';
-import { useCrewFlightStore } from '../store/crewFlightStore';
-import { getCrewBackfill, setCrewBackfill, sumCrewFields, ZERO_CREW_BACKFILL, type CrewBackfill, type CrewBackfillKey } from '../db/crewBackfill';
-import { parseHours } from '../services/crewCsv';
-import { fmtHM } from '../utils/crewStats';
-import { ct, useCrewSv } from '../utils/crewLang';
-import { crewSpec, crewTypeKey } from '../constants/crewAircraft';
+import { Colors } from '../../constants/colors';
+import { useCrewFlightStore } from '../../store/crewFlightStore';
+import { getCrewBackfill, setCrewBackfill, sumCrewFields, ZERO_CREW_BACKFILL, type CrewBackfill, type CrewBackfillKey } from '../../db/crewBackfill';
+import { parseHours } from '../../services/crewCsv';
+import { fmtHM } from '../../utils/crewStats';
+import { ct, useCrewSv } from '../../utils/crewLang';
+import { crewSpec, crewTypeKey } from '../../constants/crewAircraft';
 
 type Field = { key: CrewBackfillKey; label: string; kind: 'time' | 'int' };
 const MONO = 'JetBrainsMono';
 
-export default function CrewBackfillScreen() {
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
+export function CrewBackfillMissingHours({ defaultOpen = false, onSaved }: { defaultOpen?: boolean; onSaved?: () => void }) {
   const sv = useCrewSv();
   const flights = useCrewFlightStore((s) => s.flights);
   const fleet = useCrewFlightStore((s) => s.aircraft);
   const reload = useCrewFlightStore((s) => s.load);
+  const [open, setOpen] = useState(defaultOpen);
+  useEffect(() => { if (defaultOpen) setOpen(true); }, [defaultOpen]);
   const [bf, setBf] = useState<CrewBackfill | null>(null);
   const [type, setType] = useState('');
   const [vals, setVals] = useState<Record<string, string>>({});
@@ -81,6 +80,7 @@ export default function CrewBackfillScreen() {
     await setCrewBackfill(next, t);
     setBf(next);
     await reload();
+    onSaved?.();
   };
   const approve = async (f: Field) => {
     if (!bf) return;
@@ -112,40 +112,46 @@ export default function CrewBackfillScreen() {
   const anyAdded = !!bf && Object.values(bf).some((x) => x > 0);
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: Colors.background, paddingTop: Platform.OS === 'android' ? insets.top : 0 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={{ height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 }}>
-        <TouchableOpacity onPress={() => router.back()} hitSlop={12} style={{ width: 40, height: 40, justifyContent: 'center' }} accessibilityLabel="Close">
-          <Ionicons name="close" size={24} color={Colors.textSecondary} />
-        </TouchableOpacity>
-      </View>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40, gap: 12 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-        <View style={{ gap: 4 }}>
-          <Text style={{ color: Colors.textPrimary, fontSize: 24, fontWeight: '800' }}>Backfill missing hours</Text>
-          <Text style={{ color: Colors.textSecondary, fontSize: 14, lineHeight: 20 }}>
+    <View style={{ backgroundColor: Colors.card, borderRadius: 12, borderWidth: 1, borderColor: Colors.cardBorder, overflow: 'hidden' }}>
+      {/* Rubrikraden (= pilotens): ikon, titel, undertitel, pil. Tryck fäller ut. */}
+      <TouchableOpacity onPress={() => setOpen((o) => !o)} activeOpacity={0.7} accessibilityRole="button" accessibilityState={{ expanded: open }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }}>
+        <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: Colors.primary + '18', alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="calculator-outline" size={18} color={Colors.primary} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ color: Colors.textPrimary, fontSize: 14, fontWeight: '700' }}>Backfill missing hours</Text>
+          <Text style={{ color: Colors.textMuted, fontSize: 11.5, marginTop: 2 }}>{anyAdded ? 'Previous experience added · tap to change' : 'Add hours, rounds or landings from before Blades'}</Text>
+        </View>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={Colors.textMuted} />
+      </TouchableOpacity>
+
+      {open && (
+        <View style={{ paddingHorizontal: 14, paddingBottom: 14, borderTopWidth: 1, borderTopColor: Colors.separator, gap: 4 }}>
+          <Text style={{ color: Colors.textSecondary, fontSize: 12, lineHeight: 17, marginTop: 10 }}>
             Set each field to what your real crew logbook shows. What is missing is added as one "Blades previous experience" entry before your first flight. It counts in your totals, not in this year or recent months.
           </Text>
-        </View>
 
-        {typeOpts.length ? (
-          <View style={{ backgroundColor: Colors.card, borderRadius: 12, borderWidth: 1, borderColor: Colors.cardBorder, padding: 14, gap: 10 }}>
-            <Text style={{ color: Colors.textMuted, fontSize: 10.5, fontWeight: '800', letterSpacing: 1 }}>{sv ? 'TIMMARNA FLÖGS I' : 'HOURS FLOWN IN'}</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              {typeOpts.map((t) => {
-                const on = crewTypeKey(type) === crewTypeKey(t);
-                return (
-                  <TouchableOpacity key={t} onPress={() => pickType(t)} activeOpacity={0.8} accessibilityRole="radio" accessibilityState={{ selected: on }}
-                    style={{ paddingHorizontal: 12, height: 34, borderRadius: 9, justifyContent: 'center', borderWidth: 1, borderColor: on ? Colors.primary : Colors.border, backgroundColor: on ? Colors.primary + '1F' : Colors.elevated }}>
-                    <Text style={{ fontFamily: MONO, fontSize: 13, fontWeight: '700', color: on ? Colors.textPrimary : Colors.textSecondary }}>{t}</Text>
-                  </TouchableOpacity>
-                );
-              })}
+          {typeOpts.length ? (
+            <View style={{ marginTop: 12, gap: 8 }}>
+              <Text style={{ color: Colors.textMuted, fontSize: 9, fontWeight: '700', letterSpacing: 0.8 }}>{sv ? 'TIMMARNA FLÖGS I' : 'HOURS FLOWN IN'}</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {typeOpts.map((t) => {
+                  const on = crewTypeKey(type) === crewTypeKey(t);
+                  return (
+                    <TouchableOpacity key={t} onPress={() => pickType(t)} activeOpacity={0.8} accessibilityRole="radio" accessibilityState={{ selected: on }}
+                      style={{ paddingHorizontal: 12, height: 34, borderRadius: 9, justifyContent: 'center', borderWidth: 1, borderColor: on ? Colors.primary : Colors.border, backgroundColor: on ? Colors.primary + '1F' : Colors.elevated }}>
+                      <Text style={{ fontFamily: MONO, fontSize: 13, fontWeight: '700', color: on ? Colors.textPrimary : Colors.textSecondary }}>{t}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <Text style={{ color: Colors.textMuted, fontSize: 11.5 }}>{sv ? 'Valfritt. Utan typ räknas timmarna bara i totalerna.' : 'Optional. Without a type the hours only count in your totals.'}</Text>
             </View>
-            <Text style={{ color: Colors.textMuted, fontSize: 11.5 }}>{sv ? 'Valfritt. Utan typ räknas timmarna bara i totalerna.' : 'Optional. Without a type the hours only count in your totals.'}</Text>
-          </View>
-        ) : null}
+          ) : null}
 
-        <View style={{ backgroundColor: Colors.card, borderRadius: 12, borderWidth: 1, borderColor: Colors.cardBorder, paddingHorizontal: 14, paddingBottom: 14 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 }}>
+          {/* Kolumnrubriker (= pilotens) */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, marginBottom: 2 }}>
             <View style={{ flex: 1 }} />
             {(['LOGGED', 'CURRENT', 'ADDED'] as const).map((h, i) => (
               <Text key={h} style={{ width: [W_LOG, W_CUR, W_ADD][i], textAlign: 'right', color: Colors.textMuted, fontSize: 8, fontWeight: '700', letterSpacing: 0.6 }}>{h}</Text>
@@ -193,19 +199,19 @@ export default function CrewBackfillScreen() {
               })}
             </View>
           ))}
-        </View>
 
-        {anyAdded ? (
-          <TouchableOpacity activeOpacity={0.8} onPress={() => Alert.alert('Remove previous experience?', 'The added hours are removed. Your logged flights stay.', [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Remove', style: 'destructive', onPress: () => { save({ ...ZERO_CREW_BACKFILL }, '').then(() => { setDirty(new Set()); }).catch(() => {}); } },
-            ])}
-            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 13, borderRadius: 12, borderWidth: 1, borderColor: Colors.danger + '66' }}>
-            <Ionicons name="trash-outline" size={15} color={Colors.danger} />
-            <Text style={{ color: Colors.danger, fontSize: 14, fontWeight: '700' }}>Remove added hours</Text>
-          </TouchableOpacity>
-        ) : null}
-      </ScrollView>
-    </KeyboardAvoidingView>
+          {anyAdded ? (
+            <TouchableOpacity activeOpacity={0.8} onPress={() => Alert.alert('Remove previous experience?', 'The added hours are removed. Your logged flights stay.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Remove', style: 'destructive', onPress: () => { save({ ...ZERO_CREW_BACKFILL }, '').then(() => { setDirty(new Set()); }).catch(() => {}); } },
+              ])}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: Colors.danger + '66' }}>
+              <Ionicons name="trash-outline" size={15} color={Colors.danger} />
+              <Text style={{ color: Colors.danger, fontSize: 14, fontWeight: '700' }}>Remove added hours</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      )}
+    </View>
   );
 }

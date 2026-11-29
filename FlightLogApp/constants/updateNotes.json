@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 275,
+      "date": "2026-11-29",
+      "notes": [
+        "Improved: Imported data in crew mode works like in pilot mode, with Backfill missing hours at the top and each imported file on its own card that you can delete.",
+        "Improved: Crew profiles can show the last 3 or 6 months as well as YTD, 1Y and total.",
+        "Improved: Crew Insights shows your seat and kinds of flight below your profiles, with upright seat percentages and a half ring for the kinds of flight."
+      ]
+    },
+    {
       "id": 274,
       "date": "2026-11-28",
       "notes": [

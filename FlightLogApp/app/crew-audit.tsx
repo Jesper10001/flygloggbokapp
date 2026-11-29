@@ -47,7 +47,8 @@ export default function CrewAuditScreen() {
 
 function Row({ e }: { e: CrewAuditEntry }) {
   const router = useRouter();
-  const deleted = e.reason === 'Deleted';
+  // En raderad import (Imported data) loggas som en rad: titeln = importens beskrivning (2026-11-29).
+  const deleted = e.reason === 'Deleted' || e.reason === 'Deleted import';
   const title = e.date
     ? [e.dep_place && e.arr_place ? `${e.dep_place}→${e.arr_place}` : e.aircraft_type, e.date].filter(Boolean).join(' · ')
     : deleted ? (e.old_value || `Flight #${e.flight_id}`) : `Flight #${e.flight_id}`;
@@ -66,7 +67,7 @@ function Row({ e }: { e: CrewAuditEntry }) {
         </View>
       </View>
       {deleted ? (
-        <Text style={[st.oldValue, { textDecorationLine: 'none' }]}>Flight deleted</Text>
+        <Text style={[st.oldValue, { textDecorationLine: 'none' }]}>{e.reason === 'Deleted import' ? 'Import deleted' : 'Flight deleted'}</Text>
       ) : (
         <View style={st.rowBody}>
           <Text style={st.fieldName}>{FIELD_LABELS[e.field_name] ?? e.field_name}</Text>

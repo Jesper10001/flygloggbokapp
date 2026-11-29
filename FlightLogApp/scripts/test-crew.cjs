@@ -380,5 +380,32 @@ console.log('17. Aktivitetskalendern: utan backfill, dagsrutan design A');
   eq('kalendern får passen utan backfill', [/calendarFlights = useMemo\(\(\) => flights\.filter\(\(f\) => f\.source !== 'backfill'\)/.test(src), /<ActivityCalendarView items=\{calendarFlights\}/.test(src)], [true, true]);
 }
 
+console.log('18. Imported data som hos piloten');
+{
+  const rd = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const settings = rd('app/(tabs)/crew-settings.tsx'), page = rd('app/crew-imported.tsx'), layout = rd('app/_layout.tsx');
+  eq('Settings → Import: bara Import och Imported data (Backfill ligger på sidan)', [settings.includes("router.push('/crew-imported' as any)"), settings.includes('title="Backfill missing hours"'), settings.includes('openImported')], [true, false, false]);
+  eq('sidan har Backfill överst och importerna per tillfälle med radera', [/<CrewBackfillMissingHours defaultOpen=\{backfill === '1'\}/.test(page), page.includes("flights.filter((f) => f.source === 'import')") && page.includes('at - prevT > 120000'), page.includes('deleteCrewFlightsByIds(b.ids')], [true, true, true]);
+  eq('egen sida i stacken med rubriken Imported data, gamla crew-backfill borta', [layout.includes('name="crew-imported" options={{ title: \'Imported data\''), layout.includes('name="crew-backfill"'), fs.existsSync(path.join(__dirname, '..', 'app/crew-backfill.tsx'))], [true, false, false]);
+  const links = ['app/crew-import.tsx', 'app/crew-flight/detail/[id].tsx', 'components/TourHost.tsx'].map((f) => rd(f).includes("'/crew-imported?backfill=1'"));
+  eq('importen, backfill-raden och rundturen öppnar Backfill på sidan', links, [true, true, true]);
+}
+
+console.log('19. Profilerna: 3M, 6M, YTD, 1Y, TOTAL; plats och pass under, halvringen, procent upprätt');
+{
+  const today = new Date(2026, 10, 26);
+  const P = crewProfiles([row({ date: '2026-11-20', total_time: 1, nvg: 1 }), row({ date: '2026-07-01', total_time: 1, nvg: 2 }),
+    row({ date: '2026-03-02', total_time: 1, nvg: 4 }), row({ date: '2025-12-01', total_time: 1, nvg: 8 })], today).find((p) => p.key === 'nvg');
+  eq('NVG per period [3M, 6M, YTD, 1Y, TOTAL]', [P.m3, P.m6, P.ytd, P.y1, P.total], [1, 3, 7, 15, 15]);
+  const S = crewStats([row({ date: '2026-11-20', total_time: 1 }), row({ date: '2026-07-01', total_time: 2 })], today);
+  eq('3M/6M samma gräns som totalerna överst (LAST 3/6 MO)', [S.m3, S.m6], [1, 3]);
+  const ins = fs.readFileSync(path.join(__dirname, '..', 'components/crew/CrewInsights.tsx'), 'utf8');
+  eq('växeln: 3M 6M YTD 1Y TOTAL, inga svenska etiketter', [/label: '3M'[\s\S]*label: '6M'[\s\S]*label: 'YTD'[\s\S]*label: '1Y'[\s\S]*label: 'TOTAL'/.test(ins), ins.includes("'I ÅR'")], [true, false]);
+  const seat = fs.readFileSync(path.join(__dirname, '..', 'components/crew/SeatPassCards.tsx'), 'utf8');
+  eq('Pass = halvringen (design C), plats och pass under Profiler', [ins.includes('<PassHalfRing kinds={kinds} />'), ins.includes('PassOval'),
+    ins.indexOf('<PassHalfRing') > ins.indexOf("'PROFILER'"), ins.indexOf('<SeatUpright') > ins.indexOf("'PROFILER'")], [true, false, true, true]);
+  eq('procenten i sätena står upprätt (ingen rotate på procenttexten)', [/<SvgText x=\{c\.x \+ COL_W \/ 2\} y=\{COL_Y \+ 18\} textAnchor="middle"/.test(seat), /rotate\(-90[^>]*>\{`\$\{p\}%`\}/.test(seat)], [true, false]);
+}
+
 console.log(fails ? `\n${fails} FEL` : '\nAlla tester gick igenom');
 process.exit(fails ? 1 : 0);

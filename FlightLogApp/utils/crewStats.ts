@@ -173,18 +173,22 @@ export const PROFILES: { key: ProfileKey; name: string; unit: 'h' | 'fl' | 'roun
   { key: 'pinDay', name: 'Pinnacle day', unit: '', value: (r) => n(r.ld_pin_day) },
   { key: 'pinNight', name: 'Pinnacle night', unit: '', value: (r) => n(r.ld_pin_night) },
 ];
-export type ProfileStat = { key: ProfileKey; name: string; unit: 'h' | 'fl' | 'rounds' | ''; ytd: number; y1: number; total: number; months: boolean[]; last: string; daysAgo: number;
-  blank?: { ytd: number; y1: number; total: number } }; // skytte: varav lösa skott per period
+// Perioderna (Insights → Profiler, 2026-11-29): 3M, 6M, YTD, 1Y och TOTAL. 3M/6M räknas från samma dag som totalerna
+// överst (crewStats m3/m6), så att siffrorna stämmer mot varandra.
+export type ProfileStat = { key: ProfileKey; name: string; unit: 'h' | 'fl' | 'rounds' | ''; m3: number; m6: number; ytd: number; y1: number; total: number; months: boolean[]; last: string; daysAgo: number;
+  blank?: { m3: number; m6: number; ytd: number; y1: number; total: number } }; // skytte: varav lösa skott per period
 
 export function crewProfiles(rows: ProfileRow[], today: Date = new Date()): ProfileStat[] {
   const year = String(today.getFullYear());
   const t0 = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
   // Senaste året (1Y i Profiles): från samma dag förra året.
   const y1Start = `${today.getFullYear() - 1}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const cutoff = (months: number) => { const d = new Date(today); d.setMonth(d.getMonth() - months); return d.toISOString().slice(0, 10); }; // = crewStats
+  const c3 = cutoff(3), c6 = cutoff(6);
   const out: ProfileStat[] = [];
   for (const p of PROFILES) {
-    let ytd = 0, y1 = 0, last = '', total = 0;
-    const bl = { ytd: 0, y1: 0, total: 0 };
+    let m3 = 0, m6 = 0, ytd = 0, y1 = 0, last = '', total = 0;
+    const bl = { m3: 0, m6: 0, ytd: 0, y1: 0, total: 0 };
     const months = Array(12).fill(false) as boolean[];
     for (const r of rows) {
       const v = p.value(r);
@@ -194,13 +198,15 @@ export function crewProfiles(rows: ProfileRow[], today: Date = new Date()): Prof
       bl.total += b;
       if (r.source === 'backfill' || !r.date) continue; // backfill har inget "senast" och räknas aldrig i år
       if (r.date > last) last = r.date;
+      if (r.date >= c3) { m3 += v; bl.m3 += b; }
+      if (r.date >= c6) { m6 += v; bl.m6 += b; }
       if (r.date > y1Start) { y1 += v; bl.y1 += b; }
       if (r.date.startsWith(year)) { ytd += v; bl.ytd += b; months[Number(r.date.slice(5, 7)) - 1] = true; }
     }
     if (!last) continue; // aldrig genomförd → visas inte
     const [y, m, d] = last.split('-').map(Number);
     const daysAgo = Math.max(0, Math.round((t0 - Date.UTC(y, m - 1, d)) / 86400000));
-    out.push({ key: p.key, name: p.name, unit: p.unit, ytd, y1, total, months, last, daysAgo, ...(p.blank ? { blank: bl } : {}) });
+    out.push({ key: p.key, name: p.name, unit: p.unit, m3, m6, ytd, y1, total, months, last, daysAgo, ...(p.blank ? { blank: bl } : {}) });
   }
   // Senast genomförd överst; samma dag → ordningen i PROFILES.
   return out.sort((a, b) => b.last.localeCompare(a.last));

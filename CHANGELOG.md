@@ -10,6 +10,9 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### What's New
 
+- Improved: Crew Insights shows your seat and kinds of flight below your profiles, with a new half ring for the kinds of flight.
+- Improved: Crew profiles can show the last 3 or 6 months as well as YTD, 1Y and total, and the seat percentages in the helicopter read the normal way.
+- Improved: Imported data in crew mode works like in pilot mode: Backfill missing hours sits at the top, and each file you imported has its own card with its hours, rounds and crew, which you can delete on its own.
 - Improved: The day card in the crew activity calendar shows each flight's name, kind and main moment, not just the helicopter.
 - Fixed: Earlier hours you backfill in crew mode no longer show up as your longest day in the activity calendar, and every year in the expanded calendar is shaded by how much you flew.
 - Improved: Crew mode says flight time instead of crew time, since crew fly too.
@@ -74,6 +77,18 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- 2026-11-29: Crew Insights. Pass har design C (artifact 29GQMtFG5cgG2Z9hhX5sNg, components/crew/SeatPassCards PassHalfRing): en halvring med slagen i PASS_COLORS, totalen och antalet slag under bågen, och en lista med andelen i en färgad ruta, slaget och tiden. Ringen skalar med kortets bredd. Ovalen (PassOval) är borttagen. Plats och Pass ligger nu sist, under Profiler (användarbeslut).
+- 2026-11-29: Crew Insights. Profilernas period har fem lägen: 3M, 6M, YTD, 1Y och TOTAL, med samma etiketter på svenska (användarbeslut, inte "I ÅR"). crewProfiles räknar m3/m6 med samma gräns som crewStats (LAST 3/6 MO). Sätets procent i helikoptern (SeatUpright) står upprätt överst i varje kolumn; namnet ligger kvar längs kroppen. Test: test-crew avsnitt 19.
+- 2026-11-29: Crew Imported data som pilotens (användarbeslut).
+  - **Ny sida app/crew-imported.tsx** (Stack-rubrik "Imported data", modal):
+    - Överst "Backfill missing hours" som ett utfällbart kort (components/crew/CrewBackfillMissingHours). Innehållet är det som låg på den gamla sidan app/crew-backfill.tsx, som är borttagen.
+    - Sedan ett kort per filimport: när, antal pass, tid (Total, Night, NVG, Instrument) och moment (skott, vinsch, patienter, firningar, cykler, landningar).
+    - Varje importkort har utfällbara rader Places (bara när det finns platser), Aircraft och Crew.
+    - Hela importen raderas med papperskorgen (db/crew deleteCrewFlightsByIds). Ändringsloggen får en rad "Import deleted".
+    - En import = pass sparade högst två minuter efter varandra, så att en stor fil inte delas vid en minutgräns.
+  - **Settings → Import:** bara "Import CSV or Excel" och "Imported data". Backfill-raden och rutan "Remove 292 imported" är borta.
+  - **?backfill=1 öppnar Backfill direkt.** Det används av importens "Hours from before this file?", backfill-raden i passets detaljvy och rundturens nästa steg.
+  - Test: test-crew avsnitt 18.
 - 2026-11-28: Crew-aktivitetskalenderns dagsruta, design A (artifact MZ8W6UGoFGpKdxJS11kHgZ): varje pass som loggboksraden utan datum, med kanten i passets delar, passets namn och märkena IMC/mörker/NVG, och under det syfte · farkost · viktigaste momentet i sin färg. Tiden står till höger i timmar med en decimal, som rutans rubrik. ActivityCalendarView fick renderDayRow (pilotens rad oförändrad), och raden heter CrewDayRow i components/crew/CrewLogbook.
 - 2026-11-28: Crew-loggbokens aktivitetskalender får passen utan backfill-raden (components/crew/CrewLogbook calendarFlights, som pilotens summary-rader i localDaily). Förut blev backfillen (t.ex. 499 h på dagen före första passet) "Most all time" och månadens 507 h gjorde färgskalan så hög att alla andra år såg tomma ut när kalendern fälldes ut. Test: test-crew avsnitt 17.
 - 2026-11-28: Crew säger flight time i stället för crew time (användarbeslut: besättningen flyger också). Insights TOTAL FLIGHT TIME; dashboardens WORKLOAD utan CREW-etiketten (som pilotens); rundtur: "Your total flight time" och "Every helicopter you fly"; nästa steg "types you fly"/"flight time"; import, Settings och onboarding "flight hours" i stället för "crew hours". test-tour-crew kontrollerar orden.
