@@ -66,7 +66,7 @@ function regionFitting(pts: { lat: number; lon: number }[], pad: { top: number; 
 // inte spelas upp igen efter en filterändring.
 const CAM_DONE = new Set<string>();
 
-export function GlobalAirportMap({ airports, initialRegion, interactive = true, mode = 'auto', onSelectAirport, onSelectCountry, selectedIcao, mapType = 'standard', focus, hideCountries, showLayerToggle, pins, pinCategory, hulls, regionShapes, regionMarkers, onSelectRegion, frameRegion, showCompass, compassTop, neighborShapes, neighborMarkers, onSelectNeighbor, clustering, clusterKey, onRegionChange, onFlagView, roleTagFor, fitTo, children, goldOutline, ownCompass, onHeading, camCmd, showsUser }: { airports: SeedRow[]; initialRegion?: Region; interactive?: boolean; mode?: 'auto' | 'pins' | 'country'; onSelectAirport?: (icao: string) => void; onSelectCountry?: (cc: string) => void; selectedIcao?: string; mapType?: MapType; focus?: SeedRow | null; hideCountries?: boolean; showLayerToggle?: boolean; pins?: SeedRow[]; pinCategory?: Map<string, FlightCat | null>; hulls?: { latitude: number; longitude: number }[][]; regionShapes?: { key: string; rings: { latitude: number; longitude: number }[][] }[]; regionMarkers?: RegionMarker[]; onSelectRegion?: (key: string) => void; frameRegion?: Region; showCompass?: boolean; compassTop?: number; neighborShapes?: { key: string; rings: { latitude: number; longitude: number }[][] }[]; neighborMarkers?: RegionMarker[]; onSelectNeighbor?: (key: string) => void; clustering?: boolean; clusterKey?: string; onRegionChange?: (r: Region) => void;
+export function GlobalAirportMap({ airports, initialRegion, interactive = true, mode = 'auto', onSelectAirport, onSelectCountry, selectedIcao, mapType = 'standard', focus, hideCountries, showLayerToggle, pins, pinCategory, hulls, regionShapes, regionMarkers, onSelectRegion, frameRegion, showCompass, compassTop, neighborShapes, neighborMarkers, onSelectNeighbor, clustering, clusterKey, onRegionChange, onFlagView, roleTagFor, fitTo, children, goldOutline, ownCompass, onHeading, camCmd, showsUser, reachShape, reachLines }: { airports: SeedRow[]; initialRegion?: Region; interactive?: boolean; mode?: 'auto' | 'pins' | 'country'; onSelectAirport?: (icao: string) => void; onSelectCountry?: (cc: string) => void; selectedIcao?: string; mapType?: MapType; focus?: SeedRow | null; hideCountries?: boolean; showLayerToggle?: boolean; pins?: SeedRow[]; pinCategory?: Map<string, FlightCat | null>; hulls?: { latitude: number; longitude: number }[][]; regionShapes?: { key: string; rings: { latitude: number; longitude: number }[][] }[]; regionMarkers?: RegionMarker[]; onSelectRegion?: (key: string) => void; frameRegion?: Region; showCompass?: boolean; compassTop?: number; neighborShapes?: { key: string; rings: { latitude: number; longitude: number }[][] }[]; neighborMarkers?: RegionMarker[]; onSelectNeighbor?: (key: string) => void; clustering?: boolean; clusterKey?: string; onRegionChange?: (r: Region) => void;
   onFlagView?: (flags: boolean) => void; // kartan visar land-flaggor (true) eller kluster/nålar (false)
   roleTagFor?: (icao: string) => RoleKey[] | null; // Air Bases → Specific: basens roller (rollsymbolerna), annars null
   // Rama in punkter med marginaler (Visited airports: uppspelningen av senaste flygningen, mellan korten). Sätts den
@@ -82,6 +82,9 @@ export function GlobalAirportMap({ airports, initialRegion, interactive = true, 
   camCmd?: { key: string; kind: 'north' } | { key: string; kind: 'fit'; pts: { lat: number; lon: number }[]; padding: { top: number; right: number; bottom: number; left: number } }
     | { key: string; kind: 'region'; region: Region; ms?: number } | null;
   showsUser?: boolean;                  // iOS egen blå prick för din position
+  // Reach (2026-11-29): räckviddens form och raka vägen till flygplatserna inom räckhåll (strong = den valda).
+  reachShape?: { latitude: number; longitude: number }[];
+  reachLines?: { key: string; coords: { latitude: number; longitude: number }[]; strong?: boolean; edge?: boolean }[];
 }) {
   const mapRef = useRef<MapView>(null);
   const [region, setRegion] = useState<Region>(initialRegion ?? INITIAL);
@@ -429,6 +432,16 @@ export function GlobalAirportMap({ airports, initialRegion, interactive = true, 
       {regionPolys.map(({ key, ring }, i) => (
         <Polygon key={`rs-${key}-${i}`} coordinates={ring} tappable onPress={() => onSelectRegion?.(key)}
           fillColor="rgba(0,0,0,0)" strokeColor="rgba(103,232,249,0.85)" strokeWidth={1.5} />
+      ))}
+
+      {/* Reach: formen (fylld svagt cyan) och raka vägen till flygplatserna inom räckhåll; den valda tydligast. */}
+      {reachShape && reachShape.length > 2 && (
+        <Polygon key="reach-shape" coordinates={reachShape} fillColor="rgba(0,200,232,0.09)" strokeColor="rgba(0,200,232,0.95)" strokeWidth={1.6} zIndex={1} />
+      )}
+      {reachLines?.map((l) => (
+        <Polyline key={`reach-${l.key}`} coordinates={l.coords} zIndex={l.strong ? 4 : 2}
+          strokeColor={l.strong ? '#00C8E8' : l.edge ? 'rgba(255,184,48,0.7)' : 'rgba(127,230,245,0.45)'} strokeWidth={l.strong ? 3 : 1.2}
+          lineDashPattern={l.edge && !l.strong ? [4, 4] : undefined} />
       ))}
 
       {/* Landningsbanor på faktisk plats, i verklig bredd och längd och i vädersidans stil (asfalt, kantlinje,

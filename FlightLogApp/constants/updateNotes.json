@@ -2,6 +2,14 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 277,
+      "date": "2026-11-29",
+      "notes": [
+        "New: Reach on the Global map. Pick an aircraft from your Fleet, the fuel on board and what you want to land with, and see every airport you can fly to direct, with the wind on each track.",
+        "Improved: News on the Global map is a button at the top right, and the info button sits under Properties."
+      ]
+    },
+    {
       "id": 276,
       "date": "2026-11-29",
       "notes": [

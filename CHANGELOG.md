@@ -10,6 +10,8 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### What's New
 
+- Improved: News on the Global map is a button at the top right, and the info button sits under Properties.
+- New: Reach on the Global map. Pick an aircraft from your Fleet, the fuel on board and how much you want to land with, and see every airport you can fly to direct, with the wind from the nearest METAR on each track.
 - Improved: On the Global map, picking an aircraft type under Air Bases takes the map to the nearest base with that type, and the list only shows types you can actually see on the map with your filters.
 - Improved: Crew Insights shows your seat and kinds of flight below your profiles, with a new half ring for the kinds of flight.
 - Improved: Crew profiles can show the last 3 or 6 months as well as YTD, 1Y and total, and the seat percentages in the helicopter read the normal way.
@@ -78,6 +80,26 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- 2026-11-29: Global map, användarbeslut.
+  - **News** är en knapp med text ("News") längst till höger på rad två. Properties, Access, Favorites och Clear rullar i sidled, så att News alltid får plats.
+  - **Reach** ligger ensam ovanför kartknapparna. MapControlStack visar News bara när onNews skickas.
+  - **ⓘ** (om flygplatsdatan) har egen rad under Properties, till vänster.
+- 2026-11-29: Global map → Reach (användarens design, artifact 9DPy1rDFSsBtLcEEuSDVQy).
+  - **Knappen** sitter ovanför News (MapControlStack onReach) och finns i pilot- och crewläget, inte i drönarläget.
+  - **Popuprutan** (components/ReachPanel) har väderkortens glas och ingen native Modal.
+    - From: min position som standard, eller en flygplats man söker fram.
+    - Farkost ur Fleet. Pilot: marschfart, tank, förbrukning l/h eller kg/h. Crew: crew-flottan. Har en farkost bara uthållighet räknas tid i stället för bränsle.
+    - Vind från METAR närmast startpunkten, ändras med ±10° och ±1 kt. Reset återställer METAR, och VRB räknas som motvind åt alla håll.
+    - Bränsle ombord från 0 till full, och minsta bränsle vid landning i minuter. Enheten väljs i en rullgardin (L, kg, lb, US gal); kg och lb räknas med 0,72 kg/L för Avgas och 0,80 för Jet A-1. Valet sparas (reach_fuel_unit, reach_last_ac).
+  - **Find:**
+    - Formen räknas raka vägen (storcirkel) i varje riktning med farten över marken på den kursen. Den blir ovallik med vind och en cirkel utan.
+    - Flygplatserna inom räckhåll räknas bland dem kartans filter visar. De syns ensamma på kartan, som pins upp till 180 st.
+    - Raka linjer går till dem: alla när de är högst 30, annars bara den valda.
+    - Kameran ramar in formen.
+  - **Resultatkortet** (components/ReachResults) visar distans, fart över marken, flygtid och bränsle kvar (även i vald enhet). Det visar också vilken flygplats som ligger "just outside".
+    - Trycker man på en flygplats visas kurs, kompassriktning, vinden längs och tvärs kursen och marginalen över reserven.
+    - Airport info öppnar flygplatskortet och Fly to appens befintliga Fly to.
+  - **Logik** i utils/reach.ts (vindtriangel, storcirkel, form, enheter). Test: scripts/test-reach.cjs.
 - 2026-11-29: Global map → Air Bases → Specific → Types.
   - **Listan** (familjer, antal och knappens antal) räknas nu ur baserna som syns med nuvarande filter (typePool: samma filter som kartan med Specific på, utils/milAirbases typeFamiliesIn). Sökförslagen följer samma urval. Förut räknades hela lagret, så "3 bases" kunde ge en tom karta, till exempel med en roll som Fighters vald.
   - **Ny vald typ:** kartan glider till närmaste bas med typen räknat från kartans mitt, 5° utzoomat. GlobalAirportMap har kamerakommandot 'region'; kommandon körs först vid onMapReady och bara en gång (CAM_DONE), så de spelas inte upp igen när kartan monteras om.

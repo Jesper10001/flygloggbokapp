@@ -22,6 +22,18 @@ function Compass({ heading }: { heading: number }) {
   );
 }
 
+// Reach: punkt med två ringar (den yttre streckad), cyan.
+function ReachRings({ active }: { active: boolean }) {
+  const c = active ? '#7FE6F5' : Colors.primary;
+  return (
+    <Svg width={24} height={24} viewBox="0 0 26 26" fill="none">
+      <Circle cx={13} cy={13} r={2.4} fill={c} />
+      <Circle cx={13} cy={13} r={7} stroke={c} strokeWidth={1.9} />
+      <Circle cx={13} cy={13} r={11.5} stroke={c} strokeWidth={1.9} strokeDasharray="3 3" />
+    </Svg>
+  );
+}
+
 function NewsIcon() {
   return (
     <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={1.8} strokeLinejoin="round">
@@ -55,11 +67,13 @@ function ArrowIcon({ active, off }: { active: boolean; off: boolean }) {
   );
 }
 
-export function MapControlStack({ style, heading, onNorth, onNews, satellite, onToggleLayer, meActive, meBusy, locOff, onMe, onOpenSettings }: {
+export function MapControlStack({ style, heading, onNorth, onNews, onReach, reachActive, satellite, onToggleLayer, meActive, meBusy, locOff, onMe, onOpenSettings }: {
   style?: StyleProp<ViewStyle>;
   heading: number;          // kartans vridning i grader
   onNorth: () => void;
-  onNews: () => void;
+  onNews?: () => void;      // utan = ingen News-knapp här (Global map: News ligger uppe till höger, 2026-11-29)
+  onReach?: () => void;     // Reach (2026-11-29): flygplatser inom räckhåll; utan = ingen knapp (t.ex. drönarläget)
+  reachActive?: boolean;
   satellite: boolean;
   onToggleLayer: () => void;
   meActive: boolean;
@@ -90,9 +104,17 @@ export function MapControlStack({ style, heading, onNorth, onNews, satellite, on
             <Compass heading={h} />
           </TouchableOpacity>
         </Animated.View>
-        <TouchableOpacity onPress={onNews} activeOpacity={0.8} style={s.round} accessibilityRole="button" accessibilityLabel="News">
-          <NewsIcon />
-        </TouchableOpacity>
+        {onReach ? (
+          <TouchableOpacity onPress={onReach} activeOpacity={0.8} style={[s.round, reachActive && { borderColor: Colors.primary, borderWidth: 1.5 }]}
+            accessibilityRole="button" accessibilityLabel="Reach: airports you can fly to">
+            <ReachRings active={!!reachActive} />
+          </TouchableOpacity>
+        ) : null}
+        {onNews ? (
+          <TouchableOpacity onPress={onNews} activeOpacity={0.8} style={s.round} accessibilityRole="button" accessibilityLabel="News">
+            <NewsIcon />
+          </TouchableOpacity>
+        ) : null}
         <View style={s.capsule}>
           <TouchableOpacity onPress={onToggleLayer} activeOpacity={0.7} style={s.cell} accessibilityRole="button"
             accessibilityLabel={satellite ? 'Map layer: satellite. Tap for dark map' : 'Map layer: dark map. Tap for satellite'}>
