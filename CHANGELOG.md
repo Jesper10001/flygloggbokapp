@@ -10,6 +10,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### What's New
 
+- Improved: On the Global map, picking an aircraft type under Air Bases takes the map to the nearest base with that type, and the list only shows types you can actually see on the map with your filters.
 - Improved: Crew Insights shows your seat and kinds of flight below your profiles, with a new half ring for the kinds of flight.
 - Improved: Crew profiles can show the last 3 or 6 months as well as YTD, 1Y and total, and the seat percentages in the helicopter read the normal way.
 - Improved: Imported data in crew mode works like in pilot mode: Backfill missing hours sits at the top, and each file you imported has its own card with its hours, rounds and crew, which you can delete on its own.
@@ -77,6 +78,11 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- 2026-11-29: Global map → Air Bases → Specific → Types.
+  - **Listan** (familjer, antal och knappens antal) räknas nu ur baserna som syns med nuvarande filter (typePool: samma filter som kartan med Specific på, utils/milAirbases typeFamiliesIn). Sökförslagen följer samma urval. Förut räknades hela lagret, så "3 bases" kunde ge en tom karta, till exempel med en roll som Fighters vald.
+  - **Ny vald typ:** kartan glider till närmaste bas med typen räknat från kartans mitt, 5° utzoomat. GlobalAirportMap har kamerakommandot 'region'; kommandon körs först vid onMapReady och bara en gång (CAM_DONE), så de spelas inte upp igen när kartan monteras om.
+  - **Revision av det riktiga lagret** (proxyns filter, version c4a6094ca9 = live): 676 baser, alla i flygplatsdatan, 1 stängd. Alla 443 typfamiljer har en synlig bas, och inga baser eller förband från Nato eller uteslutna länder finns med.
+  - Test: scripts/test-map-types.cjs.
 - 2026-11-29: Crew Insights. Pass har design C (artifact 29GQMtFG5cgG2Z9hhX5sNg, components/crew/SeatPassCards PassHalfRing): en halvring med slagen i PASS_COLORS, totalen och antalet slag under bågen, och en lista med andelen i en färgad ruta, slaget och tiden. Ringen skalar med kortets bredd. Ovalen (PassOval) är borttagen. Plats och Pass ligger nu sist, under Profiler (användarbeslut).
 - 2026-11-29: Crew Insights. Profilernas period har fem lägen: 3M, 6M, YTD, 1Y och TOTAL, med samma etiketter på svenska (användarbeslut, inte "I ÅR"). crewProfiles räknar m3/m6 med samma gräns som crewStats (LAST 3/6 MO). Sätets procent i helikoptern (SeatUpright) står upprätt överst i varje kolumn; namnet ligger kvar längs kroppen. Test: test-crew avsnitt 19.
 - 2026-11-29: Crew Imported data som pilotens (användarbeslut).

@@ -108,6 +108,28 @@ export function typeFamilies(): TypeFamily[] {
   return famIdx;
 }
 
+/** Familjerna bland just de här baserna (2026-11-29: de som syns på kartan med nuvarande filter), per roll med antal
+ *  baser, flest först. Typvalet listar bara typer som finns på en bas som faktiskt kan visas. */
+export function typeFamiliesIn(keys: Iterable<string>): TypeFamily[] {
+  const m = new Map<string, TypeFamily>();
+  for (const key of keys) {
+    const b = D[key];
+    if (!b) continue;
+    const seen = new Set<string>();
+    for (const op of b.ops) for (const [role, types] of op.g) for (const t of types) {
+      const f = FAM[t];
+      if (!f) continue;
+      const k = `${role}|${f}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const e = m.get(k) ?? { role, name: f, desc: DESC[f] ?? '', bases: 0 };
+      e.bases++;
+      m.set(k, e);
+    }
+  }
+  return [...m.values()].sort((a, b) => b.bases - a.bases || a.name.localeCompare(b.name));
+}
+
 /** Har basen någon av familjerna? */
 export function baseHasFamily(key: string | null | undefined, fams: Set<string>): boolean {
   const b = getMilBase(key);
@@ -118,12 +140,13 @@ export function baseHasFamily(key: string | null | undefined, fams: Set<string>)
 
 /** Sökförslag för Types: familjer vars namn börjar med frågan först, sedan namn som innehåller den, sedan träffar i
  *  beskrivningen; varje familj en gång (antal = unika baser). */
-export function suggestFamilies(query: string, limit = 8): { name: string; desc: string; bases: number }[] {
+export function suggestFamilies(query: string, limit = 8, keys?: Set<string>): { name: string; desc: string; bases: number }[] {
   const q = query.trim().toLowerCase().replace(/[\s-]/g, '');
   if (!q) return [];
   const norm = (x: string) => x.toLowerCase().replace(/[\s-]/g, '');
   const by = new Map<string, { name: string; desc: string; bases: Set<string> }>();
-  for (const [key, b] of Object.entries(D)) for (const op of b.ops) for (const [, types] of op.g) for (const t of types) {
+  // keys = baserna som syns på kartan (samma urval som listan); utan = hela lagret
+  for (const [key, b] of Object.entries(D)) if (!keys || keys.has(key)) for (const op of b.ops) for (const [, types] of op.g) for (const t of types) {
     const f = FAM[t];
     if (!f) continue;
     const e = by.get(f) ?? { name: f, desc: DESC[f] ?? '', bases: new Set<string>() };

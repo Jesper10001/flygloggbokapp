@@ -62,6 +62,10 @@ function regionFitting(pts: { lat: number; lon: number }[], pad: { top: number; 
   };
 }
 
+// Kamerakommandon som redan körts (nyckel). Modulnivå: överlever att kartan monteras om, så att ett gammalt kommando
+// inte spelas upp igen efter en filterändring.
+const CAM_DONE = new Set<string>();
+
 export function GlobalAirportMap({ airports, initialRegion, interactive = true, mode = 'auto', onSelectAirport, onSelectCountry, selectedIcao, mapType = 'standard', focus, hideCountries, showLayerToggle, pins, pinCategory, hulls, regionShapes, regionMarkers, onSelectRegion, frameRegion, showCompass, compassTop, neighborShapes, neighborMarkers, onSelectNeighbor, clustering, clusterKey, onRegionChange, onFlagView, roleTagFor, fitTo, children, goldOutline, ownCompass, onHeading, camCmd, showsUser }: { airports: SeedRow[]; initialRegion?: Region; interactive?: boolean; mode?: 'auto' | 'pins' | 'country'; onSelectAirport?: (icao: string) => void; onSelectCountry?: (cc: string) => void; selectedIcao?: string; mapType?: MapType; focus?: SeedRow | null; hideCountries?: boolean; showLayerToggle?: boolean; pins?: SeedRow[]; pinCategory?: Map<string, FlightCat | null>; hulls?: { latitude: number; longitude: number }[][]; regionShapes?: { key: string; rings: { latitude: number; longitude: number }[][] }[]; regionMarkers?: RegionMarker[]; onSelectRegion?: (key: string) => void; frameRegion?: Region; showCompass?: boolean; compassTop?: number; neighborShapes?: { key: string; rings: { latitude: number; longitude: number }[][] }[]; neighborMarkers?: RegionMarker[]; onSelectNeighbor?: (key: string) => void; clustering?: boolean; clusterKey?: string; onRegionChange?: (r: Region) => void;
   onFlagView?: (flags: boolean) => void; // kartan visar land-flaggor (true) eller kluster/nålar (false)
   roleTagFor?: (icao: string) => RoleKey[] | null; // Air Bases → Specific: basens roller (rollsymbolerna), annars null
@@ -75,7 +79,8 @@ export function GlobalAirportMap({ airports, initialRegion, interactive = true, 
   onHeading?: (heading: number) => void; // kartans vridning i grader, löpande
   // Kamerakommando från föräldern (ny key = utför en gång): 'north' = norr uppåt + platt; 'fit' = rama in
   // punkterna och STANNA där (till skillnad från fitTo, som går tillbaka när den släpps).
-  camCmd?: { key: string; kind: 'north' } | { key: string; kind: 'fit'; pts: { lat: number; lon: number }[]; padding: { top: number; right: number; bottom: number; left: number } } | null;
+  camCmd?: { key: string; kind: 'north' } | { key: string; kind: 'fit'; pts: { lat: number; lon: number }[]; padding: { top: number; right: number; bottom: number; left: number } }
+    | { key: string; kind: 'region'; region: Region; ms?: number } | null;
   showsUser?: boolean;                  // iOS egen blå prick för din position
 }) {
   const mapRef = useRef<MapView>(null);
@@ -321,11 +326,22 @@ export function GlobalAirportMap({ airports, initialRegion, interactive = true, 
   const camBusy = useRef(false);
   const onHeadingRef = useRef(onHeading);
   onHeadingRef.current = onHeading;
-  // Kamerakommandon (Global map: kompassen och Min position).
+  // Kamerakommandon (Global map: kompassen, Min position och Types → närmaste bas). Varje kommando körs EN gång
+  // (CAM_DONE, även om kartan monteras om vid en filterändring) och först när kartan är redo: en karta som just
+  // monterats om tar inte emot animateToRegion innan onMapReady.
+  const mapReady = useRef(false);
+  const pendingCam = useRef<typeof camCmd>(null);
+  const runCam = (cmd: NonNullable<typeof camCmd>) => {
+    if (CAM_DONE.has(cmd.key)) return;
+    CAM_DONE.add(cmd.key);
+    if (cmd.kind === 'north') { resetNorth(); return; }
+    if (cmd.kind === 'region') { mapRef.current?.animateToRegion(cmd.region, cmd.ms ?? 900); return; }
+    mapRef.current?.fitToCoordinates(cmd.pts.map((p) => ({ latitude: p.lat, longitude: p.lon })), { edgePadding: cmd.padding, animated: true });
+  };
   useEffect(() => {
     if (!camCmd) return;
-    if (camCmd.kind === 'north') { resetNorth(); return; }
-    mapRef.current?.fitToCoordinates(camCmd.pts.map((p) => ({ latitude: p.lat, longitude: p.lon })), { edgePadding: camCmd.padding, animated: true });
+    if (!mapReady.current) { pendingCam.current = camCmd; return; }
+    runCam(camCmd);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camCmd?.key]);
   const syncCamera = () => {
@@ -380,6 +396,7 @@ export function GlobalAirportMap({ airports, initialRegion, interactive = true, 
       ref={mapRef}
       style={{ flex: 1 }}
       initialRegion={initialRegion ?? INITIAL}
+      onMapReady={() => { mapReady.current = true; const c = pendingCam.current; pendingCam.current = null; if (c) runCam(c); }}
       onRegionChange={syncCamera}
       onRegionChangeComplete={(r) => { setRegion(r); syncCamera(); onRegionChange?.(r); }}
       mapType={layer}

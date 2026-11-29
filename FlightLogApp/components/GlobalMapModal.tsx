@@ -3,7 +3,7 @@
 // höger: Cluster/Region-växel + Map/Satellite. Cluster (default) = geo-kluster som delas vid inzoomning;
 // Region = land → region → sektor-drill DIREKT PÅ KARTAN (cyan-gränser + antal, borra ner tills ICAO-
 // pins). Infokort i botten vid val. Öppnas från Manage airports + dashboard.
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, Modal, Pressable, StyleSheet, Keyboard, Alert, LayoutAnimation, Clipboard, Linking } from 'react-native';
 import { Marker } from 'react-native-maps';
 import * as Location from 'expo-location';
@@ -78,7 +78,7 @@ import { displayCode } from '../utils/airportCodes';
 import { UnitCard } from './UnitCard';
 import { UnitSourcesPopup } from './UnitSources';
 import { RoleTag } from './RoleTag';
-import { getMilBase, baseRoles, milCounts, ROLES, ROLE_ORDER, typeFamilies, baseHasFamily, suggestFamilies, type RoleKey } from '../utils/milAirbases';
+import { getMilBase, baseRoles, milCounts, ROLES, ROLE_ORDER, typeFamilies, typeFamiliesIn, baseHasFamily, suggestFamilies, type RoleKey } from '../utils/milAirbases';
 import { useOsintStore } from '../store/osintStore';
 import { useAirportInfoStore, useAirportInfo } from '../store/airportInfoStore';
 import { AirportInfoPanel } from './AirportInfoPanel';
@@ -314,8 +314,10 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
   useEffect(() => { if (visible) getFavoriteIcaos().then((ids) => setFavorites(new Set(ids))); }, [visible]);
 
   // ── Filtrerat urval (union av aktiva löv, AND Properties) ────────────────────
-  const typedSeed = useMemo(() => {
-    const leaves = leavesFor(activeKeys);
+  // filterRows = alla filter utom Types; typedSeed = det som ritas (med Types). Types-listan räknas ur samma urval
+  // (typePool) så att varje typ man kan välja har minst en bas som syns på kartan (2026-11-29).
+  const filterRows = useCallback((keys: Set<string>): SeedRow[] => {
+    const leaves = leavesFor(keys);
     // Runway-props kräver banindex; elevation (alt, r[7]) ligger på seed-raden → separat filter.
     const runwayActive = mapProps.minLenM != null || mapProps.maxLenM != null || mapProps.surface.length > 0;
     const altActive = mapProps.minAltFt != null || mapProps.maxAltFt != null;
@@ -331,7 +333,7 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
     if (!leaves.length && !pActive) {
       result = base;
     } else {
-      const idx = (runwayActive || keysNeedRunway(activeKeys)) ? getRunwayIndex() : null;
+      const idx = (runwayActive || keysNeedRunway(keys)) ? getRunwayIndex() : null;
       result = base.filter((r) => {
         const rwy = idx?.get(r[0]);
         if (!matchLeaves(leaves, r, rwy)) return false;
@@ -343,8 +345,6 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
         return true;
       });
     }
-    // Specific → Types: bara baser med någon av de valda modellfamiljerna
-    if (typeSel.size) result = result.filter((r) => baseHasFamily(r[0], typeSel));
     // Väderfilter sist: bara valt land. 'ALL' → alla fält med en rapporterad kategori (färgkodas på kartan);
     // annars bara de som möter min-kategorin. wxResults fylls progressivt.
     if (wxCat && wxCountry) {
@@ -353,7 +353,20 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
         : result.filter((r) => r[2] === wxCountry && meetsWx(wxResults.get(r[0]), wxCat));
     }
     return result;
-  }, [seedData, activeKeys, mapProps, closedMode, favMode, favorites, wxCat, wxCountry, wxResults, osintVersion, typeSel]);
+  }, [seedData, mapProps, closedMode, favMode, favorites, wxCat, wxCountry, wxResults, osintVersion]);
+  const filteredSeed = useMemo(() => filterRows(activeKeys), [filterRows, activeKeys]);
+  // Specific → Types: bara baser med någon av de valda modellfamiljerna
+  const typedSeed = useMemo(() => (typeSel.size ? filteredSeed.filter((r) => baseHasFamily(r[0], typeSel)) : filteredSeed), [filteredSeed, typeSel]);
+  // Baserna Types väljer bland: samma filter som kartan, med Specific på (All om ingen roll är vald, som pickType gör).
+  // Bara när Specific/Types är öppet eller en typ är vald (det är en extra genomgång av flygplatserna).
+  const typePool = useMemo<SeedRow[] | null>(() => {
+    if (!typesPage && !specificPage && !typeSel.size) return null;
+    const keys = [...activeKeys].some(isSpecificKey) ? activeKeys : new Set([...activeKeys, 'rb:all']);
+    const rows = keys === activeKeys ? filteredSeed : filterRows(keys);
+    return rows.filter((r) => !!getMilBase(r[0]));
+  }, [typesPage, specificPage, typeSel.size, activeKeys, filteredSeed, filterRows]);
+  const typePoolKeys = useMemo(() => (typePool ? new Set(typePool.map((r) => r[0])) : null), [typePool]);
+  const poolFamilies = useMemo(() => (typePoolKeys ? typeFamiliesIn(typePoolKeys) : []), [typePoolKeys, osintVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Runway-längdintervall för nuvarande urval (kategori/closed/fav — EJ längdfiltret självt) → sätter
   // slidrarnas gränser + default (kortaste/längsta bana som finns). Beräknas bara när Properties är öppet.
@@ -644,9 +657,24 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
     setTypeSel(new Set()); setTypeQuery(''); setFocusAirport(null);
   };
   const pickType = (f: string) => {
+    const adding = !typeSel.has(f);
     setTypeSel((prev) => { const n = new Set(prev); n.has(f) ? n.delete(f) : n.add(f); return n; });
     // Typvalet förfinar Specific: är ingen roll vald visas alla baser (All) med typen
     setActiveKeys((prev) => ([...prev].some(isSpecificKey) ? prev : new Set([...prev, 'rb:all'])));
+    // Ny typ vald → kartan bakom glider till närmaste bas med typen, lite utzoomad (2026-11-29). Närmast räknas från
+    // kartans mitt. Kartan monteras om vid filterändringen; kommandot körs när den nya kartan är redo.
+    if (adding && typePool) {
+      const one = new Set([f]);
+      const cLat = mapRegion.latitude, cLon = mapRegion.longitude;
+      const dist = (r: SeedRow) => {
+        const dLat = r[4] - cLat;
+        let dLon = Math.abs(r[5] - cLon); if (dLon > 180) dLon = 360 - dLon;
+        return dLat * dLat + (dLon * Math.cos(((r[4] + cLat) / 2) * Math.PI / 180)) ** 2;
+      };
+      let best: SeedRow | null = null;
+      for (const r of typePool) if (baseHasFamily(r[0], one) && (!best || dist(r) < dist(best))) best = r;
+      if (best) setCamCmd({ key: `type-${f}-${Date.now()}`, kind: 'region', region: { latitude: best[4], longitude: best[5], latitudeDelta: 5, longitudeDelta: 5 }, ms: 1100 });
+    }
   };
 
   // ── Väderfilter-hjälpare ──────────────────────────────────────────────────────
@@ -1127,10 +1155,11 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
                 {openGroup && openGroup.key === 'airbases' && specificPage && typesPage && (() => {
                   /* Specific → Types: kategorierna (bara namn) som fällbara rader; modellfamiljerna med kort beskrivning
                      och antal baser, flest först. Flerval, även över kategorier. Sökfältet söker i alla. */
-                  const fams = typeFamilies();
+                  // Bara typer som finns på en bas som syns med nuvarande filter (typePool), antal = de baserna.
+                  const fams = poolFamilies;
                   const q = typeQuery.trim().toLowerCase();
                   // När man skriver: förslagslista (namn som börjar så först) i stället för kategorierna
-                  const suggestions = q ? suggestFamilies(typeQuery) : [];
+                  const suggestions = q ? suggestFamilies(typeQuery, 8, typePoolKeys ?? undefined) : [];
                   const shown = fams;
                   const selBases = typedSeed.length;
                   return (
@@ -1264,7 +1293,7 @@ export function GlobalMapModal({ visible, onClose, noLogbook = false }: { visibl
                             {typeSel.size ? [...typeSel].join(', ') : 'Pick single aircraft models'}
                           </Text>
                         </View>
-                        <Text style={styles.groupOptCount}>{new Set(typeFamilies().map((f) => f.name)).size.toLocaleString('en-US')}</Text>
+                        <Text style={styles.groupOptCount}>{new Set(poolFamilies.map((f) => f.name)).size.toLocaleString('en-US')}</Text>
                         <Ionicons name="chevron-forward" size={14} color="#fff" />
                       </TouchableOpacity>
                     )}
