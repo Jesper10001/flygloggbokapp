@@ -27,6 +27,15 @@ function runningUpdateId(): string | null {
   return Updates.updateId ?? null;
 }
 
+/** Ny användare efter onboardingen (2026-11-30): versionen man började på räknas som sedd, så att "Blades was updated"
+ *  inte visas direkt efter onboardingen (första sidan kan ha startat om med den senaste uppdateringen). */
+export async function markCurrentUpdateSeen(): Promise<void> {
+  if (__DEV__ || !Updates.isEnabled) return;
+  const id = runningUpdateId();
+  if (id) await setSetting(SEEN_KEY, id);
+  await setSetting(NOTES_KEY, String(NOTES_ID));
+}
+
 // Rutan är öppen → "Update ready" (UpdateReadyDialog) väntar, så att två rutor aldrig ligger på varandra.
 export const useUpdateAppliedOpen = create<{ open: boolean }>(() => ({ open: false }));
 

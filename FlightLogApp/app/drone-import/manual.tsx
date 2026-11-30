@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
+import { OnboardingImportSkip } from '../../components/onboarding/OnboardingImportSkip';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DR } from '../../constants/droneTheme';
 import { useDroneAccentStore } from '../../store/droneAccentStore';
@@ -335,6 +336,8 @@ export default function DroneManualExperienceScreen() {
         keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets
       >
+        {/* Från onboardingen: frivilligt steg, Skip for now uppe till vänster (2026-11-30) */}
+        <OnboardingImportSkip kind="totals" accent={accent} textColor={DR.text} />
         <View>
           <Text style={{ color: P.text, fontSize: 27, lineHeight: 32, fontWeight: '800', letterSpacing: -0.5 }}>Drone hours from before Blades</Text>
           <Text style={{ color: P.text2, fontSize: 15, lineHeight: 21, marginTop: 8 }}>

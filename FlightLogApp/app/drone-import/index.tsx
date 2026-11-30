@@ -6,6 +6,7 @@ import { HowItWorks } from '../../components/HowItWorks';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, StyleSheet, TextInput, Animated, Easing } from 'react-native';
 import { useRouter } from 'expo-router';
+import { OnboardingImportSkip } from '../../components/onboarding/OnboardingImportSkip';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DR } from '../../constants/droneTheme';
@@ -492,6 +493,8 @@ export default function DroneImportCsvScreen() {
     <>
     <ScrollView ref={nav.scrollRef} style={{ flex: 1, backgroundColor: DR.background }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
       contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + (result ? FOOTER_SPACE + 16 : 40), gap: 12 }}>
+      {/* Från onboardingen: frivilligt steg, Skip for now uppe till vänster (2026-11-30) */}
+      <OnboardingImportSkip kind="file" show={!result} accent={accent} textColor={DR.text} />
       {/* Rubrik — bara innan en fil är läst (rapporten har en egen sammanfattning överst) */}
       {!result && (
         <View style={{ gap: 4, marginBottom: 2 }}>

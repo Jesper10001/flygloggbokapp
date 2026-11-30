@@ -189,13 +189,20 @@ export async function markIntroTourPending(mode: TourMode): Promise<void> {
 // VISAS en fråga ("vill du en rundtur? Ja/Senare") i stället för att starta direkt. Flaggan rensas först
 // när frågan besvarats (clearIntroTourPending), så den överlever om appen stängs medan frågan visas.
 // No-op om en rundtur redan körs eller en fråga redan visas.
+// Onboardingen lämnar över till dashboarden och öppnar importen ovanpå den direkt efter (2026-11-30): under
+// överlämningen väntar frågan, så att den inte hinner visas (en GlassDialog) precis när importen öppnas. Den
+// visas i stället när importen stängs och dashboarden får fokus igen.
+let introHold = false;
+export function holdIntroPrompt(hold: boolean): void { introHold = hold; }
+
 export async function maybeStartIntroTour(mode: TourMode): Promise<void> {
+  if (introHold) return;
   const st = useTourStore.getState();
   if (st.active || st.promptMode) return;
   const pending = await getSetting(PENDING_KEY).catch(() => null);
   if (pending !== mode) return;
   const st2 = useTourStore.getState();
-  if (st2.active || st2.promptMode) return; // skydd mot dubbel vid snabba focus-event
+  if (introHold || st2.active || st2.promptMode) return; // skydd mot dubbel vid snabba focus-event
   st2.setPrompt(mode);
 }
 

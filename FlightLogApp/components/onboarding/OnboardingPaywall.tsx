@@ -4,7 +4,7 @@
 // redan använd) visas samma sida med vanligt pris. Under provveckan har man Premiums funktioner men bara
 // gratispottens 100 coins; månadens coins kommer när den betalda perioden börjar.
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, ScrollView, ActivityIndicator, Linking, StyleSheet, TextInput } from 'react-native';
 import { GlassDialog, DialogIcon } from '../GlassDialog';
 import { redeemAndApply } from '../../services/promo';
@@ -20,6 +20,7 @@ const GOLD = '#FFB830';
 const INK = '#06101E';
 const SUB = '#8FB0CC';
 const MUTED = '#6E8FB0';
+const OK = '#7FE6F5';     // promobekräftelsen
 const MONO = 'JetBrainsMono';
 const SERIF = 'Fraunces';
 // Coins i månaden per plan, och gratispotten som provveckan har (utils/tokenGate: 1 coin = 200 tokens).
@@ -30,7 +31,7 @@ export type PaywallResult = { tier: 'premium' | 'max'; trialDays: number } | nul
 
 type Feature = { key: string; icon: 'scan' | 'eta' | 'inf' | 'map'; title: string; sub: string };
 
-export function OnboardingPaywall({ plans, pilot, lic, paper, overview = false, title, sub, onDone }: {
+export function OnboardingPaywall({ plans, pilot, lic, paper, overview = false, title, sub, nextText = 'Taking you to your logbook…', onDone }: {
   plans: PlanOption[];
   pilot: boolean;
   lic: string;       // målets licens, t.ex. "CPL(H)", eller tom
@@ -38,6 +39,7 @@ export function OnboardingPaywall({ plans, pilot, lic, paper, overview = false, 
   overview?: boolean; // vill ha bättre överblick: kartraden före de andra
   title: string;
   sub: string;
+  nextText?: string;  // raden under promobekräftelsen: vart appen tar en härnäst
   onDone: (r: PaywallResult) => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -46,6 +48,10 @@ export function OnboardingPaywall({ plans, pilot, lic, paper, overview = false, 
   const [sel, setSel] = useState<'premium' | 'max'>(premium && !(paper && max) ? 'premium' : 'max');
   const [busy, setBusy] = useState<'buy' | 'restore' | null>(null);
   const [note, setNote] = useState('');
+  // Promokoden gick igenom (2026-11-30): bekräftelsen visas och appen går vidare av sig själv när kodrutan stängts.
+  const [promoOk, setPromoOk] = useState<string | null>(null);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (leaveTimer.current) clearTimeout(leaveTimer.current); }, []);
 
   const plan = (sel === 'max' ? max : premium) ?? premium ?? max!;
   const planName = plan.tier === 'max' ? 'Blades Max' : 'Premium';
@@ -96,8 +102,12 @@ export function OnboardingPaywall({ plans, pilot, lic, paper, overview = false, 
     if (!r.ok) { setPromoMsg(`${r.title}. ${r.body}`); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {}); return; }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     closePromo();
-    if (r.kind === 'max' || r.kind === 'premium') onDone({ tier: r.kind, trialDays: 0 });
-    else setNote(`${r.title}. ${r.body}`);
+    // Alla koder går vidare förbi betalväggen, även coins (fortsätter då som Free). Navigeringen väntar ~1 s så att
+    // kodrutan (en native Modal) hunnit stängas: en Modal som stängs medan en ny skärm öppnas kan låsa iOS.
+    setNote('');
+    setPromoOk(r.title);
+    const result: PaywallResult = r.kind === 'max' || r.kind === 'premium' ? { tier: r.kind, trialDays: 0 } : null;
+    leaveTimer.current = setTimeout(() => onDone(result), 1100);
   };
 
   const restore = async () => {
@@ -112,7 +122,7 @@ export function OnboardingPaywall({ plans, pilot, lic, paper, overview = false, 
   return (
     <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 22 }}>
-        <Pressable onPress={() => onDone(null)} style={s.close} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close, continue with Free">
+        <Pressable onPress={() => onDone(null)} disabled={!!promoOk} style={s.close} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close, continue with Free">
           <Ionicons name="close" size={18} color="#CFE0EE" />
         </Pressable>
       </View>
@@ -178,7 +188,7 @@ export function OnboardingPaywall({ plans, pilot, lic, paper, overview = false, 
       </ScrollView>
 
       <View style={{ paddingHorizontal: 22, paddingTop: 8, paddingBottom: insets.bottom + 6 }}>
-        <Pressable onPress={buy} disabled={!!busy} style={({ pressed }) => [s.cta, pressed && { transform: [{ scale: 0.985 }] }]}
+        <Pressable onPress={buy} disabled={!!busy || !!promoOk} style={({ pressed }) => [s.cta, pressed && { transform: [{ scale: 0.985 }] }, promoOk ? { opacity: 0.4 } : null]}
           accessibilityRole="button" accessibilityLabel={trial ? `Start my ${trialName}, then ${price} a month` : `Get ${planName}, ${price} a month`}>
           {busy === 'buy' ? <ActivityIndicator color={INK} />
             : <Text style={s.ctaText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
@@ -186,16 +196,26 @@ export function OnboardingPaywall({ plans, pilot, lic, paper, overview = false, 
             </Text>}
         </Pressable>
         {note ? <Text style={s.note}>{note}</Text> : null}
-        <Pressable onPress={() => onDone(null)} style={s.ghost} accessibilityRole="button">
-          <Text style={s.ghostText}>Not now, continue with Free</Text>
-        </Pressable>
+        {promoOk ? (
+          <View style={s.ok} accessibilityRole="text" accessibilityLiveRegion="polite" accessibilityLabel={`${promoOk}. ${nextText}`}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+              <Ionicons name="checkmark" size={17} color={OK} />
+              <Text style={s.okTitle}>{promoOk}</Text>
+            </View>
+            <Text style={s.okSub}>{nextText}</Text>
+          </View>
+        ) : (
+          <Pressable onPress={() => onDone(null)} style={s.ghost} accessibilityRole="button">
+            <Text style={s.ghostText}>Not now, continue with Free</Text>
+          </Pressable>
+        )}
         {/* Priset, provveckan och coinsen står redan på skärmen; Apple kräver att det också framgår att den förnyas. */}
         <Text style={s.fine}>Renews monthly until you cancel.</Text>
         <View style={s.links}>
-          <Pressable onPress={() => setPromoOpen(true)} hitSlop={6} disabled={!!busy} accessibilityRole="button" accessibilityLabel="Enter a promo code">
+          <Pressable onPress={() => setPromoOpen(true)} hitSlop={6} disabled={!!busy || !!promoOk} accessibilityRole="button" accessibilityLabel="Enter a promo code">
             <Text style={s.link}>Promo</Text>
           </Pressable>
-          <Pressable onPress={restore} hitSlop={6} disabled={!!busy} accessibilityRole="button">
+          <Pressable onPress={restore} hitSlop={6} disabled={!!busy || !!promoOk} accessibilityRole="button">
             {busy === 'restore' ? <ActivityIndicator size="small" color={SUB} /> : <Text style={s.link}>Restore</Text>}
           </Pressable>
           <Pressable onPress={() => Linking.openURL('https://blades-app.com/terms')} hitSlop={6} accessibilityRole="link">
@@ -262,6 +282,9 @@ const s = StyleSheet.create({
   ctaText: { fontSize: 16.5, fontWeight: '700', color: INK, paddingHorizontal: 16 },
   note: { fontSize: 12.5, color: '#FFB4A8', textAlign: 'center', marginTop: 8 },
   ghost: { height: 44, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
+  ok: { minHeight: 44, alignItems: 'center', justifyContent: 'center', gap: 3, marginTop: 8, marginBottom: 2 },
+  okTitle: { fontSize: 14.5, fontWeight: '700', color: OK },
+  okSub: { fontSize: 12.5, color: SUB },
   ghostText: { fontSize: 14.5, fontWeight: '600', color: SUB },
   fine: { fontSize: 11, lineHeight: 15, color: MUTED, textAlign: 'center' },
   links: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 22, marginTop: 8, minHeight: 24 },

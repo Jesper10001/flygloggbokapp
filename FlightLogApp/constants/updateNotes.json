@@ -2,6 +2,14 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 280,
+      "date": "2026-11-30",
+      "notes": [
+        "Improved: Bringing in your hours is optional when you set up Blades. Skip for now takes you straight to your logbook.",
+        "Improved: A promo code on the Premium page takes you straight on, coin codes too."
+      ]
+    },
+    {
       "id": 279,
       "date": "2026-11-30",
       "notes": [

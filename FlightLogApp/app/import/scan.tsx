@@ -4,6 +4,7 @@ import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
 } from 'react-native';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { OnboardingImportSkip } from '../../components/onboarding/OnboardingImportSkip';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../constants/colors';
 import { useTranslation } from '../../hooks/useTranslation';
@@ -111,6 +112,8 @@ export default function ScanImportScreen() {
 
   return (
     <ScrollView style={s.container} contentContainerStyle={s.content}>
+      {/* Från onboardingen: frivilligt steg, Skip for now uppe till vänster (2026-11-30) */}
+      <OnboardingImportSkip kind="scan" />
       {/* Samma uppbyggnad och stil som Import logbook (app/import/index.tsx). */}
       <View style={s.hero}>
         <Text style={s.title}>Logbook scan</Text>

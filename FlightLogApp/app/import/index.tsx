@@ -6,6 +6,7 @@ import {
   Alert, ActivityIndicator, Animated, Easing,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { OnboardingImportSkip, leaveToDashboard } from '../../components/onboarding/OnboardingImportSkip';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { pickImportFile, importFromFile, generateImportSummary, type ImportResult } from '../../services/import';
@@ -432,7 +433,7 @@ export default function ImportScreen() {
   const fmtH = (h: number) => `${formatTime(h)}${timeFormat === 'decimal' ? ' h' : ''}`;
   // Kom vi hit från onboarding? Då ska en lyckad import gå DIREKT till dashboarden (inte tillbaka till onboarding).
   const { from } = useLocalSearchParams<{ from?: string }>();
-  const finishNav = () => (from === 'onboarding' ? router.replace('/(tabs)') : router.back());
+  const finishNav = () => (from === 'onboarding' ? leaveToDashboard() : router.back());
   const { loadFlights, loadStats, isPremium, isMax } = useFlightStore();
   const [showPremiumModal, setShowPremiumModal] = useState(false);
 
@@ -1343,6 +1344,8 @@ export default function ImportScreen() {
       automaticallyAdjustKeyboardInsets
       scrollEnabled={scrollOn}
     >
+      {/* Från onboardingen: frivilligt steg, Skip for now uppe till vänster (2026-11-30) */}
+      <OnboardingImportSkip kind="file" show={!result} />
       {/* Rubrik och filval — bara innan en fil är läst (rapporten har en egen sammanfattning överst) */}
       {!result && (
         <View style={styles.hero}>

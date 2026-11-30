@@ -13,10 +13,17 @@
 // onboarding_source och onboarding_goal för senare anpassning.
 // preview: öppnas från Inställningar i TestFlight-bygget (kanalen preview); sparar ingenting, och knapparna på
 // sista steget öppnar de riktiga sidorna så att hela vägen går att prova.
+// 2026-11-30 (design https://claude.ai/artifact/X3cTUw5N7V1Vwg8Zv9MUi6): importen är frivillig. Efter betalväggen
+// visas dashboarden först och importen öppnas ovanpå den (OnboardingImportSkip: Skip for now + "Optional"), så att
+// Save, ✕ och dra ned alltid landar på dashboarden. "I'll do this later" är en riktig knapp, Skip for now.
+// Första sidan hämtar senaste EAS Update och startar om med den innan man svarat på något (användarbeslut), så att
+// nya användare får onboardingen som den ser ut i senaste uppdateringen. OBS: den här koden måste finnas i det som
+// körs; en ny installation kör bygget inbakade kod vid första starten (fallbackToCacheTimeout 0).
 
 import { useEffect, useRef, useState } from 'react';
 import { View, Text, Image, Pressable, ScrollView, ActivityIndicator, StyleSheet, type ImageSourcePropType } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, router as navRouter } from 'expo-router';
+import * as Updates from 'expo-updates';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -27,7 +34,8 @@ import { useAppModeStore, homeRoute } from '../../store/appModeStore';
 import { useProfileStore, type MainRole, type SubRole, type Profile, targetForProfile } from '../../store/profileStore';
 import { useRegulationStandardStore, type RegulationStandard } from '../../store/regulationStandardStore';
 import { useFlightStore } from '../../store/flightStore';
-import { markIntroTourPending } from '../../store/tourStore';
+import { markIntroTourPending, holdIntroPrompt } from '../../store/tourStore';
+import { markCurrentUpdateSeen } from '../UpdateAppliedModal';
 import { SCAN_OPEN } from '../../store/scanStore';
 import { setSetting } from '../../db/flights';
 import { getOnboardingPlans, type PlanOption } from '../../services/purchases';
@@ -111,6 +119,30 @@ export default function NewOnboarding({ preview = false, crewOnly = false }: { p
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Första sidan: senaste uppdateringen hämtas och appen startar om med den, men bara inom 12 s och så länge man
+  // inte tryckt på något (annars installeras den vid nästa start som vanligt). Inte i förhandsvisningen eller när
+  // man lägger till en loggbok. Uppdateringen kan redan vara hämtad vid start (ON_LOAD) → isUpdatePending direkt.
+  const touched = useRef(false);
+  const openedAt = useRef(Date.now());
+  const updateOnFirstPage = !preview && !returning && !__DEV__ && Updates.isEnabled;
+  const { isUpdatePending } = Updates.useUpdates();
+  useEffect(() => {
+    if (!updateOnFirstPage) return;
+    (async () => {
+      try {
+        const res = await Updates.checkForUpdateAsync();
+        if (res.isAvailable) await Updates.fetchUpdateAsync(); // → isUpdatePending → omstart nedan
+      } catch { /* inget nät eller redan på väg: den installeras vid nästa start */ }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!updateOnFirstPage || !isUpdatePending) return;
+    if (touched.current || Date.now() - openedAt.current > 12000) return;
+    Updates.reloadAsync().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isUpdatePending]);
+
   const crew = craft === 'crew';
   const pilot = craft !== 'drone' && !crew;
   const rule = RULES.find((r) => r.k === rules) ?? RULES[0];
@@ -124,7 +156,7 @@ export default function NewOnboarding({ preview = false, crewOnly = false }: { p
   const heliPath = craft === 'heli' || craft === 'crew';
   const segs = heliPath && !crew ? 4 : 3;       // helikopterpilot: farkost, roll, timmar, betalvägg; crew: farkost, roll, timmar
   const stepNo = step === 'craft' ? 1 : step === 'role' ? 2 : step === 'hours' ? (heliPath ? 3 : 2) : segs;
-  const tap = () => { Haptics.selectionAsync().catch(() => {}); };
+  const tap = () => { touched.current = true; Haptics.selectionAsync().catch(() => {}); };
 
   // Vart svaret leder efter betalväggen. Pappersboken utan skanning → starttotalerna.
   const destFor = (w: Where | null): Dest | undefined => {
@@ -178,6 +210,7 @@ export default function NewOnboarding({ preview = false, crewOnly = false }: { p
         await useAppModeStore.getState().setMode('crew');
         await setSetting('has_onboarded', '1');
         await markIntroTourPending('crew');
+        if (!returning) await markCurrentUpdateSeen().catch(() => {});
         await new Promise((r) => setTimeout(r, 100));
         if (dest) router.replace(`${dest}?from=onboarding` as any); else router.replace(homeRoute('crew') as any);
         return;
@@ -197,11 +230,22 @@ export default function NewOnboarding({ preview = false, crewOnly = false }: { p
       await setSetting('has_onboarded', '1');
       // Blades introduction startar som förut när dashboarden visas (efter en eventuell import).
       await markIntroTourPending(pilot ? 'pilot' : 'drone');
+      // Versionen man började på räknas som sedd: ingen "Blades was updated" direkt efter onboardingen.
+      if (!returning) await markCurrentUpdateSeen().catch(() => {});
       await new Promise((r) => setTimeout(r, 100));
-      // Importen pushas med from=onboarding: efter Save går den direkt till dashboarden.
-      if (dest) router.push(`${dest}?from=onboarding` as any); else router.replace('/(tabs)');
+      if (!dest) { router.replace('/(tabs)'); return; }
+      // Dashboarden först, importen ovanpå (from=onboarding): Save, ✕, dra ned och Skip for now landar på
+      // dashboarden. Frågan om rundturen väntar under överlämningen och kommer när importen stängs.
+      // (Komponenten avmonteras av replace, så timern spåras inte i timers och navRouter används.)
+      holdIntroPrompt(true);
+      router.replace('/(tabs)');
+      setTimeout(() => {
+        navRouter.push(`${dest}?from=onboarding` as any);
+        setTimeout(() => holdIntroPrompt(false), 600);
+      }, 450);
     } catch (e) {
       console.error('Onboarding error:', e);
+      holdIntroPrompt(false);
       router.replace('/(tabs)');
     }
   };
@@ -212,6 +256,12 @@ export default function NewOnboarding({ preview = false, crewOnly = false }: { p
     : where === 'digital' ? ['Bring your logbook over.', 'Keep all your flying in one place from here on.']
     : where === 'start' ? ['Start your logbook the right way.', 'Every hour counts. From day one.']
     : ['Your whole flying life in one logbook.', craft === 'plane' ? 'From short hops to long cross-countries.' : 'From local circuits to long cross-countries.'];
+
+  // Efter en promokod: vart appen tar en (raden under bekräftelsen i betalväggen).
+  const nextDest = destFor(where);
+  const nextText = nextDest === '/import/scan' ? 'Taking you to the logbook scan…'
+    : nextDest === '/import' || nextDest === '/drone-import' ? 'Taking you to the import…'
+    : nextDest ? 'Taking you to your totals…' : 'Taking you to your logbook…';
 
   const showBack = !crewOnly && (step === 'hours' || step === 'role');
 
@@ -331,16 +381,22 @@ export default function NewOnboarding({ preview = false, crewOnly = false }: { p
                   </Pressable>
                 </View>
               ) : null}
-              <Pressable onPress={() => pickWhere(null)} disabled={waiting} style={s.ghost} accessibilityRole="button">
-                {waiting ? <ActivityIndicator color={SUB} /> : <Text style={s.ghostText}>I'll do this later</Text>}
+              {/* Frivilligt (2026-11-30): en riktig knapp i stället för en svag textlänk */}
+              <Pressable onPress={() => pickWhere(null)} disabled={waiting} style={({ pressed }) => [s.skip, pressed && s.rowOn]} accessibilityRole="button">
+                {waiting ? <ActivityIndicator color={SUB} /> : <Text style={s.skipText}>Skip for now</Text>}
               </Pressable>
+              {!crew ? (
+                <Text style={[s.fine, { fontSize: 12.5, lineHeight: 17 }]}>
+                  {pilot && SCAN_OPEN ? 'Scan, import or type in your totals any time in Settings.' : 'Import or type in your totals any time in Settings.'}
+                </Text>
+              ) : null}
             </View>
           </View>
         ) : null}
 
         {step === 'paywall' && plans && plans.length ? (
           <OnboardingPaywall plans={plans} pilot={pilot} lic="" paper={where === 'paper' && pilot && SCAN_OPEN} title={pwTitle} sub={pwSub}
-            onDone={(r) => finalize(where, r)} />
+            nextText={nextText} onDone={(r) => finalize(where, r)} />
         ) : null}
       </Animated.View>
     </View>
@@ -383,6 +439,6 @@ const s = StyleSheet.create({
   rs: { fontSize: 12.5, lineHeight: 17, color: SUB },
   rules: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingLeft: 16, paddingRight: 4, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(127,168,200,0.14)' },
   change: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
-  ghost: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  ghostText: { fontSize: 14.5, fontWeight: '600', color: SUB },
+  skip: { height: 50, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(127,168,200,0.4)', backgroundColor: 'rgba(15,30,58,0.45)' },
+  skipText: { fontSize: 15, fontWeight: '600', color: SOFT },
 });

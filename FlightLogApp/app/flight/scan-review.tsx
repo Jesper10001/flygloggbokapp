@@ -2097,8 +2097,8 @@ export default function ScanReviewScreen() {
   // Efter Save: tillbaka till dashboarden, eller till "Scan your whole logbook" när det var en omgång ur en hel bok.
   const leave = () => {
     if (bookRef.current) { router.back(); return; }
-    // Från onboardingen ligger den kvar under i stacken: till dashboarden, som efter en CSV-import.
-    if (getScanFromOnboarding()) { setScanFromOnboarding(false); router.replace('/(tabs)'); return; }
+    // Från onboardingen ligger dashboarden underst i stacken (2026-11-30): samma väg som annars.
+    if (getScanFromOnboarding()) setScanFromOnboarding(false);
     router.dismissAll();
   };
 

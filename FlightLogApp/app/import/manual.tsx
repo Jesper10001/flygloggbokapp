@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { View, Text, ScrollView, KeyboardAvoidingView, Platform, TouchableOpacity, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
+import { OnboardingImportSkip, leaveToDashboard } from '../../components/onboarding/OnboardingImportSkip';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
@@ -486,7 +487,7 @@ export default function ManualExperienceScreen() {
   const insets = useSafeAreaInsets();
   // Från onboarding → efter sparad starttotal gå DIREKT till dashboarden (inte tillbaka till onboarding).
   const { from } = useLocalSearchParams<{ from?: string }>();
-  const finishNav = () => (from === 'onboarding' ? router.replace('/(tabs)') : router.back());
+  const finishNav = () => (from === 'onboarding' ? leaveToDashboard() : router.back());
   const { loadFlights, loadStats } = useFlightStore();
   const P: XPalette = {
     bg: Colors.background, card: Colors.card, elevated: Colors.elevated, border: Colors.border, sep: Colors.separator,
@@ -880,6 +881,8 @@ export default function ManualExperienceScreen() {
         keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets
       >
+        {/* Från onboardingen: frivilligt steg, Skip for now uppe till vänster (2026-11-30) */}
+        <OnboardingImportSkip kind="totals" show={stage === 'start'} />
         {stage === 'start' ? (
           <StartPage
             P={P}
