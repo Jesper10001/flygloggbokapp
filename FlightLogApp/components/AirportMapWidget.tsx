@@ -26,6 +26,7 @@ import type { AirportMetar } from '../services/weather';
 import { Colors } from '../constants/colors';
 import { useFlightStore } from '../store/flightStore';
 import { GlobalAirportMap } from './GlobalAirportMap';
+import { MapStyleButton } from './MapControlStack';
 import { RunwayDiagram } from './FlightShareCard';
 import { usePlacedPlaces } from './PlacesToPinNotice';
 import { countryOutline } from '../utils/countryOutline';
@@ -175,6 +176,7 @@ export function AirportMapWidget({ compact = false, rightSlot, asButton = false 
   const [landingCounts, setLandingCounts] = useState<Record<string, number>>({});
   const [lastFlight, setLastFlight] = useState<Record<string, { id: number; date: string; reg: string }>>({});
   const [satellite, setSatellite] = useState(false); // kartläge (standard) förvalt
+  const [layersOpen, setLayersOpen] = useState(false); // kartstilsväljaren nere till höger (samma som Global map, 2026-11-30)
   const [period, setPeriod] = useState<'all' | 'year' | 'custom'>('all');
   const [customDate, setCustomDate] = useState<Date | null>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -284,8 +286,9 @@ export function AirportMapWidget({ compact = false, rightSlot, asButton = false 
   useEffect(() => { if (!modalVisible) setZoomed(false); }, [modalVisible]);
   const focusRow = useMemo(() => (zoomed && selectedAirport ? visitedSeedRows.find((r) => r[0] === selectedAirport) ?? null : null),
     [zoomed, selectedAirport, visitedSeedRows]);
-  const [mapBtnW, setMapBtnW] = useState(96);
   const [replayOn, setReplayOn] = useState(false);
+  // Väljaren fälls ihop när en flygplats väljs, uppspelningen startar eller kartan stängs.
+  useEffect(() => { if (selectedAirport || replayOn || !modalVisible) setLayersOpen(false); }, [selectedAirport, replayOn, modalVisible]);
   const stopReplay = () => { replay.halt(); replay.seek(0); setReplayOn(false); };
   const startReplay = () => {
     if (!replayCand) return;
@@ -454,6 +457,7 @@ export function AirportMapWidget({ compact = false, rightSlot, asButton = false 
                 onSelectAirport={setSelectedAirport}
                 selectedIcao={selectedAirport ?? undefined}
                 mapType={satellite ? 'hybridFlyover' : 'standard'}
+                onRegionChange={() => setLayersOpen(false)} // kartan rör sig → kartstilsväljaren fälls ihop
                 // Valt land: konturen i guld (zoomen är densamma som förut, ramad kring besökta flygplatser).
                 goldOutline={selectedCountry ? (() => { const rings = countryOutline(selectedCountry); return rings ? { key: selectedCountry, rings } : null; })() : null}
                 focus={focusRow}
@@ -582,7 +586,7 @@ export function AirportMapWidget({ compact = false, rightSlot, asButton = false 
             activeOpacity={0.8}
             accessibilityRole="button" accessibilityLabel={zoomed ? 'Zoom out' : `Zoom in on ${selectedAirport}`}
             style={{
-              position: 'absolute', bottom: 24 + 36 + 8, right: 16, height: 36,
+              position: 'absolute', bottom: 24 + 48 + 10, right: 16, height: 36,
               flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12,
               borderRadius: 18, backgroundColor: 'rgba(15,22,38,0.9)',
               borderWidth: 0.5, borderColor: zoomed ? Colors.primary + '99' : 'rgba(255,255,255,0.2)',
@@ -592,21 +596,12 @@ export function AirportMapWidget({ compact = false, rightSlot, asButton = false 
             <Text style={{ color: zoomed ? Colors.primary : '#fff', fontSize: 11, fontWeight: '700' }}>{zoomed ? 'Zoom out' : 'Zoom in'}</Text>
           </TouchableOpacity>}
 
-          {/* Kartläge-växel: standard (default) ↔ satellit (hybrid) */}
-          {!replayOn && <TouchableOpacity
-            onLayout={(e) => setMapBtnW(Math.round(e.nativeEvent.layout.width))}
-            onPress={() => setSatellite((s) => !s)}
-            activeOpacity={0.8}
-            style={{
-              position: 'absolute', bottom: 24, right: 16, height: 36,
-              flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12,
-              borderRadius: 18, backgroundColor: 'rgba(15,22,38,0.9)',
-              borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.2)',
-            }}
-          >
-            <Ionicons name={satellite ? 'map' : 'globe'} size={15} color="#fff" />
-            <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>{satellite ? 'Map' : 'Satellite'}</Text>
-          </TouchableOpacity>}
+          {/* Kartstil: samma lagerknapp och väljare som Global map (Satellite / Dark map), 2026-11-30 */}
+          {!replayOn && (
+            <MapStyleButton style={{ position: 'absolute', bottom: 24, right: 16 }}
+              satellite={satellite} open={layersOpen} onOpen={setLayersOpen}
+              onPick={(sat) => { setSatellite(sat); setLayersOpen(false); }} />
+          )}
 
           {/* Close button */}
           {!replayOn && <TouchableOpacity

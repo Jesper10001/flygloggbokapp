@@ -90,6 +90,18 @@ const ok = (label, cond, info = '') => { if (!cond) fails++; console.log(`  ${co
   ok('väljaren stängs när kartan rör sig eller knapparna döljs', modal.includes('setLayersOpen(false); // kartan rör sig') && modal.includes('useEffect(() => { if (!showMapCtrls) setLayersOpen(false); }, [showMapCtrls]);'));
   ok('ingen Modal/Alert i kartknapparna (kartfrysningsregeln)', !/\bModal\b|Alert\.|GlassDialog/.test(stack));
 
+  console.log('6. Visited airports: samma kartstilsknapp som Global map (2026-11-30)');
+  const visited = fs.readFileSync(path.join(ROOT, 'components', 'AirportMapWidget.tsx'), 'utf8');
+  ok('Visited airports använder MapStyleButton (samma ikon och väljare)', visited.includes("import { MapStyleButton } from './MapControlStack';") && /<MapStyleButton style=\{\{ position: 'absolute', bottom: 24, right: 16 \}\}/.test(visited));
+  ok('gamla Map/Satellite-pillret borta från Visited airports', !/\{satellite \? 'Map' : 'Satellite'\}/.test(visited) && !visited.includes('setMapBtnW'));
+  ok('MapStyleButton och kapseln delar LayerChooser och LayersIcon', (stack.match(/<LayerChooser /g) || []).length === 2 && (stack.match(/<LayersIcon \/>/g) || []).length === 2);
+  ok('val stänger väljaren; den fälls ihop när kartan rör sig, en flygplats väljs, Play startar eller kartan stängs',
+    visited.includes('onPick={(sat) => { setSatellite(sat); setLayersOpen(false); }}') && visited.includes('onRegionChange={() => setLayersOpen(false)}')
+    && visited.includes('if (selectedAirport || replayOn || !modalVisible) setLayersOpen(false);'));
+  ok('Zoom-knappen ligger ovanför den större knappen', visited.includes("bottom: 24 + 48 + 10, right: 16"));
+  const snippet = fs.readFileSync(path.join(ROOT, 'components', 'AirportRunwaySnippet.tsx'), 'utf8'); // Find airport + Closest to me
+  ok('Find airport och Closest to me behåller sin gamla knapp (användarbeslut)', /\{sat \? 'Map' : 'Satellite'\}/.test(snippet) && !snippet.includes('MapStyleButton'));
+
   console.log(fails ? `\n${fails} FEL` : '\nAlla tester gick igenom');
   process.exit(fails ? 1 : 0);
 })();

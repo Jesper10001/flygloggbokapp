@@ -10,7 +10,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### What's New
 
-- Improved: The map style button on the Global map opens a small chooser with a picture of each style, Satellite and Dark map.
+- Improved: The map style button on the Global map and on Visited airports opens a small chooser with a picture of each style, Satellite and Dark map.
 - Improved: News on the Global map is a button right next to Favorites, and the info button sits under Properties.
 - Improved: On the Global map, picking an aircraft type under Air Bases takes the map to the nearest base with that type, and the list only shows types you can actually see on the map with your filters.
 - Improved: Crew Insights shows your seat and kinds of flight below your profiles, with a new half ring for the kinds of flight.
@@ -80,6 +80,7 @@ Claude fyller i "Unreleased" varje gång appen ändras. Vid ett bygge döps avsn
 
 ### Alla ändringar
 
+- 2026-11-30: Visited airports (AirportMapWidget) har samma kartstilsknapp som Global map: nya MapStyleButton i MapControlStack.tsx (rund glasknapp med lagerikonen, delar LayerChooser/LayersIcon med kapseln) ersätter pillret "Satellite"/"Map". Väljaren fälls ihop vid val, när kartan rör sig, när en flygplats väljs, när Play startar och när kartan stängs. Zoom-knappen flyttad upp ovanför den större knappen; oanvänd mapBtnW borttagen. Find airport och Closest to me (AirportRunwaySnippet) behåller sin gamla knapp (användarbeslut). test-map-types.cjs avsnitt 6.
 - 2026-11-29: Global map, kartstilsknappen (design C, artifact 8gEM7eRZCnXSFoDSFEcnx4 board C2): lagerknappen i kapseln nere till höger visar tre staplade lager och fäller ut väljaren "MAP STYLE" till vänster med Satellite och Dark map. Varje val har en liten kartbild av samma plats (kust, ö, motorväg, flygplatsens bana) i respektive stil; det valda har cyan kant, tonad rad och bock. Val byter stil och stänger väljaren; den stängs också när kartan rör sig (onRegionChangeComplete) eller när knapparna döljs (flygplatskort/News). Väljaren ligger i samma rad som kapseln så tryck når den även på Android. Ingen Modal/Alert (kartfrysningsregeln). test-map-types.cjs avsnitt 5. (components/MapControlStack.tsx, components/GlobalMapModal.tsx)
 - 2026-11-29: Reach BORTTAGEN (användarbeslut, gillade den inte): utils/reach.ts, components/ReachPanel och ReachResults, test-reach.cjs och kopplingen i GlobalMapModal, GlobalAirportMap och MapControlStack. News sitter nu direkt efter Favorites med samma mått (favBtn) och samma bredd som Favorites (mäts med onLayout), i vitt; Clear sist. ⓘ ligger kvar på egen rad under Properties. Test: test-map-types avsnitt 4.
 - 2026-11-29: Global map, användarbeslut.

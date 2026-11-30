@@ -104,7 +104,8 @@ function CheckIcon() {
 }
 
 // Väljaren till vänster om lagerknappen. Tonar in och glider ett par punkter åt vänster.
-function LayerChooser({ satellite, onPick }: { satellite: boolean; onPick: (satellite: boolean) => void }) {
+// lift = hur högt botten ligger över radens botten (Global map: 50, i höjd med lagerknappen ovanför pilen).
+function LayerChooser({ satellite, onPick, lift = 0 }: { satellite: boolean; onPick: (satellite: boolean) => void; lift?: number }) {
   const a = useRef(new Animated.Value(0)).current;
   useEffect(() => { Animated.timing(a, { toValue: 1, duration: 160, useNativeDriver: true }).start(); }, [a]);
   const opts = [
@@ -113,7 +114,7 @@ function LayerChooser({ satellite, onPick }: { satellite: boolean; onPick: (sate
   ];
   return (
     <Animated.View accessibilityRole="radiogroup" accessibilityLabel="Map style"
-      style={[s.chooser, { opacity: a, transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>
+      style={[s.chooser, { marginBottom: lift, opacity: a, transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>
       <Text style={s.chooserHead}>MAP STYLE</Text>
       {opts.map(({ sat, label, Thumb }) => {
         const on = sat === satellite;
@@ -136,6 +137,26 @@ function ArrowIcon({ active, off }: { active: boolean; off: boolean }) {
     <Svg width={21} height={21} viewBox="0 0 24 24" fill={active ? c : 'none'} stroke={c} strokeWidth={1.8} strokeLinejoin="round">
       <Path d="M20.5 3.5L3.8 10.6l7.1 2.5 2.5 7.1z" />
     </Svg>
+  );
+}
+
+// Kartstilsknappen utan kapsel (Visited airports, 2026-11-30): rund glasknapp med lagerikonen och samma
+// väljare som Global map, utfälld till vänster med botten i höjd med knappen.
+export function MapStyleButton({ style, satellite, open, onOpen, onPick }: {
+  style?: StyleProp<ViewStyle>;
+  satellite: boolean;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  onPick: (satellite: boolean) => void;
+}) {
+  return (
+    <View style={[{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }, style]} pointerEvents="box-none">
+      {open ? <LayerChooser satellite={satellite} onPick={onPick} /> : null}
+      <TouchableOpacity onPress={() => onOpen(!open)} activeOpacity={0.8} style={[s.round, open && s.capsuleOpen]} accessibilityRole="button"
+        accessibilityLabel={`Map style: ${satellite ? 'satellite' : 'dark map'}`} accessibilityState={{ expanded: open }}>
+        <LayersIcon />
+      </TouchableOpacity>
+    </View>
   );
 }
 
@@ -183,7 +204,7 @@ export function MapControlStack({ style, heading, onNorth, onNews, satellite, la
         ) : null}
         {/* Väljaren ligger i samma rad som kapseln (inte utanför dess ram), så tryck når den även på Android. */}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }} pointerEvents="box-none">
-          {layersOpen ? <LayerChooser satellite={satellite} onPick={onPickLayer} /> : null}
+          {layersOpen ? <LayerChooser satellite={satellite} onPick={onPickLayer} lift={50} /> : null}
           <View style={[s.capsule, layersOpen && s.capsuleOpen]}>
             <TouchableOpacity onPress={() => onLayersOpen(!layersOpen)} activeOpacity={0.7} style={s.cell} accessibilityRole="button"
               accessibilityLabel={`Map style: ${satellite ? 'satellite' : 'dark map'}`} accessibilityState={{ expanded: layersOpen }}>
@@ -209,8 +230,7 @@ const s = StyleSheet.create({
   cell: { height: 50, alignItems: 'center', justifyContent: 'center' },
   capsuleOpen: { borderColor: Colors.primary },
   divider: { height: StyleSheet.hairlineWidth, marginHorizontal: 9, backgroundColor: 'rgba(255,255,255,0.25)' },
-  // Väljaren: botten i höjd med lagerknappen (ovanför pilen), 50 = cellhöjden
-  chooser: { marginBottom: 50, padding: 8, gap: 4, borderRadius: 16, backgroundColor: 'rgba(28,34,46,0.92)',
+  chooser: { padding: 8, gap: 4, borderRadius: 16, backgroundColor: 'rgba(28,34,46,0.92)',
     borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.22)',
     shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
   chooserHead: { color: '#8FA3B8', fontSize: 9, fontWeight: '800', letterSpacing: 1, paddingHorizontal: 4, paddingTop: 2, paddingBottom: 4 },
