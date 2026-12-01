@@ -130,6 +130,7 @@ const OCR_TOOL_SCHEMA: Record<string, any> = {
       },
     },
     remarks_pilot_names: { type: 'boolean' },
+    date_format: { type: 'string' },
     grid: {
       type: 'object',
       properties: {
@@ -369,6 +370,17 @@ simulatortid är ett simulatorpass: utelämna total_time (landningar som står s
 simulatorkolumnen hör ALDRIG hemma i "Total time of flight" — kontrollera vilken kolumn talet faktiskt står i.
 Funktionstid (PIC, Co-pilot, Dual, Instructor) kan aldrig vara längre än radens totala flygtid.
 
+DATUM (VIKTIGT):
+- Returnera alltid date som ÅÅÅÅ-MM-DD.
+- Läs först bokens datumformat. Det står ofta tryckt under datumkolumnens rubrik, t.ex. "dd/mm/yy",
+  "dd/mm/yyyy", "yyyy-mm-dd" eller "mm/dd/yy". Returnera det som det står i date_format (utelämna om inget står).
+- Tolka de handskrivna datumen efter det formatet: dd/mm/yy → "12/11/24" = 2024-11-12; mm/dd/yy → "11/12/24" =
+  2024-11-12. Tvåsiffrigt år = 20yy.
+- Piloten följer inte alltid det tryckta formatet. Står ett datum tydligt på ett annat sätt (t.ex. 2024-11-12 i en
+  dd/mm/yy-bok, eller en dag över 12 som bara passar den andra ordningen), tolka det som det är skrivet och flagga
+  date i field_issues med skälet.
+- Datumen ökar nedåt. När dag och månad kan läsas åt båda hållen (t.ex. 05/06), välj det som passar raderna runt om.
+
 OTHER TYPE OF FLIGHT TIME (VIKTIGT):
 Om scan-profilen anger other_flight_time-kolumner, läs värdena i dessa kolumner
 för varje rad. Returnera dem som:
@@ -605,6 +617,7 @@ export type OcrPageResult = {
   aircraftDetections: AircraftDetection[];
   pageNumbers: { left: number | null; right: number | null };
   remarksPilotNames?: boolean;   // remarks-rubriken säger att pilotens namn står där ("name of PIC")
+  dateFormat?: string;           // datumformatet tryckt under rubriken ("dd/mm/yy"), '' om inget stod
   imageLayout: ImageLayout;
   grid: PageGrid | null;     // var rader och kolumner sitter i bilden (granskningsvyn)
 };
@@ -739,7 +752,8 @@ export async function ocrScanPage(
   prevContext?: PageContext,
   // layout: bokens format läst i "Scan your whole logbook" (scanFormat) — används i stället för den digitala bokens.
   // noHistory (Dev scan logbook): inga inlärda ledtrådar från tidigare skanningar och ingen rättning mot loggboken.
-  opts: { useBookLayout?: boolean; layout?: LogbookLayout | null; timeAddition?: number; focus?: 'exact' | 'balanced' | 'totals'; model?: string; wholeSpread?: boolean; handwriting?: string; noHistory?: boolean } = {},
+  // dateFormat: hur piloten skriver datum enligt den digitala loggboken ("dd/mm/yy"), en ledtråd utöver bokens rubrik.
+  opts: { useBookLayout?: boolean; layout?: LogbookLayout | null; timeAddition?: number; focus?: 'exact' | 'balanced' | 'totals'; model?: string; wholeSpread?: boolean; handwriting?: string; noHistory?: boolean; dateFormat?: string } = {},
 ): Promise<OcrPageResult> {
   const model = opts.model ?? OCR_MODEL;
   let baseContext = '';
@@ -760,6 +774,9 @@ export async function ocrScanPage(
   // Bifoga inlärda mappningar från tidigare skanningar
   const learnedHint = opts.noHistory ? '' : await buildContextHint();
   if (learnedHint) baseContext += `\n\n${learnedHint}`;
+  if (opts.dateFormat) {
+    baseContext += `\n\nPILOTENS DATUMFORMAT: enligt pilotens inställning skrivs datumen i den här loggboken som ${opts.dateFormat}. Använd det när rubriken inte säger något annat, och läs de handskrivna datumen efter det.`;
+  }
   // Handstilsprofilen (services/scanHandwriting.ts): siffror som förväxlas — en uppmaning att flagga, aldrig att läsa om.
   if (opts.handwriting) baseContext += `\n\n${opts.handwriting}`;
 
@@ -994,6 +1011,7 @@ function parseOcrResponse(parsed: any): OcrPageResult {
       right: typeof pn.right === 'number' ? pn.right : null,
     },
     remarksPilotNames: parsed.remarks_pilot_names === true,
+    dateFormat: typeof parsed.date_format === 'string' ? parsed.date_format.trim().slice(0, 20) : '',
     imageLayout: {
       orientation: parsed.image_layout?.orientation === 'portrait' ? 'portrait' : 'landscape',
       logbook_bounds: {

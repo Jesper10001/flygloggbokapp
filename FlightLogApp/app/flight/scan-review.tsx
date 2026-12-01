@@ -69,6 +69,8 @@ import {
 import { dittoSource } from '../../services/scanDitto';
 import { visionCheck, locateCells, norm as checkNorm, type CellCheck, type CheckTarget, type PageRow } from '../../services/scanCellCheck';
 import { useDevScanStore, isDevScan } from '../../store/devScanStore';
+import { getActiveDigitalBook } from '../../db/digitalBooks';
+import { bookDateFormat, dateFormatLabel } from '../../constants/logbookTemplates';
 import { setScanDebugPage } from '../../services/scanDebug';
 import { buildDevScanReport, verdictSummary, type DevAnswers } from '../../services/devScanReport';
 import { DevScanFinish } from '../../components/scan/DevScanFinish';
@@ -656,9 +658,16 @@ export default function ScanReviewScreen() {
   const matchRows = (rs: ScanRow[], tb: TimeBasis) => (dev ? Promise.resolve(EMPTY_SCAN_MATCH) : matchScanRows(rs, tb));
   const devSafeSet = (key: string, value: string) => (dev ? Promise.resolve() : setSetting(key, value));
   const devVerdicts = useDevScanStore((st) => st.verdicts);
+  const devAdjusted = useDevScanStore((st) => st.adjusted);
   const [devForm, setDevForm] = useState(false);
   const devReads = useRef<Record<number, unknown>>({});
   const devT0 = useRef(Date.now());
+  // Hur piloten skriver datum enligt den digitala loggboken ("dd/mm/yy"): en ledtråd till läsningen (inte i Dev scan).
+  const bookDateRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (dev) return;
+    getActiveDigitalBook().then((b) => { bookDateRef.current = (b && dateFormatLabel(bookDateFormat(b.custom_cols))) || undefined; }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { if (dev) useDevScanStore.getState().stop(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [pages, setPages] = useState<PageState[]>([]);
@@ -971,13 +980,14 @@ export default function ScanReviewScreen() {
         // tidsformat styr tolkningen.
         if (dev) setScanDebugPage(i);
         result = await ocrScanPage(base64, page.mediaType, bookFormatRef.current?.timeFormat ?? fmtRef.current, ctx,
-          { useBookLayout: dev ? false : getScanUseBookLayout(), ...(bookFormatRef.current ? { layout: layoutRef.current } : dev ? { layout: null } : {}), timeAddition, model: OCR_MODEL, wholeSpread: true, handwriting: handwritingHint(handRef.current) || undefined, noHistory: dev });
+          { useBookLayout: dev ? false : getScanUseBookLayout(), ...(bookFormatRef.current ? { layout: layoutRef.current } : dev ? { layout: null } : {}), timeAddition, model: OCR_MODEL, wholeSpread: true, handwriting: handwritingHint(handRef.current) || undefined, noHistory: dev, dateFormat: dev ? undefined : bookDateRef.current });
         if (dev) devReads.current[i] = result;
         if (page.readUri) FileSystem.writeAsStringAsync(page.readUri, JSON.stringify(result)).catch(() => {});
       }
       // Sidnumren lästes inte: de sidnummer uppslaget bör ha enligt bokens sidspann.
       if (result.pageNumbers.left == null && page.expected) result = { ...result, pageNumbers: { ...page.expected } };
       const tRead = Date.now();
+      if (result.dateFormat) console.log(`[SCAN] Uppslag ${i + 1}: datumformatet i rubriken är ${result.dateFormat}${bookDateRef.current ? ` (inställningen: ${bookDateRef.current})` : ''}`);
       const unknown = await findUnknownIcaos(result.flights);
       unknown.forEach((c) => unknownIcaos.current.add(c));
       let grid = result.grid ?? (layoutRef.current ? buildPageGrid(undefined, layoutRef.current, null) : null);
@@ -2561,11 +2571,12 @@ export default function ScanReviewScreen() {
         history: 'ignored (no logbook match, no learned hints, no saved layout, no handwriting profile, no value rules, no fleet, no vocabulary check)',
       },
       answers,
-      pages: pages.map((pg, i) => ({ ...pg, uri: undefined, visionWords: wordsOf(i).length, alignScore: pageInputs.current.get(i)?.score })),
+      pages: pages.map((pg, i) => ({ ...pg, uri: undefined, visionWords: wordsOf(i).length, alignScore: pageInputs.current.get(i)?.score, printedDateFormat: (devReads.current[i] as any)?.dateFormat })),
       rows,
       issues: issues.map((i) => ({ ...i, state: isDone(i) ? (resolved[i.id] ?? 'done') : 'open' })),
       cellChecks,
       verdicts: st.verdicts,
+      adjusted: st.adjusted,
       calls: st.calls,
       columnChecks: pages.map((pg, idx) => columnTotals(rows, idx, pg.totals?.by_field)),
       rawReads: devReads.current,
@@ -2759,6 +2770,8 @@ export default function ScanReviewScreen() {
               ...(dev ? {
                 ringVerdict: (rowKey: string, field: string) => devVerdicts[`${rowKey}|${field}`]?.verdict ?? null,
                 onRingVerdict: (v) => useDevScanStore.getState().setVerdict(`${v.rowKey}|${v.field}`, v.verdict ? { ...v, verdict: v.verdict, at: Date.now() } : null),
+                ringAdjusted: (rowKey: string, field: string) => devAdjusted[`${rowKey}|${field}`]?.fixed ?? null,
+                onRingAdjust: (v) => useDevScanStore.getState().setAdjusted(`${v.rowKey}|${v.field}`, v.fixed ? { ...v, fixed: v.fixed, at: Date.now() } : null),
               } : {}),
             }}
           />

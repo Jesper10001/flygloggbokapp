@@ -16,7 +16,7 @@ import { useFlightStore } from '../../store/flightStore';
 import { useTimeFormatStore } from '../../store/timeFormatStore';
 import { getSetting } from '../../db/flights';
 import {
-  getTemplate, ASSIGNABLE_TIME_FIELDS, slotKind, type LogbookTemplate, type LogbookColumn,
+  getTemplate, ASSIGNABLE_TIME_FIELDS, slotKind, type LogbookTemplate, type LogbookColumn, withCustomCols,
 } from '../../constants/logbookTemplates';
 import {
   buildBookSpreads, type ColumnTotals, type LogbookSpread,
@@ -34,16 +34,9 @@ import { useLogbookSetupStore } from '../../store/logbookSetupStore';
 import { TranscribeOverlay } from '../../components/logbook/TranscribeOverlay';
 
 // Tomma kolumner → tilldelad flygtidstyp (per bok, {colId:flightKey}).
+// Bokens egna kolumnval och datumformat (constants/logbookTemplates: withCustomCols, samma för alla vyer).
 function applyCustomCols(template: LogbookTemplate, customCols: Record<string, string>): LogbookTemplate {
-  if (!customCols || Object.keys(customCols).length === 0) return template;
-  const apply = (c: LogbookColumn): LogbookColumn => {
-    const fk = customCols[c.id];
-    if (!fk) return c;
-    const f = ASSIGNABLE_TIME_FIELDS.find((a) => a.key === fk);
-    if (!f) return c;
-    return { ...c, flightKey: f.key, format: f.format, label: f.label };
-  };
-  return { ...template, left_columns: template.left_columns.map(apply), right_columns: template.right_columns.map(apply) };
+  return withCustomCols(template, customCols);
 }
 
 const parseJson = <T,>(s: string | undefined, fallback: T): T => {

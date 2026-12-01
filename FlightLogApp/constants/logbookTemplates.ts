@@ -70,9 +70,33 @@ export function slotKind(template: LogbookTemplate, colId: string): AssignableFi
 }
 
 /** Bokens egna val för tomma kolumner ({ kolumn-id: flightKey }, sparas per bok) inlagda i mallen. */
+// Hur piloten skriver datum i pappersboken (2026-12-01): frågas när den digitala loggboken skapas och sparas som
+// '@date' i bokens custom_cols (ingen egen kolumn i databasen). Boken visar datumen så, och skanningen läser
+// handskrivna datum efter det. Saknas = bokens mall (oftast yyyy-mm-dd).
+export const BOOK_DATE_KEY = '@date';
+export const DATE_FORMATS: { id: string; label: string; example: string }[] = [
+  { id: 'dmy2', label: 'dd/mm/yy', example: '12/11/24' },
+  { id: 'dmy', label: 'dd/mm/yyyy', example: '12/11/2024' },
+  { id: 'iso', label: 'yyyy-mm-dd', example: '2024-11-12' },
+  { id: 'mdy2', label: 'mm/dd/yy', example: '11/12/24' },
+  { id: 'mdy', label: 'mm/dd/yyyy', example: '11/12/2024' },
+  { id: 'dmon', label: 'dd Mmm yyyy', example: '12 Nov 2024' },
+];
+export const dateFormatLabel = (id: string | null | undefined) => DATE_FORMATS.find((d) => d.id === id)?.label ?? null;
+/** Bokens datumformat ur custom_cols (objekt eller JSON-text), eller null. */
+export function bookDateFormat(customCols: Record<string, string> | string | null | undefined): string | null {
+  let cc: Record<string, string> = {};
+  if (typeof customCols === 'string') { try { cc = JSON.parse(customCols || '{}'); } catch { cc = {}; } }
+  else if (customCols) cc = customCols;
+  const v = cc[BOOK_DATE_KEY];
+  return v && DATE_FORMATS.some((d) => d.id === v) ? v : null;
+}
+
 export function withCustomCols(template: LogbookTemplate, customCols: Record<string, string> | null | undefined): LogbookTemplate {
   if (!customCols || Object.keys(customCols).length === 0) return template;
+  const df = bookDateFormat(customCols);
   const apply = (c: LogbookColumn): LogbookColumn => {
+    if (df && c.format === 'date') return { ...c, date_format: df };
     const f = ASSIGNABLE_TIME_FIELDS.find((a) => a.key === customCols[c.id]);
     return f ? { ...c, flightKey: f.key, format: f.format, label: f.label } : c;
   };

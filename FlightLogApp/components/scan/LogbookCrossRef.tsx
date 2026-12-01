@@ -18,6 +18,7 @@ import { dittoSource } from '../../services/scanDitto';
 import { inputValue, parseInput, shapeInput, label as fieldLabel, PLACE, UPPER, DURATION, CLOCK, COUNT } from '../../services/scanFields';
 import { searchAirports } from '../../db/icao';
 import { SpreadWebView } from '../logbook/SpreadWebView';
+import { RingAdjuster } from './RingAdjuster';
 import { cleanReason, norm as checkNorm, type CellCheck } from '../../services/scanCellCheck';
 
 export interface ScannedSpread {
@@ -55,7 +56,13 @@ export interface CrossRefEditing {
     verdict: RingAnswer | null; page: number; rowKey: string; field: string; rowIndex: number; shownRow: number;
     check: string; open: boolean; value: string; rect: number[] | null;
   }) => void;
+  // Dev scan logbook: "Adjust ring" — var ringen skulle ha suttit ([x, y, w, h] i fotots andelar), per cell.
+  ringAdjusted?: (rowKey: string, field: string) => number[] | null;
+  onRingAdjust?: (v: { page: number; rowKey: string; field: string; rowIndex: number; check: string; blades: number[]; fixed: number[] | null }) => void;
 }
+const toRect = (a: number[]): Rect => ({ x: a[0], y: a[1], w: a[2], h: a[3] });
+const q3 = (n: number) => Math.round(n * 1000) / 1000;
+const fromRect = (r: Rect) => [q3(r.x), q3(r.y), q3(r.w), q3(r.h)];
 type RingAnswer = 'right' | 'wrong' | 'unsure';
 const RING_ANSWERS: { v: RingAnswer; label: string }[] = [{ v: 'right', label: 'Right cell' }, { v: 'wrong', label: 'Wrong cell' }, { v: 'unsure', label: "Can't tell" }];
 
@@ -313,13 +320,21 @@ function CrossRefBody(p: CrossRefProps & { closeRef: MutableRefObject<() => void
   const [hits, setHits] = useState<string[]>([]);
   // Dev scan logbook: satt ringen på rätt cell? Ringen som visades sparas med svaret (fotots andelar).
   const ringNow = sel?.field && ed?.ringVerdict ? ed.ringVerdict(sel.rowKey, sel.field) : null;
-  const answerRing = (v: RingAnswer) => {
-    if (!sel?.field || !selRow || !ed?.onRingVerdict) return;
-    Haptics.selectionAsync().catch(() => {});
+  // Blades ring för den valda cellen (fotots andelar): kontrollens cell, annars rutnätets.
+  const ringRectNow = (): Rect | null => {
+    if (!sel?.field || !selRow) return null;
     const grid = p.spreads.find((x) => x.page === sel.page)?.grid ?? null;
     const col = sel.gridIndex != null ? grid?.columns[sel.gridIndex] ?? null : null;
     const ri = selRow.rowIndex + (selCheck?.rect ? 0 : selShift);
-    const r = selCheck?.rect ?? (grid ? (col ? cellRectIn(grid, ri, col) : cellRect(grid, ri, sel.field)) : null);
+    return selCheck?.rect ?? (grid ? (col ? cellRectIn(grid, ri, col) : cellRect(grid, ri, sel.field)) : null);
+  };
+  const selAdj = sel?.field && ed?.ringAdjusted ? ed.ringAdjusted(sel.rowKey, sel.field) : null;
+  const [adjusting, setAdjusting] = useState(false);
+  const openAdjust = () => { if (!ringRectNow()) return; Keyboard.dismiss(); setAdjusting(true); };
+  const answerRing = (v: RingAnswer) => {
+    if (!sel?.field || !selRow || !ed?.onRingVerdict) return;
+    Haptics.selectionAsync().catch(() => {});
+    const r = ringRectNow();
     const q = (n: number) => Math.round(n * 1000) / 1000;
     ed.onRingVerdict({
       verdict: ringNow === v ? null : v, page: sel.page, rowKey: sel.rowKey, field: sel.field, rowIndex: selRow.rowIndex,
@@ -418,7 +433,21 @@ function CrossRefBody(p: CrossRefProps & { closeRef: MutableRefObject<() => void
   };
 
   const landscape = width > height;
-  const showBook = landscape || upright;   // stående bara om vridningen inte gick
+  const showBook = landscape || upright;
+  // Var cellen är: sidan (vänster eller höger i uppslaget), raden och kolumnen.
+  const selWhere = (() => {
+    if (!sel || !selBook || !selRow) return null;
+    const left = selBook.template.left_columns.some((c) => c.id === sel.colId);
+    const pn = selBook.sp.pageNumbers;
+    const page = left ? pn.left : (pn.right ?? (pn.left != null ? pn.left + 1 : null));
+    return {
+      page, side: left ? 'left' : 'right', row: rowShown, rows: selBook.spread.rowsPerSpread ?? p.rowsPerPage,
+      col: sel.field ? fieldLabel(sel.field) : sel.colLabel || 'Column without a name',
+    };
+  })();
+  const whereText = selWhere
+    ? `${selWhere.page != null ? `Page ${selWhere.page} ${selWhere.side}` : `${selWhere.side === 'left' ? 'Left' : 'Right'} page`} · Row ${selWhere.row} of ${selWhere.rows} · ${selWhere.col}`
+    : '';   // stående bara om vridningen inte gick
   const many = books.length > 1;
   return (
     <>
@@ -493,20 +522,26 @@ function CrossRefBody(p: CrossRefProps & { closeRef: MutableRefObject<() => void
         </View>
       </View>
 
-      {/* Vald cell: fotobiten, vad Claude är osäker på och rätt värde. Överst, så att tangentbordet inte täcker. */}
+      {/* Vald cell (design A, 2026-12-01): kortet överst med fotobiten, var cellen är (sida, rad, kolumn), frågan och
+          knapparna; fältet, förslagen och Save i listen ovanför tangentbordet, så att det man skriver alltid syns. */}
       {sel && selRow && (
         <View style={[s.edit, { left: insets.left + 8, right: insets.right + 8, borderColor: selSkip ? Colors.cardBorder : selOpen ? Colors.danger + 'BB' : Colors.primary }]}>
           {/* Nyckel per cell: fotobiten byggs om från början för varje vald cell, så att den aldrig visar förra cellens bild. */}
           <CellSnippet key={`${sel.page}|${sel.rowKey}|${sel.field ?? sel.colId}`} photo={ed?.photo(sel.page) ?? null} grid={p.spreads.find((x) => x.page === sel.page)?.grid ?? null}
             rowIndex={selRow.rowIndex + (selCheck?.rect ? 0 : selShift)} field={sel.field} danger={selOpen} srcRowIndex={selSrc?.rowIndex ?? null}
             col={sel.gridIndex != null ? p.spreads.find((x) => x.page === sel.page)?.grid?.columns[sel.gridIndex] ?? null : null}
-            override={selCheck?.rect ?? null} rowOnly={selCheck?.status === 'missing'} />
-          <View style={{ flex: 1, gap: 6 }}>
+            override={selAdj ? toRect(selAdj) : selCheck?.rect ?? null} rowOnly={!selAdj && selCheck?.status === 'missing'}
+            badge={selAdj ? 'adjusted' : checked ? 'checked' : selCheck?.status === 'pending' ? 'pending' : null} />
+          <View style={{ flex: 1, gap: 4 }}>
             <View style={s.editTop}>
-              <Text style={[s.editLabel, { flex: 1 }]} numberOfLines={1}>ROW {rowShown} · {(sel.field ? fieldLabel(sel.field) : sel.colLabel || 'Column without a name').toUpperCase()}
-                {selSrc ? <Text style={{ color: Colors.primary }}>{`  ·  SAME AS ROW ${selSrc.rowIndex}`}</Text> : null}
-                {checked ? <Text style={{ color: Colors.success }}>{'  ·  CHECKED ON YOUR PHOTO'}</Text>
-                  : selCheck?.status === 'pending' ? <Text style={{ color: Colors.textMuted }}>{'  ·  CHECKING YOUR PHOTO…'}</Text> : null}</Text>
+              {selWhere && (
+                <View style={s.whereBox} accessibilityRole="text" accessibilityLabel={`Page ${selWhere.page ?? ''} ${selWhere.side}, row ${selWhere.row} of ${selWhere.rows}, column ${selWhere.col}`}>
+                  <WhereItem label="PAGE" value={selWhere.page != null ? String(selWhere.page) : '–'} sub={selWhere.side} first />
+                  <WhereItem label="ROW" value={String(selWhere.row)} sub={`of ${selWhere.rows}`} />
+                  <WhereItem label="COLUMN" value={selWhere.col} />
+                </View>
+              )}
+              <View style={{ flex: 1 }} />
               {hist.length > 0 && (
                 <TouchableOpacity onPress={goPrev} style={s.topBtn} hitSlop={{ top: 8, bottom: 8 }} accessibilityRole="button" accessibilityLabel="Previous" accessibilityHint="Goes back to the cell you checked before this one">
                   <Ionicons name="chevron-back" size={14} color="#FFFFFF" />
@@ -528,9 +563,10 @@ function CrossRefBody(p: CrossRefProps & { closeRef: MutableRefObject<() => void
             {selSkip ? (
               <Text style={s.editReason} numberOfLines={2}>Discarded. This row isn't saved. Restore it if it is a real flight.</Text>
             ) : sel.field ? (
-              <Text style={[s.editReason, selOpen && { color: Colors.danger }]} numberOfLines={2}>
+              <Text style={[s.editReason, selOpen && { color: Colors.danger }]} numberOfLines={ed?.onRingVerdict ? 2 : 3}>
+                {selSrc ? <Text style={{ color: Colors.primary }}>{`Same as row ${selSrc.rowIndex}. `}</Text> : null}
                 {bad ? "That doesn't look right for this column. Check the value."
-                  : selOpen && selIssue ? `Claude is unsure: ${cleanReason(selIssue.reason)}${seen.note}${selCheck?.status === 'missing' ? " The cell couldn't be pinned down on your photo, so the whole row is shown." : ''}`
+                  : selOpen && selIssue ? `Claude is unsure: ${cleanReason(selIssue.reason)}${seen.note}${selCheck?.status === 'missing' && !selAdj ? " The cell couldn't be pinned down on your photo, so the whole row is shown." : ''}`
                   : seen.note ? `From your photo.${seen.note}` : 'From your photo. Change it if it is wrong.'}
               </Text>
             ) : naming ? (
@@ -551,6 +587,13 @@ function CrossRefBody(p: CrossRefProps & { closeRef: MutableRefObject<() => void
                     </TouchableOpacity>
                   );
                 })}
+                {ed.onRingAdjust && ed.photo(sel.page) && (
+                  <TouchableOpacity onPress={openAdjust} hitSlop={{ top: 6, bottom: 6 }} style={[s.ringChip, s.adjustChip]} accessibilityRole="button"
+                    accessibilityHint="Opens the photo big so you can move and resize the ring">
+                    <Ionicons name="move" size={11} color={'#7FE6F5'} />
+                    <Text style={s.ringChipText}>{selAdj ? 'Adjusted' : 'Adjust ring'}</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             )}
             {naming && (
@@ -566,20 +609,6 @@ function CrossRefBody(p: CrossRefProps & { closeRef: MutableRefObject<() => void
                 <TouchableOpacity onPress={unpick} style={s.editCancel} accessibilityRole="button"><Text style={s.editCancelText}>Not now</Text></TouchableOpacity>
               </View>
             )}
-            {sel.field && !selSkip && (
-              <View style={s.editRow}>
-                {/* Nyckel per cell: fältet byggs om vid varje ny cell så att rätt tangentbord (siffror eller
-                    bokstäver) kommer upp direkt — iOS byter inte tangentbord på ett fält som redan har fokus. */}
-                <TextInput key={`${sel.page}|${sel.rowKey}|${sel.field}`} value={draft} onChangeText={(t) => { setDraft(shapeInput(sel.field!, t)); setBad(false); }} style={s.editInput} autoFocus
-                  keyboardType={keyboardFor(sel.field, p.timeFormat)}
-                  autoCapitalize={PLACE.has(sel.field) || UPPER.has(sel.field) ? 'characters' : 'sentences'} autoCorrect={false} returnKeyType="done" onSubmitEditing={commit}
-                  accessibilityLabel={fieldLabel(sel.field)} placeholder="Empty" placeholderTextColor={Colors.textMuted} />
-                <TouchableOpacity onPress={unpick} style={s.editCancel} accessibilityRole="button"><Text style={s.editCancelText}>Cancel</Text></TouchableOpacity>
-                <TouchableOpacity onPress={commit} style={s.editSave} accessibilityRole="button">
-                  <Text style={s.editSaveText}>{unchanged ? (selOpen ? 'Looks right' : 'Done') : 'Save'}</Text>
-                </TouchableOpacity>
-              </View>
-            )}
             {((!sel.field && !naming) || selSkip) && (
               <TouchableOpacity onPress={unpick} style={[s.editCancel, { alignSelf: 'flex-start' }]}><Text style={s.editCancelText}>OK</Text></TouchableOpacity>
             )}
@@ -587,17 +616,33 @@ function CrossRefBody(p: CrossRefProps & { closeRef: MutableRefObject<() => void
         </View>
       )}
 
-      {/* Svarsalternativen ovanför tangentbordets bokstäver (t.ex. liknande ICAO-koder eller flygningen före). */}
-      {sel?.field && kb > 0 && chipOpts.length > 0 && (
-        <View style={[s.kbBar, { bottom: kb, paddingLeft: insets.left + 10, paddingRight: insets.right + 10 }]}>
-          <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={s.kbChips}>
-            <Text style={s.kbLabel}>{typing && hits.length ? 'AIRPORTS' : 'SUGGESTIONS'}</Text>
-            {chipOpts.map((o) => (
-              <TouchableOpacity key={o} onPress={() => choose(o)} style={s.kbChip} accessibilityRole="button" accessibilityLabel={`Use ${o}`}>
-                <Text style={s.kbChipText}>{o}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
+      {/* Listen på tangentbordet: Cancel, fältet (stort), det som stod innan, förslagen och Save. Utan tangentbord
+          ligger den längst ned. */}
+      {sel?.field && selRow && !selSkip && !adjusting && (
+        <View style={[s.dock, { bottom: kb, paddingLeft: insets.left + 12, paddingRight: insets.right + 12, paddingBottom: kb > 0 ? 7 : Math.max(7, insets.bottom) }]}>
+          <TouchableOpacity onPress={unpick} style={s.dockX} accessibilityRole="button" accessibilityLabel="Cancel">
+            <Ionicons name="close" size={18} color={Colors.textSecondary} />
+          </TouchableOpacity>
+          {/* Nyckel per cell: fältet byggs om vid varje ny cell så att rätt tangentbord (siffror eller bokstäver)
+              kommer upp direkt — iOS byter inte tangentbord på ett fält som redan har fokus. */}
+          <TextInput key={`${sel.page}|${sel.rowKey}|${sel.field}`} value={draft} onChangeText={(t) => { setDraft(shapeInput(sel.field!, t)); setBad(false); }} style={s.dockInput} autoFocus
+            keyboardType={keyboardFor(sel.field, p.timeFormat)}
+            autoCapitalize={PLACE.has(sel.field) || UPPER.has(sel.field) ? 'characters' : 'sentences'} autoCorrect={false} returnKeyType="done" onSubmitEditing={commit}
+            accessibilityLabel={fieldLabel(sel.field)} placeholder="Empty" placeholderTextColor={Colors.textMuted} />
+          {!unchanged && <Text style={s.was} numberOfLines={1}>Was {inputValue(selRow.data, sel.field, p.timeFormat) || 'empty'}</Text>}
+          {chipOpts.length > 0 ? (
+            <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={s.kbChips}>
+              <Text style={s.kbLabel}>{typing && hits.length ? 'AIRPORTS' : 'SUGGESTIONS'}</Text>
+              {chipOpts.map((o) => (
+                <TouchableOpacity key={o} onPress={() => choose(o)} style={s.kbChip} accessibilityRole="button" accessibilityLabel={`Use ${o}`}>
+                  <Text style={s.kbChipText}>{o}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          ) : <View style={{ flex: 1 }} />}
+          <TouchableOpacity onPress={commit} style={s.dockSave} accessibilityRole="button">
+            <Text style={s.editSaveText}>{unchanged ? (selOpen ? 'Looks right' : 'Done') : 'Save'}</Text>
+          </TouchableOpacity>
         </View>
       )}
 
@@ -625,7 +670,28 @@ function CrossRefBody(p: CrossRefProps & { closeRef: MutableRefObject<() => void
         </View>
       )}
 
+      {/* Dev scan: "Adjust ring" — fotot stort, dra och ändra storlek på ringen. */}
+      {adjusting && sel?.field && selRow && ed?.onRingAdjust && ed.photo(sel.page) && ringRectNow() && (
+        <RingAdjuster photo={ed.photo(sel.page)!} blades={ringRectNow()!} start={selAdj ? toRect(selAdj) : ringRectNow()!}
+          where={whereText} insets={insets} onCancel={() => setAdjusting(false)}
+          onSave={(r) => {
+            const b = ringRectNow()!;
+            ed.onRingAdjust!({ page: sel.page, rowKey: sel.rowKey, field: sel.field!, rowIndex: selRow.rowIndex, check: selCheck?.status ?? 'none', blades: fromRect(b), fixed: fromRect(r) });
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+            setAdjusting(false);
+          }} />
+      )}
     </>
+  );
+}
+
+// Platsraden i rutan: en liten rubrik och ett stort värde (PAGE 70 left · ROW 1 of 12 · COLUMN Registration).
+function WhereItem({ label: l, value, sub, first }: { label: string; value: string; sub?: string; first?: boolean }) {
+  return (
+    <View style={[s.whereItem, !first && s.whereDivider]}>
+      <Text style={s.whereLabel}>{l}</Text>
+      <Text style={s.whereValue} numberOfLines={1}>{value}{sub ? <Text style={s.whereSub}>{` ${sub}`}</Text> : null}</Text>
+    </View>
   );
 }
 
@@ -644,9 +710,10 @@ const SNIP_H = 66, SNIP_W = 230, SNIP_H_MAX = 120;
 // Kolumnen i rutnätet (col) när den är känd — även en kolumn utan fält; annars kolumnen för fältet.
 // override: ringen där kontrollen hittade cellen (services/scanCellCheck.ts). rowOnly: cellen gick inte att hitta
 // på fotot — raden markeras i stället för en ring kring en gissad cell.
-function CellSnippet({ photo, grid, rowIndex, field, danger, srcRowIndex, col, override, rowOnly }: {
+// badge: kontrollens resultat i fotobitens hörn (CHECKED / CHECKING… / ADJUSTED i Dev scan).
+function CellSnippet({ photo, grid, rowIndex, field, danger, srcRowIndex, col, override, rowOnly, badge }: {
   photo: { uri: string; width: number; height: number } | null; grid: ScannedSpread['grid']; rowIndex: number; field: string | null; danger: boolean;
-  srcRowIndex?: number | null; col?: GridColumn | null; override?: Rect | null; rowOnly?: boolean;
+  srcRowIndex?: number | null; col?: GridColumn | null; override?: Rect | null; rowOnly?: boolean; badge?: 'checked' | 'pending' | 'adjusted' | null;
 }) {
   const at = (ri: number) => (!photo || !grid ? null : col ? cellRectIn(grid, ri, col) : field ? cellRect(grid, ri, field) : null);
   const rect = photo && override ? override : at(rowIndex);
@@ -686,14 +753,37 @@ function CellSnippet({ photo, grid, rowIndex, field, danger, srcRowIndex, col, o
       {rowOnly
         ? <View style={{ position: 'absolute', left: 0, right: 0, top: (rect.y - y1) * H * scale, height: rect.h * H * scale, backgroundColor: Colors.primary + '2E', borderTopWidth: 1, borderBottomWidth: 1, borderColor: Colors.primary }} />
         : ring(rect, danger ? Colors.danger : Colors.primary)}
+      {badge && (
+        <View style={s.snipBadge} accessibilityLabel={badge === 'checked' ? 'Checked on your photo' : badge === 'pending' ? 'Checking your photo' : 'You adjusted the ring'}>
+          {badge === 'checked' && <Ionicons name="checkmark" size={10} color={Colors.success} />}
+          {badge === 'adjusted' && <Ionicons name="move" size={10} color="#7FE6F5" />}
+          <Text style={[s.snipBadgeText, { color: badge === 'checked' ? Colors.success : badge === 'adjusted' ? '#7FE6F5' : Colors.textSecondary }]}>
+            {badge === 'checked' ? 'CHECKED' : badge === 'pending' ? 'CHECKING…' : 'ADJUSTED'}
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  edit: { position: 'absolute', top: 6, flexDirection: 'row', gap: 12, padding: 10, borderRadius: 14, borderWidth: 1, backgroundColor: '#0F1E3A', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
+  edit: { position: 'absolute', top: 6, flexDirection: 'row', gap: 12, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, backgroundColor: '#0F1E3A', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
   editLabel: { color: Colors.textSecondary, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   editTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  whereBox: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, paddingVertical: 3, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.05)' },
+  whereItem: { paddingHorizontal: 10, gap: 1, flexShrink: 1 },
+  whereDivider: { borderLeftWidth: 1, borderLeftColor: 'rgba(127,168,200,0.28)' },
+  whereLabel: { color: '#8FA8C0', fontSize: 8.5, fontWeight: '800', letterSpacing: 1.1 },
+  whereValue: { color: '#FFFFFF', fontSize: 15, lineHeight: 18, fontWeight: '800' },
+  whereSub: { color: Colors.textSecondary, fontSize: 11, fontWeight: '600' },
+  dock: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 7, backgroundColor: '#0F1E3A', borderTopWidth: 1, borderTopColor: Colors.cardBorder },
+  dockX: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: Colors.cardBorder, alignItems: 'center', justifyContent: 'center' },
+  dockInput: { width: 240, height: 42, borderRadius: 12, borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: 'rgba(6,16,30,0.9)', color: '#FFFFFF', fontSize: 20, fontWeight: '800', letterSpacing: 0.4, paddingHorizontal: 12 },
+  dockSave: { height: 42, paddingHorizontal: 22, borderRadius: 21, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
+  was: { color: Colors.textSecondary, fontSize: 12.5, maxWidth: 110 },
+  adjustChip: { flexDirection: 'row', gap: 4, borderColor: Colors.primary, backgroundColor: Colors.primary + '1F' },
+  snipBadge: { position: 'absolute', left: 4, bottom: 4, height: 16, paddingHorizontal: 5, borderRadius: 8, backgroundColor: 'rgba(10,22,40,0.88)', flexDirection: 'row', alignItems: 'center', gap: 2 },
+  snipBadgeText: { fontSize: 8.5, fontWeight: '800', letterSpacing: 0.7 },
   ringRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   ringLabel: { color: Colors.textMuted, fontSize: 9.5, fontWeight: '800', letterSpacing: 1, marginRight: 2 },
   ringChip: { height: 26, paddingHorizontal: 10, borderRadius: 13, borderWidth: 1, borderColor: Colors.cardBorder, alignItems: 'center', justifyContent: 'center' },

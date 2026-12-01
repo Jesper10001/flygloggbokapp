@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 286,
+      "date": "2026-12-01",
+      "notes": [
+        "New: Tell Blades how you write dates in your logbook, like dd/mm/yy, when you set up your digital logbook. The book shows dates that way, and scanning reads them that way.",
+        "Improved: When you check a scanned cell, what you type sits right above the keyboard, and the box shows the page, row and column of the cell.",
+        "New: In TestFlight, Adjust ring in Dev scan lets you move and resize the red ring to where the cell really is."
+      ]
+    },
+    {
       "id": 285,
       "date": "2026-12-01",
       "notes": [

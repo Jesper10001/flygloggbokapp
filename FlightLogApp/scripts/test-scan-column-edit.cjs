@@ -127,7 +127,7 @@ const rows = [row('r7', 7, { instructor: '' }), row('r8', 8, { other_times: { ot
   ok('knappen Discard flight finns och stryker raden', ui.includes('>Discard flight<') && ui.includes('ed.onDiscard(sel.rowKey, true)'));
   ok('efter Discard går vyn vidare till nästa osäkra cell', /ed\.onDiscard\(sel\.rowKey, true\);\s*unpick\(\);\s*if \(bi >= 0\) setAdvance/.test(ui));
   ok('en struken rad har Restore flight i stället', ui.includes('>Restore flight<') && ui.includes('ed.onDiscard(sel.rowKey, false)'));
-  ok('en struken rad har inget fält att skriva i', ui.includes('{sel.field && !selSkip && ('));
+  ok('en struken rad har inget fält att skriva i (listen vid tangentbordet visas inte)', ui.includes('{sel?.field && selRow && !selSkip && !adjusting && ('));
   ok('Previous finns när man varit på en cell innan', ui.includes('hist.length > 0 &&') && ui.includes('>Previous<'));
   ok('Previous lägger inte till cellen man lämnar (ingen ping-pong)', ui.includes('if (backing.current) { backing.current = false; return; }'));
   ok('boken får de strukna raderna', ui.includes('struckRows={ed ? item.struck : undefined}'));

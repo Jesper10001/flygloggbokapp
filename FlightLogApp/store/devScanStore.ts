@@ -25,14 +25,28 @@ export interface VerdictRecord {
   at: number;
 }
 
+// "Adjust ring": var ringen skulle ha suttit (användarens ruta) mot Blades ring, i fotots andelar [x, y, w, h].
+export interface RingAdjustment {
+  page: number;
+  rowKey: string;
+  field: string;
+  rowIndex: number;
+  check: string;
+  blades: number[];
+  fixed: number[];
+  at: number;
+}
+
 interface DevScanState {
   active: boolean;
   startedAt: number;
   calls: ScanCallLog[];
   verdicts: Record<string, VerdictRecord>;
+  adjusted: Record<string, RingAdjustment>;
   start: () => void;
   stop: () => void;
   setVerdict: (key: string, v: VerdictRecord | null) => void;
+  setAdjusted: (key: string, a: RingAdjustment | null) => void;
 }
 
 const MAX_AGE_MS = 3 * 60 * 60 * 1000;
@@ -42,8 +56,9 @@ export const useDevScanStore = create<DevScanState>((set, get) => ({
   startedAt: 0,
   calls: [],
   verdicts: {},
+  adjusted: {},
   start: () => {
-    set({ active: true, startedAt: Date.now(), calls: [], verdicts: {} });
+    set({ active: true, startedAt: Date.now(), calls: [], verdicts: {}, adjusted: {} });
     setScanDebugSink((c) => { if (get().active) set((st) => ({ calls: [...st.calls, c] })); });
   },
   stop: () => {
@@ -55,6 +70,11 @@ export const useDevScanStore = create<DevScanState>((set, get) => ({
     const next = { ...st.verdicts };
     if (v) next[key] = v; else delete next[key];
     return { verdicts: next };
+  }),
+  setAdjusted: (key, a) => set((st) => {
+    const next = { ...st.adjusted };
+    if (a) next[key] = a; else delete next[key];
+    return { adjusted: next };
   }),
 }));
 

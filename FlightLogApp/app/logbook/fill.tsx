@@ -18,7 +18,7 @@ import { useFlightStore } from '../../store/flightStore';
 import { useTimeFormatStore } from '../../store/timeFormatStore';
 import { getSetting } from '../../db/flights';
 import {
-  getTemplate, ASSIGNABLE_TIME_FIELDS, type LogbookTemplate, type LogbookColumn,
+  getTemplate, ASSIGNABLE_TIME_FIELDS, type LogbookTemplate, type LogbookColumn, withCustomCols,
 } from '../../constants/logbookTemplates';
 import { buildBookSpreads, type ColumnTotals, type LogbookSpread } from '../../services/logbook/paginate';
 import { assignFlightsToBooks, resolveOpeningBalance } from '../../services/logbook/books';
@@ -26,16 +26,9 @@ import { listDigitalBooks, ensureDigitalBooksMigrated, type DigitalBook } from '
 import { SpreadWebView } from '../../components/logbook/SpreadWebView';
 import { type SignatureData } from '../../components/SignaturePad';
 
+// Bokens egna kolumnval och datumformat (constants/logbookTemplates: withCustomCols, samma för alla vyer).
 function applyCustomCols(template: LogbookTemplate, customCols: Record<string, string>): LogbookTemplate {
-  if (!customCols || Object.keys(customCols).length === 0) return template;
-  const apply = (c: LogbookColumn): LogbookColumn => {
-    const fk = customCols[c.id];
-    if (!fk) return c;
-    const f = ASSIGNABLE_TIME_FIELDS.find((a) => a.key === fk);
-    if (!f) return c;
-    return { ...c, flightKey: f.key, format: f.format, label: f.label };
-  };
-  return { ...template, left_columns: template.left_columns.map(apply), right_columns: template.right_columns.map(apply) };
+  return withCustomCols(template, customCols);
 }
 
 const parseJson = <T,>(s: string | undefined, fb: T): T => { try { return s ? JSON.parse(s) : fb; } catch { return fb; } };

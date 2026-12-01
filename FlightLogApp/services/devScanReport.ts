@@ -36,6 +36,7 @@ export interface DevReportInput {
   issues: any[];                                  // Issue + state
   cellChecks: Record<string, any>;
   verdicts: Record<string, any>;
+  adjusted?: Record<string, any>;                 // "Adjust ring": Blades ring och användarens
   calls: any[];
   columnChecks: any[];                            // columnTotals per uppslag
   rawReads: Record<number, any>;
@@ -52,6 +53,18 @@ export function rowChanges(original: Record<string, any>, data: Record<string, a
   const keys = [...new Set([...Object.keys(original ?? {}), ...Object.keys(data ?? {})])].filter((k) => !NOISE.has(k));
   const norm = (v: any) => (v == null || v === '' || v === '0' || v === 0 ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
   return keys.filter((k) => norm(original?.[k]) !== norm(data?.[k])).map((k) => `${k}: ${j(norm(original?.[k]))} → ${j(norm(data?.[k]))}`);
+}
+
+/**
+ * Hur Blades ring låg mot där den skulle ha legat: mittens förskjutning i andelar av den rätta cellens bredd och
+ * höjd (+ = Blades låg till höger/nedanför) och storleken som kvot. Ex. "center off x +0.42 cell, y -0.05 cell · size w 0.96 h 1.10".
+ */
+export function ringDelta(blades: number[] | null | undefined, fixed: number[] | null | undefined): string {
+  if (!blades || !fixed || blades.length < 4 || fixed.length < 4 || !(fixed[2] > 0) || !(fixed[3] > 0)) return '-';
+  const f2 = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}`;
+  const dx = ((blades[0] + blades[2] / 2) - (fixed[0] + fixed[2] / 2)) / fixed[2];
+  const dy = ((blades[1] + blades[3] / 2) - (fixed[1] + fixed[3] / 2)) / fixed[3];
+  return `center off x ${f2(dx)} cell, y ${f2(dy)} cell · size w ${(blades[2] / fixed[2]).toFixed(2)} h ${(blades[3] / fixed[3]).toFixed(2)}`;
 }
 
 /** Svaren om ringarna: totalt och per kontrollstatus (ok/moved/found/missing/none). */
@@ -87,10 +100,18 @@ export function buildDevScanReport(inp: DevReportInput): string {
     push(`s${v.page + 1} r${v.rowIndex} ${v.field}: ${v.verdict.toUpperCase()} · check ${v.check} · shown row ${v.shownRow} · ${v.open ? 'red' : 'not red'} · value ${j(v.value)} · ring ${j(v.rect)}`);
   }
 
+  push('', '## RING ADJUSTMENTS (Adjust ring: where the ring should have been)');
+  const adj = Object.values(inp.adjusted ?? {}) as any[];
+  if (!adj.length) push('none');
+  for (const a of adj.sort((x, y) => x.page - y.page || x.rowIndex - y.rowIndex)) {
+    const d = ringDelta(a.blades, a.fixed);
+    push(`s${a.page + 1} r${a.rowIndex} ${a.field}: check ${a.check} · blades ${j(a.blades)} · should be ${j(a.fixed)} · ${d}`);
+  }
+
   push('', '## SPREADS');
   inp.pages.forEach((pg: any, i: number) => {
     const g = pg.grid;
-    push(`### s${i + 1} · ${pageNo(pg, i)} · status ${pg.status}${pg.error ? ` (${pg.error})` : ''} · photo ${pg.width}x${pg.height}${pg.cropped ? ' cropped' : ''}${pg.oriented ? ' oriented' : ''} · vision words ${pg.visionWords ?? '-'} · align score ${r3(pg.alignScore) ?? '-'}`);
+    push(`### s${i + 1} · ${pageNo(pg, i)} · status ${pg.status}${pg.error ? ` (${pg.error})` : ''} · photo ${pg.width}x${pg.height}${pg.cropped ? ' cropped' : ''}${pg.oriented ? ' oriented' : ''} · vision words ${pg.visionWords ?? '-'} · align score ${r3(pg.alignScore) ?? '-'} · printed date format ${pg.printedDateFormat ? j(pg.printedDateFormat) : '-'}`);
     if (g) {
       push(`grid: source ${g.source} · table ${r3(g.tableTop)}–${r3(g.tableBottom)} · rows/page ${g.rowsPerPage} · spine ${r3(g.spine ?? 0.5)} · measured rows ${(g.rowCenters?.left?.length ?? 0) + (g.rowCenters?.right?.length ?? 0)} · slopes ${j(g.rowSlopes ? { l: r3(g.rowSlopes.left?.slope), r: r3(g.rowSlopes.right?.slope) } : null)}${g.xform ? ` · xform ${j({ ax: r3(g.xform.ax), bx: r3(g.xform.bx), ay: r3(g.xform.ay), by: r3(g.xform.by) })}` : ''}`);
       push(`columns: ${j(g.columns.map((c: any) => [c.field ?? null, c.label ?? '', r3(c.left), r3(c.right)]))}`);

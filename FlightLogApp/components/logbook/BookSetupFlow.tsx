@@ -38,7 +38,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../constants/colors';
 import { FONT_SERIF, FONT_MONO } from '../logbook-page/tokens';
-import { LOGBOOK_TEMPLATES, getTemplate, withCustomCols, type LogbookTemplate, type LogbookColumn } from '../../constants/logbookTemplates';
+import { LOGBOOK_TEMPLATES, getTemplate, withCustomCols, BOOK_DATE_KEY, DATE_FORMATS, bookDateFormat, dateFormatLabel, type LogbookTemplate, type LogbookColumn } from '../../constants/logbookTemplates';
 import { getCustomTemplates } from '../../db/customTemplates';
 import { getScannedTemplateId } from '../../services/logbook/bookFromScan';
 import { useLogbookSetupStore } from '../../store/logbookSetupStore';
@@ -56,7 +56,8 @@ import type { Flight } from '../../types/flight';
 
 type Variant = 'first' | 'another' | 'edit';
 // 'intro' ("Before you start") borttagen 2026-11-15: guiden börjar direkt på första steget.
-type Step = 'same' | 'layout' | 'started' | 'latest' | 'earlier' | 'totals' | 'ready';
+// 'dates' (2026-12-01): hur piloten skriver datum i pappersboken; boken visar dem så och skanningen läser dem så.
+type Step = 'same' | 'layout' | 'dates' | 'started' | 'latest' | 'earlier' | 'totals' | 'ready';
 type Sheet = 'preview' | 'flights' | 'backfill' | null;
 
 // Läget när man lämnar flödet (Imported data, egen loggbok); återställs när det öppnas igen.
@@ -66,6 +67,7 @@ interface Draft {
   anchorEdited: boolean; page: string; row: number; back: number;
   earlierChoice: 'books' | 'bf' | null; earlierFirst: string; earlierLast: string;
   totalsMode: 'ask' | 'diff'; paper: Record<string, string>; overrides: Record<string, number>;
+  dateFmt: string | null;
 }
 let draft: Draft | null = null;
 
@@ -179,7 +181,7 @@ export function BookSetupFlow({ flights, timeFormat, pilotName, books: booksProp
   }, [variant, edit, existing, realSlices, bookFlights]);
   const anchored0 = variant === 'edit' && origin.ari !== null;   // boken har redan en flygning med sida + rad
 
-  const [step, setStep] = useState<Step>(init?.step ?? (variant === 'first' ? (pickLayout ? 'layout' : 'latest') : variant === 'another' ? (pickLayout ? 'same' : 'started') : 'ready'));
+  const [step, setStep] = useState<Step>(init?.step ?? (variant === 'first' ? (pickLayout ? 'layout' : 'dates') : variant === 'another' ? (pickLayout ? 'same' : 'dates') : 'ready'));
   const [name, setName] = useState(init?.name ?? edit?.name ?? '');
   const [same, setSame] = useState<boolean | null>(init?.same ?? (autoSame ? true : null));   // en bok till: ser ut som den förra
   const [started, setStarted] = useState<boolean | null>(init ? init.started : variant === 'another' && origin.waiting > 0 ? true : null);  // en bok till: det står flygningar i den
@@ -215,6 +217,9 @@ export function BookSetupFlow({ flights, timeFormat, pilotName, books: booksProp
   const [totalsMode, setTotalsMode] = useState<'ask' | 'diff'>(init?.totalsMode ?? 'ask');
   const [paper, setPaper] = useState<Record<string, string>>(init?.paper ?? {});
   const [overrides, setOverrides] = useState<Record<string, number>>(init?.overrides ?? {});
+  // Datumformatet: ändra → bokens; en bok till → förra bokens (förvalt); första boken → måste väljas.
+  const [dateFmt, setDateFmt] = useState<string | null>(init ? init.dateFmt
+    : variant === 'edit' && edit ? bookDateFormat(edit.custom_cols) : variant === 'another' && prevBook ? bookDateFormat(prevBook.custom_cols) : null);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
@@ -238,7 +243,7 @@ export function BookSetupFlow({ flights, timeFormat, pilotName, books: booksProp
   const leaveTo = (path: string) => {
     draft = {
       variant, editId: edit?.id ?? 0, name, same, started, posTouched,
-      step, templateId, rows, firstPage, lastPage, anchorEdited, page: String(pageNum), row: rowNum, back, earlierChoice, earlierFirst, earlierLast, totalsMode, paper, overrides,
+      step, templateId, rows, firstPage, lastPage, anchorEdited, page: String(pageNum), row: rowNum, back, earlierChoice, earlierFirst, earlierLast, totalsMode, paper, overrides, dateFmt,
     };
     useLogbookSetupStore.getState().requestReopen(edit?.id ?? 0);
     onClose();
@@ -288,9 +293,9 @@ export function BookSetupFlow({ flights, timeFormat, pilotName, books: booksProp
   };
 
   const steps: Step[] = variant === 'first'
-    ? [...(pickLayout ? ['layout' as Step] : []), 'latest', ...(earlier > 0 ? ['earlier' as Step] : []), ...(anchor ? ['totals' as Step] : []), 'ready']
+    ? [...(pickLayout ? ['layout' as Step] : []), 'dates', 'latest', ...(earlier > 0 ? ['earlier' as Step] : []), ...(anchor ? ['totals' as Step] : []), 'ready']
     : variant === 'another'
-      ? [...(pickLayout ? ['same' as Step] : []), ...(pickLayout && same === false ? ['layout' as Step] : []), 'started', 'latest', ...(placing ? ['totals' as Step] : []), 'ready']
+      ? [...(pickLayout ? ['same' as Step] : []), ...(pickLayout && same === false ? ['layout' as Step] : []), ...(pickLayout && same === true ? [] : ['dates' as Step]), 'started', 'latest', ...(placing ? ['totals' as Step] : []), 'ready']
       : [];   // ändra: översikten ('ready') och en skärm i taget därifrån
   const stepIdx = steps.indexOf(step);
   const go = (s: Step) => { setSheet(null); setStep(s); };
@@ -313,11 +318,15 @@ export function BookSetupFlow({ flights, timeFormat, pilotName, books: booksProp
   const newName = `${ordinal(existing.length + 1)} Logbook`;
   const curId = variant === 'first' ? plan.length : variant === 'another' ? -1 : edit!.id;
   // Bokens egna val för tomma kolumner följer med när mallen är densamma.
+  // Datumformatet följer alltid med ('@date'), även när mallen byts.
   const customCols = useMemo<Record<string, string>>(() => {
-    if (variant === 'edit' && edit) return templateId === edit.template_id ? parseObj<string>(edit.custom_cols) : {};
-    if (variant === 'another' && prevBook && same) return templateId === prevBook.template_id ? parseObj<string>(prevBook.custom_cols) : {};
-    return {};
-  }, [variant, edit, prevBook, same, templateId]);
+    let cc: Record<string, string> = {};
+    if (variant === 'edit' && edit) cc = templateId === edit.template_id ? parseObj<string>(edit.custom_cols) : {};
+    else if (variant === 'another' && prevBook && same) cc = templateId === prevBook.template_id ? parseObj<string>(prevBook.custom_cols) : {};
+    const { [BOOK_DATE_KEY]: _old, ...rest } = cc;
+    return dateFmt ? { ...rest, [BOOK_DATE_KEY]: dateFmt } : rest;
+  }, [variant, edit, prevBook, same, templateId, dateFmt]);
+  const dateCols: Record<string, string> = dateFmt ? { [BOOK_DATE_KEY]: dateFmt } : {};
   const bookTpl = useMemo(() => withCustomCols(template, customCols), [template, customCols]);
   /** ob = ingående balans för boken (utan: härledd; ändra: bokens sparade). */
   const pendingBooks = (ob?: ColumnTotals): DigitalBook[] => {
@@ -325,7 +334,7 @@ export function BookSetupFlow({ flights, timeFormat, pilotName, books: booksProp
       return plan.map((b, i) => ({
         id: i + 1, name: `${ordinal(i + 1)} Logbook`, template_id: templateId, starting_page: b.startingPage, rows_per_spread: rs,
         end_page: b.endPage, end_row: 0, is_active: i === plan.length - 1 ? 1 : 0, created_at: '', kind,
-        opening_balance: i === plan.length - 1 ? JSON.stringify(ob ?? {}) : '{}', custom_cols: '{}',
+        opening_balance: i === plan.length - 1 ? JSON.stringify(ob ?? {}) : '{}', custom_cols: JSON.stringify(dateCols),
         anchor_flight_id: b.anchorFlightId, anchor_page: b.anchorPage, anchor_row: b.anchorRow, display_order: i, acked_spread: 0,
       }));
     }
@@ -527,7 +536,7 @@ export function BookSetupFlow({ flights, timeFormat, pilotName, books: booksProp
         await createDigitalBook({
           name: `${ordinal(base + i + 1)} Logbook`, templateId, startingPage: b.startingPage, rowsPerSpread: rs, endPage: b.endPage,
           anchorFlightId: b.anchorFlightId, anchorPage: b.anchorPage, anchorRow: b.anchorRow,
-          openingBalance: i === plan.length - 1 ? ob : {}, customCols: {},
+          openingBalance: i === plan.length - 1 ? ob : {}, customCols: dateCols,
         }, kind);
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -571,6 +580,7 @@ export function BookSetupFlow({ flights, timeFormat, pilotName, books: booksProp
       await updateDigitalBook(edit.id, {
         name: name.trim() || edit.name, template_id: templateId, starting_page: fp, rows_per_spread: rs, end_page: lp,
         anchor_flight_id: aId, anchor_page: aPage, anchor_row: aRow, opening_balance: openingBalance,
+        custom_cols: JSON.stringify(customCols),
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       await onSaved();
@@ -626,6 +636,7 @@ export function BookSetupFlow({ flights, timeFormat, pilotName, books: booksProp
   if (variant === 'edit') cta = { ...cta, label: 'Done' };
   if (step === 'same' && same === null) cta = { ...cta, label: 'Choose one', disabled: true };
   if (step === 'started' && started === null) cta = { ...cta, label: 'Choose one', disabled: true };
+  if (step === 'dates' && !dateFmt) cta = { ...cta, label: 'Choose one', disabled: true };
   if (step === 'earlier' && !earlierChoice) cta = { ...cta, label: 'Choose where they are', disabled: true };
   if (step === 'latest' && firstAfterLatest) cta = { ...cta, label: 'Check the pages', disabled: true };
   if (step === 'totals' && !diffMode) {
@@ -640,7 +651,7 @@ export function BookSetupFlow({ flights, timeFormat, pilotName, books: booksProp
   }
 
   const TITLES: Record<Step, string> = {
-    same: 'Same or different', layout: 'Which logbook', started: 'Flights in it',
+    same: 'Same or different', layout: 'Which logbook', dates: 'Dates', started: 'Flights in it',
     latest: variant === 'edit' ? 'Page and row' : 'Latest flight', earlier: 'Older flights', totals: 'Totals', ready: 'Check and create',
   };
   // Raderna i sammanfattningen (ny bok) och översikten (ändra): en per inställning, med Change.
@@ -650,6 +661,11 @@ export function BookSetupFlow({ flights, timeFormat, pilotName, books: booksProp
       label: 'Logbook',
       value: variant === 'another' && same && prevBook && pickLayout ? `${template.name}, the same as ${prevBook.name}` : template.name,
       ok: true, to: !pickLayout ? undefined : variant === 'another' ? 'same' : 'layout',
+    },
+    {
+      label: 'Dates',
+      value: dateFmt ? `Written ${dateFormatLabel(dateFmt)}, like ${DATE_FORMATS.find((d) => d.id === dateFmt)?.example}` : 'Not chosen. Shown as yyyy-mm-dd',
+      ok: !!dateFmt, to: 'dates' as Step,
     },
     ...(placing && anchor ? [{
       label: variant === 'edit' ? 'Page and row' : variant === 'another' ? 'Latest flight in the new logbook' : 'Latest flight in your paper book',
@@ -783,6 +799,30 @@ export function BookSetupFlow({ flights, timeFormat, pilotName, books: booksProp
                 );
               })}
             </View>
+          </View>
+        )}
+
+        {/* ═══ Datumen: hur de skrivs i pappersboken ═══ */}
+        {step === 'dates' && (
+          <View style={{ gap: 18 }}>
+            <Head title="How do you write dates in your logbook?"
+              lead="Look at the date column in your paper book. Many logbooks print it under the heading, like dd/mm/yy. Blades shows your dates the same way, and reads them that way when you scan a page." />
+            <View style={{ gap: 10 }} accessibilityRole="radiogroup">
+              {DATE_FORMATS.map((d) => {
+                const on = dateFmt === d.id;
+                return (
+                  <TouchableOpacity key={d.id} style={[s.choice, on && s.choiceOn]} onPress={() => { tap(); setDateFmt(d.id); }} activeOpacity={0.8}
+                    accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${d.label}, for example ${d.example}`}>
+                    <View style={[s.choiceMain, { paddingRight: 14 }]}>
+                      <Radio on={on} />
+                      <Text style={[s.choiceTitle, { flex: 1, fontFamily: FONT_MONO }]}>{d.label}</Text>
+                      <Text style={s.choiceSub}>{d.example}</Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <Text style={s.choiceSub}>12 November 2024 is used as the example. If you write dates in more than one way, pick the one you use most.</Text>
           </View>
         )}
 

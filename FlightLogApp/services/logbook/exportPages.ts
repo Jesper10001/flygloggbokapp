@@ -13,27 +13,16 @@ import { droneToFlightRow, loadDroneMetaById } from './droneSpread';
 import type { Flight } from '../../types/flight';
 import {
   getTemplate, ASSIGNABLE_TIME_FIELDS,
-  type LogbookTemplate, type LogbookColumn,
+  type LogbookTemplate, type LogbookColumn, withCustomCols,
 } from '../../constants/logbookTemplates';
 import { buildBookSpreads, computeBroughtForward, type LogbookSpread } from './paginate';
 import { assignFlightsToBooks, resolveOpeningBalance, isBookRow } from './books';
 import { renderSpreadsPDF } from './renderSpread';
 import { useTimeFormatStore } from '../../store/timeFormatStore';
 
+// Bokens egna kolumnval och datumformat (constants/logbookTemplates: withCustomCols, samma för alla vyer).
 function applyCustomCols(template: LogbookTemplate, customCols: Record<string, string>): LogbookTemplate {
-  if (!customCols || Object.keys(customCols).length === 0) return template;
-  const apply = (c: LogbookColumn): LogbookColumn => {
-    const fk = customCols[c.id];
-    if (!fk) return c;
-    const f = ASSIGNABLE_TIME_FIELDS.find((a) => a.key === fk);
-    if (!f) return c;
-    return { ...c, flightKey: f.key, format: f.format, label: f.label };
-  };
-  return {
-    ...template,
-    left_columns: template.left_columns.map(apply),
-    right_columns: template.right_columns.map(apply),
-  };
+  return withCustomCols(template, customCols);
 }
 
 interface LoadedLogbook {
