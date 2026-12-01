@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 291,
+      "date": "2026-12-01",
+      "notes": [
+        "Improved: In a logbook scan, the box around a cell to check now sits between the printed lines of your logbook.",
+        "Improved: Fewer cells to check: unclear times and totals that the other times confirm are no longer asked, but a time that is an hour off is.",
+        "New: In TestFlight, Dev scan can send the photos of your pages as a PDF."
+      ]
+    },
+    {
       "id": 290,
       "date": "2026-12-01",
       "notes": [

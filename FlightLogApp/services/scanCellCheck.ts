@@ -20,6 +20,7 @@ import { rowBand, rowHeight, cellRectIn } from './scanGeometry';
 import type { VisionBox } from './scanAlign';
 import { callAnthropicTool } from './anthropicClient';
 import { logScanCall, scanDebugActive, shortHash } from './scanDebug';
+import type { SnapInfo } from './scanLines';
 
 const MODEL = process.env.EXPO_PUBLIC_OCR_MODEL || 'claude-sonnet-5-5';   // samma som läsningen (ocr.ts)
 export const CELL_CHECK_TOOL = 'locate_cells';                             // proxyn känner igen det (quotaWeight.ts)
@@ -35,6 +36,10 @@ export interface CellCheck {
   row: number;           // raden cellen står på (räknad från rubriken); 0 = okänd
   written?: string;      // det Claude såg i cellen ('' = tom)
   by: 'vision' | 'claude';
+  // Ringen lagd på bokens tryckta linjer (services/scanLines.ts): snapped = ringen som visas (null = linjerna
+  // syntes inte, ringen står kvar), snap = vad som gjordes. Saknas båda har linjesökningen inte körts än.
+  snapped?: Rect | null;
+  snap?: SnapInfo;
 }
 
 export interface CheckTarget {

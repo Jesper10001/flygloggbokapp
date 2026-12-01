@@ -111,7 +111,7 @@ const pageRows = [
   ok('35 coins per uppslag i appen och proxyn', /SCAN_COINS_PER_SPREAD = 35;/.test(gate) && /SCAN_COINS_PER_SPREAD = 35;/.test(sp));
   ok('kontrollen körs per läst uppslag, Vision först och Claude för resten', rv.includes('runCellCheck(idx)') && rv.includes('visionCheck(grid, words, t, pageRows)') && rv.includes('await locateCells('));
   ok('fel hos Claude: ringarna ritas som förut (inget hittas på)', rv.includes('if (ai[k]) n[k] = ai[k]; else delete n[k];'));
-  ok('rutan använder kontrollens cell och visar raden när cellen inte hittas', ui.includes("override={selAdj ? toRect(selAdj) : selCheck?.rect ?? null} rowOnly={!selAdj && selCheck?.status === 'missing'}"));
+  ok('rutan använder kontrollens cell (på linjerna, 2026-12-01) och visar raden när cellen inte hittas', ui.includes("override={selAdj ? toRect(selAdj) : selCheck?.snapped ?? selCheck?.rect ?? null} rowOnly={!selAdj && selCheck?.status === 'missing'}"));
   ok('rutan visar raden där cellen hittades och CHECKED på fotobiten', ui.includes('row: rowShown,') && ui.includes("badge === 'checked' ? 'CHECKED'"));
   ok('frågetexten utan Claudes egen rad/kolumn', ui.includes('cleanReason(selIssue.reason)'));
   ok('bakgrundsanrop utan samtyckesruta', svc.includes('consentPrompt: false'));

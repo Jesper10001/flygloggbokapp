@@ -1,5 +1,7 @@
 // Slutet på "Dev scan logbook" (store/devScanStore): frågeformuläret om hur skanningen gick, med fokus på om de
 // röda ringarna satt på rätt cell, och sedan rapporten (services/devScanReport.ts) att kopiera eller skicka som fil.
+// Send photos (2026-12-01): uppslagens foton, exakt de bilder rutnätet och ringarna räknats på, i en PDF (sida n =
+// uppslag sn i rapporten). Bilderna bäddas in orörda, så att linjesökningen och ringarna kan provas på datorn.
 // Done lämnar skanningen; ingenting har sparats.
 
 import { useMemo, useRef, useState } from 'react';
@@ -8,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { Colors } from '../../constants/colors';
 import { DEV_QUESTIONS, type DevAnswers } from '../../services/devScanReport';
 
@@ -17,6 +20,7 @@ export function DevScanFinish(p: {
   buildReport: (answers: DevAnswers) => string;
   onClose: () => void;                     // tillbaka till rapporten
   onDone: () => void;                      // lämna skanningen
+  photos?: { uri: string; label: string }[];   // uppslagens foton i rapportens ordning (s1, s2 …)
 }) {
   const insets = useSafeAreaInsets();
   const [answers, setAnswers] = useState<DevAnswers>({});
@@ -37,6 +41,33 @@ export function DevScanFinish(p: {
   const share = async () => {
     if (!report) return;
     try { await Share.share({ message: report }); } catch { /* avbrutet */ }
+  };
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const photos = p.photos ?? [];
+  const sharePhotos = async () => {
+    if (!photos.length || photoBusy) return;
+    setPhotoBusy(true);
+    try {
+      const doc = await PDFDocument.create();
+      const font = await doc.embedFont(StandardFonts.Helvetica);
+      for (const ph of photos) {
+        const b64 = await FileSystem.readAsStringAsync(ph.uri, { encoding: FileSystem.EncodingType.Base64 });
+        const img = b64.startsWith('iVBOR') ? await doc.embedPng(b64) : await doc.embedJpg(b64);
+        const page = doc.addPage([img.width, img.height]);
+        page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
+        // Uppslagets namn i hörnet, bara på sidan (bilden i filen är orörd).
+        page.drawText(ph.label, { x: 12, y: img.height - 30, size: 20, font, color: rgb(0.9, 0.1, 0.1) });
+      }
+      doc.setTitle('Blades dev scan photos');
+      const uri = `${FileSystem.cacheDirectory}blades-dev-scan-photos-${new Date().toISOString().replace(/[:.]/g, '-')}.pdf`;
+      await FileSystem.writeAsStringAsync(uri, await doc.saveAsBase64(), { encoding: FileSystem.EncodingType.Base64 });
+      if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Dev scan photos' });
+      else Alert.alert('Sharing not available', 'Use Copy or send for the report instead.');
+    } catch (e: any) {
+      Alert.alert("Couldn't make the file", String(e?.message ?? e));
+    } finally {
+      setPhotoBusy(false);
+    }
   };
   const shareFile = async () => {
     if (!report) return;
@@ -100,7 +131,7 @@ export function DevScanFinish(p: {
         ) : (
           <View style={{ flex: 1 }}>
             <View style={s.actions}>
-              <Text style={s.actionsText}>Copy it from the share sheet and paste it to Claude, or send it as a file. About {kb} KB.</Text>
+              <Text style={s.actionsText}>Copy it from the share sheet and paste it to Claude, or send it as a file. About {kb} KB.{photos.length ? ' Send the photos too, so the rings can be tuned on your pages.' : ''}</Text>
               <View style={s.actionRow}>
                 <TouchableOpacity onPress={share} style={[s.primary, { flex: 1 }]} accessibilityRole="button">
                   <Ionicons name="copy-outline" size={16} color="#0A1628" />
@@ -111,6 +142,13 @@ export function DevScanFinish(p: {
                   <Text style={s.secondaryText}>Send as file</Text>
                 </TouchableOpacity>
               </View>
+              {photos.length > 0 && (
+                <TouchableOpacity onPress={sharePhotos} disabled={photoBusy} style={[s.secondary, photoBusy && { opacity: 0.5 }]} accessibilityRole="button"
+                  accessibilityLabel={`Send the photos of ${photos.length === 1 ? 'the spread' : `the ${photos.length} spreads`} as a PDF`}>
+                  <Ionicons name="images-outline" size={16} color={Colors.textPrimary} />
+                  <Text style={s.secondaryText}>{photoBusy ? 'Making the file…' : `Send photos (${photos.length})`}</Text>
+                </TouchableOpacity>
+              )}
             </View>
             <ScrollView style={s.reportBox} contentContainerStyle={{ padding: 12 }}>
               <Text selectable style={s.reportText}>{report.length > 60000 ? `${report.slice(0, 60000)}\n… (the rest is in Copy or send)` : report}</Text>

@@ -64,11 +64,14 @@ import { PaperFixGuide } from '../../components/scan/PaperFixGuide';
 import { GlassDialog, DialogIcon, dialogStyles } from '../../components/GlassDialog';
 import { FocusDialog, type FocusEstimate } from '../../components/scan/FocusDialog';
 import {
-  buildPageGrid, cellRect, rowRect, rowBand, mappedBoxRect, unionRect, hitTest, columnFor, type PageGrid, type Rect,
+  buildPageGrid, cellRect, cellRectIn, rowRect, rowBand, mappedBoxRect, unionRect, hitTest, columnFor, type PageGrid, type Rect,
 } from '../../services/scanGeometry';
+import { snapToLines } from '../../services/scanLines';
 import { dittoSource } from '../../services/scanDitto';
 import { visionCheck, locateCells, norm as checkNorm, type CellCheck, type CheckTarget, type PageRow } from '../../services/scanCellCheck';
-import { timeDoubtSettled, dateDoubtSettled, prefixOnlyDoubt } from '../../services/scanIssueRules';
+import {
+  timeDoubtSettled, dateDoubtSettled, prefixOnlyDoubt, totalDoubtSettled, clockGap, clockSpan, hourFixes,
+} from '../../services/scanIssueRules';
 import { useDevScanStore, isDevScan } from '../../store/devScanStore';
 import { getActiveDigitalBook } from '../../db/digitalBooks';
 import { bookDateFormat, dateFormatLabel } from '../../constants/logbookTemplates';
@@ -283,6 +286,8 @@ function deriveIssues(
     const corroborated = d.flight_type !== 'sim' && totalW > 0
       && ['pic', 'co_pilot', 'dual', 'instructor', 'night', 'ifr', 'multi_pilot', 'single_pilot'].some((f) => Math.abs(nOf(f) - totalW) < 0.05);
     const TIMES_REASON = /time|dep|arr|block|clock|duration|suggest|add up|match/i;
+    // Ett fält Claude inte tvekade om (ingen osäkerhet under 0.7, ingen annan läsning): kan avgöra ett annat fält.
+    const sureOf = (f: string) => !(d.field_issues ?? []).some((x) => x.field === f && ((x.confidence ?? 0) < 0.7 || !!x.read_as));
     const seenFields = new Set<string>();
     for (const raw of d.field_issues ?? []) {
       // Simulatorpass: tiden står i simulatorkolumnen (total_time är tom i boken), men appen sparar den även som
@@ -293,7 +298,27 @@ function deriveIssues(
       seenFields.add(fi.field);
       if (fi.field === 'remarks' && d.remarks_suggestion) continue;
       if (fi.field === 'sim_category') continue;   // simulatortyp frågas inte (FFS som standard)
-      if ((fi.field === 'dep_utc' || fi.field === 'arr_utc') && d.time_mismatch) continue;
+      if ((fi.field === 'dep_utc' || fi.field === 'arr_utc') && d.time_mismatch) {
+        // Normalt frågar "Times don't add up" (nedan) om tiderna, men inte när totaltiden är bekräftad. En tid som
+        // Claude själv tvekade om och som ligger mer än 0.3 h från flygtiden frågas ändå, med förslaget som behåller
+        // minuterna (Dev scan-rapport 4, 2026-12-01: avgång 00:22, ankomst 01:02, 1.7 h — i boken troligen 23:22).
+        const gap = clockGap(d as any);
+        if (!corroborated || !((fi.confidence ?? 0) < 0.7 || fi.read_as) || gap == null || gap <= 0.3) continue;
+        const f = fi.field as 'dep_utc' | 'arr_utc';
+        const fixes = hourFixes(f, d as any);
+        const computed = f === 'dep_utc' ? d.time_mismatch.computed_dep_if_arr_correct : d.time_mismatch.computed_arr_if_dep_correct;
+        const cur = String((d as any)[f] ?? '');
+        const vals = [...new Set([...fixes, ...(computed ? [computed] : [])])].filter((v) => v && v !== cur).slice(0, 3);
+        const span = clockSpan(String(d.dep_utc ?? ''), String(d.arr_utc ?? ''));
+        out.push({
+          id: `${row.key}:f:${f}`, kind: 'value', page: row.page, rowKey: row.key, field: f, title: label(f),
+          reason: `${fi.reason ? `${String(fi.reason).replace(/[.\s]+$/, '')}. ` : ''}Departure ${d.dep_utc} to arrival ${d.arr_utc} is ${span != null ? span.toFixed(1) : '?'} h, but the flight time is ${totalW} h.${fixes.length ? ` ${fixes[0]} would match it.` : ''}`,
+          confidence: fi.confidence || undefined, readAs: fi.read_as,
+          suggestions: vals.map((v) => ({ label: v, field: f, value: v })),
+          rect: cell(f) ?? whole, moves: neighbourColumns(grid, f),
+        });
+        continue;
+      }
       // Lägre osäkerhetsgräns: Claude flaggar allt under 0.85; bara under 0.7 blir en fråga, om inte Claude läst
       // något annat (read_as) eller föreslår ett annat värde. Appens egna kontroller har låg confidence och följer med.
       const curVal = String((d as any)[fi.field] ?? '').trim().toUpperCase();
@@ -301,7 +326,14 @@ function deriveIssues(
       if ((fi.confidence ?? 0) >= 0.7 && !fi.read_as && !otherSuggestion) continue;
       // Bara ett möjligt alternativ (services/scanIssueRules.ts): ingen fråga. Ett saknat landsprefix är ingen osäkerhet.
       if (prefixOnlyDoubt(fi.field, fi.reason || '')) continue;
-      if (CLOCK.has(fi.field) && !fi.read_as && timeDoubtSettled(fi.field as 'dep_utc' | 'arr_utc', d as any, fi.reason || '')) continue;
+      // Claudes eget förslag räknas som ett alternativ. "Unclear digits" utan alternativ avgörs när tiden stämmer med
+      // den andra tiden och flygtiden och de inte själva är osäkra.
+      const doubtText = `${fi.reason || ''} ${fi.suggested_value ?? ''}`;
+      if (CLOCK.has(fi.field) && !fi.read_as && timeDoubtSettled(fi.field as 'dep_utc' | 'arr_utc', d as any, doubtText,
+        sureOf(fi.field === 'dep_utc' ? 'arr_utc' : 'dep_utc') && sureOf('total_time'))) continue;
+      // Totaltiden: klockslagen (som Claude inte tvekade om) ger just den tiden och inget alternativ gör det ("5 or 8").
+      if (fi.field === 'total_time' && !fi.read_as && d.flight_type !== 'sim' && sureOf('dep_utc') && sureOf('arr_utc')
+        && totalDoubtSettled(d as any, doubtText)) continue;
       if (fi.field === 'date' && !fi.read_as && !d.ditto?.includes('date')
         && dateDoubtSettled(String(d.date ?? ''), neighbourDate(row, -1), neighbourDate(row, 1), fi.reason || '')) continue;
       // Bekräftad totaltid: inga frågor om tiden eller klockslagen bara för att avgång/ankomst ger en annan tid.
@@ -2530,6 +2562,27 @@ export default function ScanReviewScreen() {
       if (v) out[keyOf(t)] = v; else rest.push(t);
     }
     setCellChecks((c) => ({ ...c, ...out, ...Object.fromEntries(rest.map((t) => [keyOf(t), { status: 'pending', rect: null, row: 0, by: 'claude' } as CellCheck])) }));
+    // Ringen på bokens tryckta linjer (services/scanLines.ts): kontrollens cell (eller rutnätets, när cellen inte
+    // hittades och raden markeras streckad) centreras mellan linjerna i fotot. Körs en gång per cell; svaret sparas
+    // med kontrollen. Syns inga linjer står ringen kvar.
+    const photo = { uri: pg.uri, width: pg.width, height: pg.height };
+    const snapAll = async (checks: Record<string, CellCheck>, list: CheckTarget[]) => {
+      const done: Record<string, CellCheck> = {};
+      for (const t of list) {
+        const c = checks[keyOf(t)];
+        if (!c || c.status === 'pending' || c.snap) continue;
+        const col = grid.columns[t.col];
+        const base = c.rect ?? (c.status === 'missing' && col ? cellRectIn(grid, t.rowIndex, col) : null);
+        if (!base) continue;
+        const s = await snapToLines(photo, grid, base, c.rect && c.row > 0 ? c.row : t.rowIndex).catch(() => null);
+        done[keyOf(t)] = { ...c, snapped: s && s.info.how !== 'none' ? s.rect : null, snap: s?.info ?? { how: 'none', dx: 0, dw: 1 } };
+      }
+      return done;
+    };
+    const snappedFirst = await snapAll(out, targets);
+    Object.assign(out, snappedFirst);
+    if (closedRef.current) return;
+    if (Object.keys(snappedFirst).length) setCellChecks((c) => ({ ...c, ...snappedFirst }));
     let ai: Record<string, CellCheck> = {};
     if (rest.length) {
       try {
@@ -2539,6 +2592,7 @@ export default function ScanReviewScreen() {
         console.warn(`[SCAN] Ringkontroll uppslag ${idx + 1}: Claude svarade inte (${e?.message ?? e}) — ringarna ritas som förut`);
       }
     }
+    Object.assign(ai, await snapAll(ai, rest));
     if (closedRef.current) return;
     // Celler Claude inte svarade om (fel, coins slut) ritas som förut.
     setCellChecks((c) => {
@@ -2552,7 +2606,8 @@ export default function ScanReviewScreen() {
     }
     const all = Object.values({ ...out, ...ai });
     const count = (s: string) => all.filter((x) => x.status === s).length;
-    console.log(`[SCAN] Ringkontroll uppslag ${idx + 1}: ${targets.length} röda celler · stämde ${count('ok')} · flyttade ${count('moved')} · hittade av Claude ${count('found')} · hittades inte ${count('missing')} · Claude tillfrågad om ${rest.length}`);
+    const snapped = all.filter((x) => x.snapped).length;
+    console.log(`[SCAN] Ringkontroll uppslag ${idx + 1}: ${targets.length} röda celler · stämde ${count('ok')} · flyttade ${count('moved')} · hittade av Claude ${count('found')} · hittades inte ${count('missing')} · Claude tillfrågad om ${rest.length} · på linjerna ${snapped}`);
   };
   useEffect(() => {
     pages.forEach((pg, idx) => {
@@ -2802,7 +2857,8 @@ export default function ScanReviewScreen() {
           />
         )}
         {paperGuide && <PaperFixGuide visible timeFormat={timeFormat} onClose={() => { setPaperGuide(false); leave(); }} />}
-        {dev && <DevScanFinish visible={devForm} ringSummary={devRings} buildReport={devReport} onClose={() => setDevForm(false)} onDone={devDone} />}
+        {dev && <DevScanFinish visible={devForm} ringSummary={devRings} buildReport={devReport} onClose={() => setDevForm(false)} onDone={devDone}
+          photos={pages.map((pg, i) => ({ uri: pg.uri, label: `s${i + 1}${pg.pageNumbers.left != null ? ` p.${pg.pageNumbers.left}${pg.pageNumbers.right != null ? `-${pg.pageNumbers.right}` : ''}` : ''}` })).filter((x) => !!x.uri)} />}
       </View>
     );
   }

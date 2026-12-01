@@ -320,13 +320,14 @@ function CrossRefBody(p: CrossRefProps & { closeRef: MutableRefObject<() => void
   const [hits, setHits] = useState<string[]>([]);
   // Dev scan logbook: satt ringen på rätt cell? Ringen som visades sparas med svaret (fotots andelar).
   const ringNow = sel?.field && ed?.ringVerdict ? ed.ringVerdict(sel.rowKey, sel.field) : null;
-  // Blades ring för den valda cellen (fotots andelar): kontrollens cell, annars rutnätets.
+  // Blades ring för den valda cellen (fotots andelar): kontrollens cell lagd på bokens linjer, kontrollens cell,
+  // annars rutnätets.
   const ringRectNow = (): Rect | null => {
     if (!sel?.field || !selRow) return null;
     const grid = p.spreads.find((x) => x.page === sel.page)?.grid ?? null;
     const col = sel.gridIndex != null ? grid?.columns[sel.gridIndex] ?? null : null;
     const ri = selRow.rowIndex + (selCheck?.rect ? 0 : selShift);
-    return selCheck?.rect ?? (grid ? (col ? cellRectIn(grid, ri, col) : cellRect(grid, ri, sel.field)) : null);
+    return selCheck?.snapped ?? selCheck?.rect ?? (grid ? (col ? cellRectIn(grid, ri, col) : cellRect(grid, ri, sel.field)) : null);
   };
   const selAdj = sel?.field && ed?.ringAdjusted ? ed.ringAdjusted(sel.rowKey, sel.field) : null;
   const [adjusting, setAdjusting] = useState(false);
@@ -565,7 +566,7 @@ function CrossRefBody(p: CrossRefProps & { closeRef: MutableRefObject<() => void
             <CellSnippet key={`${sel.page}|${sel.rowKey}|${sel.field ?? sel.colId}`} photo={ed?.photo(sel.page) ?? null} grid={p.spreads.find((x) => x.page === sel.page)?.grid ?? null}
               rowIndex={selRow.rowIndex + (selCheck?.rect ? 0 : selShift)} field={sel.field} danger={selOpen} srcRowIndex={selSrc?.rowIndex ?? null}
               col={sel.gridIndex != null ? p.spreads.find((x) => x.page === sel.page)?.grid?.columns[sel.gridIndex] ?? null : null}
-              override={selAdj ? toRect(selAdj) : selCheck?.rect ?? null} rowOnly={!selAdj && selCheck?.status === 'missing'}
+              override={selAdj ? toRect(selAdj) : selCheck?.snapped ?? selCheck?.rect ?? null} rowOnly={!selAdj && selCheck?.status === 'missing'}
               badge={selAdj ? 'adjusted' : checked ? 'checked' : selCheck?.status === 'pending' ? 'pending' : null} />
             <View style={{ flex: 1, gap: 3 }}>
               {selSkip ? (

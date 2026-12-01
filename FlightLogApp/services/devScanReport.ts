@@ -144,8 +144,12 @@ export function buildDevScanReport(inp: DevReportInput): string {
   push('', '## RING CHECKS (services/scanCellCheck.ts)');
   const checks = Object.entries(inp.cellChecks ?? {});
   const count = (s: string) => checks.filter(([, c]: any) => c.status === s).length;
-  push(`summary: ok ${count('ok')} · moved ${count('moved')} · found ${count('found')} · missing ${count('missing')} · pending ${count('pending')}`);
-  for (const [k, c] of checks as any[]) push(`${k}: ${c.status} by ${c.by} · row ${c.row}${c.written != null ? ` · written ${j(c.written)}` : ''} · rect ${j(rect(c.rect))}`);
+  const onLines = checks.filter(([, c]: any) => c.snapped).length;
+  push(`summary: ok ${count('ok')} · moved ${count('moved')} · found ${count('found')} · missing ${count('missing')} · pending ${count('pending')} · on the printed lines ${onLines} of ${checks.filter(([, c]: any) => c.snap).length}`);
+  // Linjesökningen (services/scanLines.ts): hur ringen flyttades i sidled, i cellbredder.
+  const snapText = (c: any) => !c.snap ? '' : c.snap.how === 'none' ? ' · lines: not found (ring kept)'
+    : ` · lines: ${c.snap.how} · moved x ${c.snap.dx >= 0 ? '+' : ''}${Number(c.snap.dx).toFixed(2)} cell · width ${Number(c.snap.dw).toFixed(2)} · shown ${j(rect(c.snapped))}`;
+  for (const [k, c] of checks as any[]) push(`${k}: ${c.status} by ${c.by} · row ${c.row}${c.written != null ? ` · written ${j(c.written)}` : ''} · rect ${j(rect(c.rect))}${snapText(c)}`);
 
   push('', '## AI CALLS');
   let tin = 0, tout = 0;
