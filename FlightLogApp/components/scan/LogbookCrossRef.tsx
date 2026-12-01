@@ -574,7 +574,7 @@ function CrossRefBody(p: CrossRefProps & { closeRef: MutableRefObject<() => void
                 <Text style={[s.editReason, selOpen && { color: Colors.danger }]} numberOfLines={reasonLines}>
                   {selSrc ? <Text style={{ color: Colors.primary }}>{`Same as row ${selSrc.rowIndex}. `}</Text> : null}
                   {bad ? "That doesn't look right for this column. Check the value."
-                    : selOpen && selIssue ? `Claude is unsure: ${cleanReason(selIssue.reason)}${seen.note}${selCheck?.status === 'missing' && !selAdj ? " The cell couldn't be pinned down on your photo, so the whole row is shown." : ''}`
+                    : selOpen && selIssue ? `Claude is unsure: ${cleanReason(selIssue.reason)}${seen.note}${selCheck?.status === 'missing' && !selAdj ? " The cell couldn't be pinned down on your photo, so the dashed box is Blades' best guess." : ''}`
                     : seen.note ? `From your photo.${seen.note}` : 'From your photo. Change it if it is wrong.'}
                 </Text>
               ) : naming ? (
@@ -750,8 +750,20 @@ function CellSnippet({ photo, grid, rowIndex, field, danger, srcRowIndex, col, o
       borderColor: color, borderStyle: dashed ? 'dashed' : 'solid',
     }} />
   );
+  // Cellen (2026-12-01, användarens val efter den blå radmarkeringen): ljusblå fyllning och kant runt just cellen,
+  // med 5 % marginal (cellens linjer kommer med), streckad när cellen inte kunde pekas ut på fotot.
+  const mark = (r: { x: number; y: number; w: number; h: number }, dashed: boolean) => {
+    const px = r.w * 0.05, py = r.h * 0.05;
+    return (
+      <View style={{
+        position: 'absolute', left: left + (r.x - px) * W * scale, top: (r.y - py - y1) * H * scale,
+        width: (r.w + 2 * px) * W * scale, height: (r.h + 2 * py) * H * scale, borderRadius: 5, borderWidth: 2,
+        borderColor: Colors.primary, borderStyle: dashed ? 'dashed' : 'solid', backgroundColor: 'rgba(0,200,232,0.2)',
+      }} />
+    );
+  };
   return (
-    <View style={[s.snip, { height: boxH }]} accessibilityLabel={src ? `Your handwriting in this cell, and the row ${srcRowIndex} it repeats, from the photo` : 'Your handwriting in this cell, from the photo'}>
+    <View style={[s.snip, { height: boxH }]} accessibilityLabel={`${src ? `Your handwriting in this cell, and the row ${srcRowIndex} it repeats, from the photo` : 'Your handwriting in this cell, from the photo'}${danger ? '. Claude is unsure of it.' : ''}`}>
       <Image source={{ uri: photo.uri }} style={{ position: 'absolute', width: W * scale, height: H * scale, left, top: -y1 * H * scale }} />
       {src && rect.y > src.y && (
         // Tunn linje från den utskrivna cellen ner till ditto-tecknet.
@@ -759,9 +771,7 @@ function CellSnippet({ photo, grid, rowIndex, field, danger, srcRowIndex, col, o
           top: (src.y + src.h - y1) * H * scale + 2, height: Math.max(0, (rect.y - src.y - src.h) * H * scale - 4) }} />
       )}
       {src && ring(src, Colors.primary)}
-      {rowOnly
-        ? <View style={{ position: 'absolute', left: 0, right: 0, top: (rect.y - y1) * H * scale, height: rect.h * H * scale, backgroundColor: Colors.primary + '2E', borderTopWidth: 1, borderBottomWidth: 1, borderColor: Colors.primary }} />
-        : ring(rect, danger ? Colors.danger : Colors.primary)}
+      {mark(rect, !!rowOnly)}
       {badge && (
         <View style={s.snipBadge} accessibilityLabel={badge === 'checked' ? 'Checked on your photo' : badge === 'pending' ? 'Checking your photo' : 'You adjusted the ring'}>
           {badge === 'checked' && <Ionicons name="checkmark" size={10} color={Colors.success} />}

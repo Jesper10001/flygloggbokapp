@@ -239,7 +239,12 @@ export function alignGrid(grid: PageGrid, rows: AlignRow[], words: VisionBox[]):
   }
 
   const fy = robustFit(ys, Math.max(0.006, rowH * 0.45), 0.4, 2.5);
-  const fx = robustFit(xs, 0.025, 0.7, 1.4);
+  const fx0 = robustFit(xs, 0.025, 0.7, 1.4);
+  // Sidled bara när skannerns kolumner tydligt ligger fel (mer än 0.02 någonstans i uppslaget). Små justeringar
+  // gjorde ringarna sämre (Dev scan-rapporterna 2026-12-01: skannerns egna kolumner stämde, bx 0.983/0.993
+  // drog dem 0.004–0.014 åt vänster) — orden i sidled kommer mest från vänstersidan och passar inte högersidan.
+  const shiftAt = (x: number) => (fx0 ? fx0.a + fx0.b * x - x : 0);
+  const fx = fx0 && Math.max(Math.abs(shiftAt(0.05)), Math.abs(shiftAt(0.95))) >= 0.02 ? fx0 : null;
   const mapY = (y: number) => (fy ? fy.a + fy.b * y : y);
   const mapX = (x: number) => (fx ? fx.a + fx.b * x : x);
   const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
@@ -253,7 +258,7 @@ export function alignGrid(grid: PageGrid, rows: AlignRow[], words: VisionBox[]):
       source: fy || fx ? 'aligned' : grid.source,
       xform: { ax: fx?.a ?? 0, bx: fx?.b ?? 1, ay: fy?.a ?? 0, by: fy?.b ?? 1 },
     },
-    matchesX: fx?.inliers ?? 0,
+    matchesX: fx0?.inliers ?? 0,   // träffarna räknas även när sidledet inte används
     matchesY: fy?.inliers ?? 0,
   };
 }

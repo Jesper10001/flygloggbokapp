@@ -68,6 +68,7 @@ import {
 } from '../../services/scanGeometry';
 import { dittoSource } from '../../services/scanDitto';
 import { visionCheck, locateCells, norm as checkNorm, type CellCheck, type CheckTarget, type PageRow } from '../../services/scanCellCheck';
+import { timeDoubtSettled, dateDoubtSettled, prefixOnlyDoubt } from '../../services/scanIssueRules';
 import { useDevScanStore, isDevScan } from '../../store/devScanStore';
 import { getActiveDigitalBook } from '../../db/digitalBooks';
 import { bookDateFormat, dateFormatLabel } from '../../constants/logbookTemplates';
@@ -259,6 +260,15 @@ function deriveIssues(
 ): Issue[] {
   const out: Issue[] = [];
   const add = addition.accepted;
+  // Grannradernas datum (datumen ökar nedåt): avgör om ett osäkert datum bara kan vara det som lästes.
+  const ordered = rows.filter((r) => !r.skip).sort((a, b) => a.page - b.page || a.rowIndex - b.rowIndex);
+  const neighbourDate = (row: ScanRow, dir: -1 | 1): string | null => {
+    for (let i = ordered.indexOf(row) + dir; i >= 0 && i < ordered.length; i += dir) {
+      const v = String(ordered[i].data.date ?? '');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+    }
+    return null;
+  };
   for (const row of rows) {
     if (row.skip || inLogbook.has(row.key)) continue;
     const grid = pages[row.page]?.grid ?? null;
@@ -289,6 +299,11 @@ function deriveIssues(
       const curVal = String((d as any)[fi.field] ?? '').trim().toUpperCase();
       const otherSuggestion = !!fi.suggested_value && String(fi.suggested_value).trim().toUpperCase() !== curVal;
       if ((fi.confidence ?? 0) >= 0.7 && !fi.read_as && !otherSuggestion) continue;
+      // Bara ett möjligt alternativ (services/scanIssueRules.ts): ingen fråga. Ett saknat landsprefix är ingen osäkerhet.
+      if (prefixOnlyDoubt(fi.field, fi.reason || '')) continue;
+      if (CLOCK.has(fi.field) && !fi.read_as && timeDoubtSettled(fi.field as 'dep_utc' | 'arr_utc', d as any, fi.reason || '')) continue;
+      if (fi.field === 'date' && !fi.read_as && !d.ditto?.includes('date')
+        && dateDoubtSettled(String(d.date ?? ''), neighbourDate(row, -1), neighbourDate(row, 1), fi.reason || '')) continue;
       // Bekräftad totaltid: inga frågor om tiden eller klockslagen bara för att avgång/ankomst ger en annan tid.
       if (corroborated && !fi.read_as && TIMES_REASON.test(fi.reason || '')
         && (CLOCK.has(fi.field) || (DURATION.has(fi.field) && Math.abs(nOf(fi.field) - totalW) < 0.05))) continue;
@@ -372,6 +387,10 @@ function deriveIssues(
     const written = g.members.map((m) => m.display);
     const similar = [...known].filter((k) => g.members.some((m) => isVariant(k, m.key) || (k.startsWith(m.key.slice(0, 2)) && k !== m.key))).slice(0, 3);
     const chosen = g.members.map((m) => typeChoice[m.key]).find(Boolean);
+    // Skrivet och tolkat är samma typ ("Written as A109 … Claude thinks it's A109"): ingen röd cell. Den nya
+    // modellen tas upp i rapportens Models & registrations (farthastighet m.m.) ändå.
+    if (written.length === 1 && !similar.length && typeKey(written[0]) === typeKey(g.suggested)
+      && (!g.designator || typeKey(g.designator) === typeKey(g.suggested))) continue;
     const code = g.designator ? ` Claude thinks it's ${g.designator}.` : '';
     out.push({
       id: `ac:${g.id}`, kind: 'aircraft', page: target.page, rowKey: target.key, field: 'aircraft_type',
@@ -1417,6 +1436,9 @@ export default function ScanReviewScreen() {
     setTotalsAlert(true);
   }, [overlay, typing, columnProblems.length]);
   const openIssues = issues.filter((i) => !isDone(i));
+  // Dev scan: alla frågor som visats, även de som försvinner när de besvaras (t.ex. en ny registrering som bekräftas).
+  const devSeenIssues = useRef(new Map<string, Issue>());
+  useEffect(() => { if (dev) for (const i of issues) devSeenIssues.current.set(i.id, i); }, [issues]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Uppskattning per val medan "What matters most to you?" visas: frågorna valet ställer i de lästa
   // uppslagen, uppräknat till alla uppslag i skanningen (tiden). Träffsäkerheten är en andel och räknas på
@@ -2573,7 +2595,10 @@ export default function ScanReviewScreen() {
       answers,
       pages: pages.map((pg, i) => ({ ...pg, uri: undefined, visionWords: wordsOf(i).length, alignScore: pageInputs.current.get(i)?.score, printedDateFormat: (devReads.current[i] as any)?.dateFormat })),
       rows,
-      issues: issues.map((i) => ({ ...i, state: isDone(i) ? (resolved[i.id] ?? 'done') : 'open' })),
+      issues: [...devSeenIssues.current.values()].map((i) => {
+        const cur = issues.find((x) => x.id === i.id);
+        return { ...i, state: !cur ? 'answered (gone)' : isDone(cur) ? (resolved[cur.id] ?? 'done') : 'open' };
+      }),
       cellChecks,
       verdicts: st.verdicts,
       adjusted: st.adjusted,

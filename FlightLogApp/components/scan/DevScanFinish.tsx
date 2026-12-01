@@ -2,7 +2,7 @@
 // röda ringarna satt på rätt cell, och sedan rapporten (services/devScanReport.ts) att kopiera eller skicka som fil.
 // Done lämnar skanningen; ingenting har sparats.
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, TextInput, Modal, Share, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,6 +21,11 @@ export function DevScanFinish(p: {
   const insets = useSafeAreaInsets();
   const [answers, setAnswers] = useState<DevAnswers>({});
   const [report, setReport] = useState<string | null>(null);
+  // Fritextrutan sist i formuläret: rullistan ger plats för tangentbordet och rullar fram rutan när man skriver
+  // (2026-12-01: tangentbordet låg över rutan).
+  const formRef = useRef<ScrollView>(null);
+  const typingNotes = useRef(false);
+  const toEnd = () => { setTimeout(() => formRef.current?.scrollToEnd({ animated: true }), 250); };
   const pick = (id: string, opt: string, multi?: boolean) => setAnswers((a) => {
     if (!multi) return { ...a, [id]: a[id] === opt ? '' : opt };
     const cur = Array.isArray(a[id]) ? (a[id] as string[]) : [];
@@ -57,7 +62,8 @@ export function DevScanFinish(p: {
         </View>
 
         {!report ? (
-          <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+          <ScrollView ref={formRef} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive">
             <View style={s.ringCard}>
               <Text style={s.ringEyebrow}>YOUR ANSWERS ABOUT THE RINGS</Text>
               <Text style={s.ringText}>{p.ringSummary}</Text>
@@ -68,7 +74,9 @@ export function DevScanFinish(p: {
                 {q.free ? (
                   <TextInput value={String(answers[q.id] ?? '')} onChangeText={(t) => setAnswers((a) => ({ ...a, [q.id]: t }))}
                     style={s.free} multiline placeholder="What worked, what didn't, which rows…" placeholderTextColor={Colors.textMuted}
-                    accessibilityLabel={q.text} />
+                    accessibilityLabel={q.text}
+                    onFocus={() => { typingNotes.current = true; toEnd(); }} onBlur={() => { typingNotes.current = false; }}
+                    onContentSizeChange={() => { if (typingNotes.current) toEnd(); }} />
                 ) : (
                   <View style={s.opts}>
                     {q.options!.map((o) => {

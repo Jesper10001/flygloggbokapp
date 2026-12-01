@@ -18,6 +18,7 @@ export interface ScanCallLog {
   images: number;
   ok: boolean;
   error?: string;
+  response?: string;         // Claudes svar (ringkontrollen), kapat
   at: number;
 }
 

@@ -26,6 +26,7 @@ export const CELL_CHECK_TOOL = 'locate_cells';                             // pr
 const MAX_TOKENS_CAP = 2000;                                                // proxyns tak för anropet
 const MAX_SIDE_PX = 900;                                                    // utsnittets längsta sida
 const PLANS_PER_CALL = 6;
+const CELLS_PER_CALL = 10;                                                  // så att svaret ryms i proxyns tak
 
 export type CheckStatus = 'ok' | 'moved' | 'found' | 'missing' | 'pending';
 export interface CellCheck {
@@ -121,22 +122,54 @@ export function visionCheck(grid: PageGrid, words: VisionBox[], t: CheckTarget, 
   return cands.length === 1 ? { status: 'moved', rect: cands[0].rect, row: cands[0].row, by: 'vision' } : null;
 }
 
-export interface CropPlan { col: number; cols: number[]; rect: Rect }
+// col = den första kolumnen med celler att leta upp; targets = alla sådana i utsnittet (grid.columns-index).
+export interface CropPlan { col: number; cols: number[]; rect: Rect; targets: number[] }
 
 /** Utsnittet för en kolumn: kolumnen och två grannar på varje sida (samma sida), rubriken till Total this page. */
 export function cropFor(grid: PageGrid, colIndex: number): CropPlan | null {
-  const col = grid.columns[colIndex];
-  if (!col) return null;
-  const side = sideColumns(grid, col);
-  const k = side.indexOf(col);
-  if (k < 0) return null;
-  const picked = side.slice(Math.max(0, k - 2), Math.min(side.length, k + 3));
+  return cropForColumns(grid, [colIndex]);
+}
+
+/**
+ * Ett utsnitt för flera närliggande kolumner (samma sida av uppslaget): från två kolumner före den första till två
+ * efter den sista. Färre bilder än en per kolumn (rapporten 2026-12-01: Date, Type och Registration överlappade).
+ */
+export function cropForColumns(grid: PageGrid, colIndices: number[]): CropPlan | null {
+  const cols = colIndices.map((i) => grid.columns[i]).filter(Boolean);
+  if (!cols.length) return null;
+  const side = sideColumns(grid, cols[0]);
+  const ks = cols.map((c) => side.indexOf(c)).filter((k) => k >= 0);
+  if (!ks.length) return null;
+  const kmin = Math.min(...ks), kmax = Math.max(...ks);
+  const picked = side.slice(Math.max(0, kmin - 2), Math.min(side.length, kmax + 3));
+  const col = side[kmin];
   const xc = (col.left + col.right) / 2, rh = rowHeight(grid);
   const first = rowBand(grid, 1, xc), last = rowBand(grid, grid.rowsPerPage, xc);
   const x0 = clamp01(picked[0].left - 0.006), x1 = clamp01(picked[picked.length - 1].right + 0.006);
   const y0 = clamp01(first.y - rh * 2.4), y1 = clamp01(last.y + last.h + rh * 1.4);
   if (x1 - x0 < 0.01 || y1 - y0 < 0.05) return null;
-  return { col: colIndex, cols: picked.map((c) => grid.columns.indexOf(c)), rect: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } };
+  const targets = [...new Set(colIndices)].sort((a, b) => grid.columns[a].left - grid.columns[b].left);
+  return { col: targets[0], cols: picked.map((c) => grid.columns.indexOf(c)), rect: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, targets };
+}
+
+/** Kolumnerna med celler att leta upp, grupperade per sida: högst tre kolumner mellan första och sista i en grupp. */
+export function clusterColumns(grid: PageGrid, colIndices: number[]): number[][] {
+  const spine = grid.spine ?? 0.5;
+  const out: number[][] = [];
+  for (const left of [true, false]) {
+    const list = [...new Set(colIndices)].filter((i) => grid.columns[i] && ((grid.columns[i].left + grid.columns[i].right) / 2 < spine) === left)
+      .sort((a, b) => grid.columns[a].left - grid.columns[b].left);
+    if (!list.length) continue;
+    const side = sideColumns(grid, grid.columns[list[0]]);
+    const k = (i: number) => side.indexOf(grid.columns[i]);
+    let cur: number[] = [];
+    for (const i of list) {
+      if (cur.length && k(i) - k(cur[0]) > 3) { out.push(cur); cur = []; }
+      cur.push(i);
+    }
+    if (cur.length) out.push(cur);
+  }
+  return out;
 }
 
 /**
@@ -145,11 +178,16 @@ export function cropFor(grid: PageGrid, colIndex: number): CropPlan | null {
  */
 export function placeAnswer(
   grid: PageGrid, plan: CropPlan, box: { left?: number; top?: number; right?: number; bottom?: number } | undefined, row: number,
+  imgPx?: { w: number; h: number },   // utsnittets storlek i pixlar: Claude anger ibland rutan i pixlar
 ): { rect: Rect; row: number } | null {
   if (!box) return null;
   let l = Number(box.left), t = Number(box.top), r = Number(box.right), b = Number(box.bottom);
   if (![l, t, r, b].every(Number.isFinite)) return null;
   if ([l, t, r, b].every((n) => n <= 1.5)) { l *= 100; t *= 100; r *= 100; b *= 100; }   // bråk → procent
+  else if (imgPx && imgPx.w > 0 && imgPx.h > 0 && (r > 102 || b > 102) && r <= imgPx.w * 1.02 && b <= imgPx.h * 1.02) {
+    // Pixlar (rapporten 2026-12-01: alla fyra svar kastades) → procent av utsnittet.
+    l = (l / imgPx.w) * 100; r = (r / imgPx.w) * 100; t = (t / imgPx.h) * 100; b = (b / imgPx.h) * 100;
+  }
   if (r - l < 0.5 || b - t < 0.5 || l < -2 || t < -2 || r > 102 || b > 102) return null;
   const R = plan.rect;
   const box01 = { x: R.x + (l / 100) * R.w, y: R.y + (t / 100) * R.h, w: ((r - l) / 100) * R.w, h: ((b - t) / 100) * R.h };
@@ -191,7 +229,7 @@ For each requested cell:
    If the value we read is clearly on another row, say which row it is really on.
 
 Return the box of the whole printed cell (from its left line to its right line, from its top line to its bottom line)
-in percent of that image (0-100, measured from the image's top-left corner), the row you counted, the column header,
+in percent of that image (0-100, never pixels, measured from the image's top-left corner), the row you counted, the column header,
 and exactly what is written in the cell ('' if it is empty). If you cannot find the cell with confidence, set found
 to false. Never guess.`;
 
@@ -226,20 +264,22 @@ export function planText(
   labelOf: (field: string | null, label: string) => string, show: (field: string, v: unknown) => string,
 ): string {
   const labels = plan.cols.map((i) => labelOf(grid.columns[i].field, grid.columns[i].label));
-  const pos = plan.cols.indexOf(plan.col) + 1;
-  const f = grid.columns[plan.col].field;
-  const reading = f
-    ? Array.from({ length: grid.rowsPerPage }, (_, k) => {
+  const posOf = (ci: number) => plan.cols.indexOf(ci) + 1;
+  const readings = (plan.targets ?? [plan.col]).map((ci) => {
+    const f = grid.columns[ci]?.field;
+    if (!f) return '';
+    const reading = Array.from({ length: grid.rowsPerPage }, (_, k) => {
       const pr = pageRows.find((p) => p.rowIndex === k + 1);
       const v = pr ? show(f, pr.values[f]) : '';
       return `${k + 1}: ${v || '-'}`;
-    }).join(' · ')
-    : '';
+    }).join(' · ');
+    return `Our reading of column ${posOf(ci)} (${labels[posOf(ci) - 1]}), row by row: ${reading}`;
+  });
   return [
     `Image ${n}: columns from left to right: ${labels.map((l, i) => `${i + 1} ${l}`).join(' | ')}.`,
-    reading ? `Our reading of column ${pos} (${labels[pos - 1]}), row by row: ${reading}` : '',
+    ...readings.filter(Boolean),
     'Find:',
-    ...cells.map(({ id, t }) => `- ${id}: column ${pos} (${labels[pos - 1]}), row ${t.rowIndex}. We read "${show(t.field, t.value) || 'nothing'}".`),
+    ...cells.map(({ id, t }) => `- ${id}: column ${posOf(t.col)} (${labels[posOf(t.col) - 1]}), row ${t.rowIndex}. We read "${show(t.field, t.value) || 'nothing'}".`),
   ].filter(Boolean).join('\n');
 }
 
@@ -254,11 +294,18 @@ export async function locateCells(
 ): Promise<Record<string, CellCheck>> {
   const byCol = new Map<number, CheckTarget[]>();
   for (const t of targets) byCol.set(t.col, [...(byCol.get(t.col) ?? []), t]);
-  const plans = [...byCol.keys()].map((c) => cropFor(grid, c)).filter((p): p is CropPlan => !!p);
+  const plans = clusterColumns(grid, [...byCol.keys()]).map((g) => cropForColumns(grid, g)).filter((p): p is CropPlan => !!p);
+  const cellsOf = (plan: CropPlan) => plan.targets.flatMap((c) => byCol.get(c) ?? []);
+  // Partier: högst sex utsnitt och tio celler per anrop.
+  const batches: CropPlan[][] = [];
+  for (const plan of plans) {
+    const last = batches[batches.length - 1];
+    if (last && last.length < PLANS_PER_CALL && last.reduce((a, pl) => a + cellsOf(pl).length, 0) + cellsOf(plan).length <= CELLS_PER_CALL) last.push(plan);
+    else batches.push([plan]);
+  }
   const out: Record<string, CellCheck> = {};
-  for (let i = 0; i < plans.length; i += PLANS_PER_CALL) {
-    const batch = plans.slice(i, i + PLANS_PER_CALL);
-    const ids = new Map<string, { t: CheckTarget; plan: CropPlan }>();
+  for (const batch of batches) {
+    const ids = new Map<string, { t: CheckTarget; plan: CropPlan; px: { w: number; h: number } }>();
     const content: any[] = [];
     let n = 0;
     for (const plan of batch) {
@@ -272,23 +319,24 @@ export async function locateCells(
       ], { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG, base64: true });
       if (!img.base64) continue;
       n++;
-      const cells = (byCol.get(plan.col) ?? []).map((t) => {
+      const px = { w: img.width, h: img.height };
+      const cells = cellsOf(plan).map((t) => {
         const id = `c${ids.size + 1}`;
-        ids.set(id, { t, plan });
+        ids.set(id, { t, plan, px });
         return { id, t };
       });
       content.push({ type: 'text', text: planText(grid, plan, n, cells, pageRows, labelOf, show) });
       content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: img.base64 } });
     }
     if (!ids.size) continue;
-    const maxTokens = Math.min(MAX_TOKENS_CAP, 300 + 110 * ids.size);
+    const maxTokens = Math.min(MAX_TOKENS_CAP, 300 + 160 * ids.size);
     // Dev scan logbook (services/scanDebug.ts): anropet loggas med texten, tid och tokens.
     const t0 = Date.now();
     let usage: { inputTokens: number; outputTokens: number } | null = null;
-    const log = (ok: boolean, error?: string) => {
+    const log = (ok: boolean, error?: string, response?: string) => {
       if (!scanDebugActive()) return;
       const imgs = content.filter((c) => c.type === 'image');
-      logScanCall({
+      logScanCall({ response,
         kind: 'cell_check', page, model: MODEL, ms: Date.now() - t0, inputTokens: usage?.inputTokens, outputTokens: usage?.outputTokens,
         maxTokens, systemChars: SYSTEM.length, systemHash: shortHash(SYSTEM),
         userText: content.filter((c) => c.type === 'text').map((c) => c.text).join('\n\n'),
@@ -308,7 +356,7 @@ export async function locateCells(
         consentPrompt: false,
         onUsage: (u) => { usage = u; },
       });
-      log(true);
+      log(true, undefined, JSON.stringify(res ?? null).slice(0, 4000));
     } catch (e: any) {
       log(false, String(e?.message ?? e));
       throw e;
@@ -317,7 +365,7 @@ export async function locateCells(
       const hit = ids.get(String(c?.id ?? ''));
       if (!hit) continue;
       const key = `${hit.t.rowKey}|${hit.t.field}`;
-      const placed = c.found ? placeAnswer(grid, hit.plan, c.box, Number(c.row)) : null;
+      const placed = c.found ? placeAnswer(grid, hit.plan, c.box, Number(c.row), hit.px) : null;
       out[key] = placed
         ? { status: 'found', rect: placed.rect, row: placed.row, written: typeof c.written === 'string' ? c.written.trim() : undefined, by: 'claude' }
         : { status: 'missing', rect: null, row: hit.t.rowIndex, by: 'claude' };

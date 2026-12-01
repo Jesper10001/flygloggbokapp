@@ -46,7 +46,8 @@ const r3 = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? Math.r
 const rect = (r: any) => (r && typeof r === 'object' ? [r3(r.x), r3(r.y), r3(r.w), r3(r.h)] : null);
 const j = (v: unknown) => JSON.stringify(v);
 const pageNo = (pg: any, i: number) => (pg?.pageNumbers?.left ? `p. ${pg.pageNumbers.left}–${pg.pageNumbers.right ?? pg.pageNumbers.left + 1}` : `spread ${i + 1}`);
-const NOISE = new Set(['field_issues', 'ditto', 'needs_review', 'review_reason', 'remarks_suggestion', 'time_mismatch', 'timeOptions', 'capped']);
+// Fält som appen fyller i själv (vfr, flight_rules) är inga ändringar användaren gjort.
+const NOISE = new Set(['field_issues', 'ditto', 'needs_review', 'review_reason', 'remarks_suggestion', 'time_mismatch', 'timeOptions', 'capped', 'vfr', 'flight_rules']);
 
 /** Fälten som ändrats från Claudes läsning till det användaren lämnade. */
 export function rowChanges(original: Record<string, any>, data: Record<string, any>): string[] {
@@ -152,6 +153,7 @@ export function buildDevScanReport(inp: DevReportInput): string {
     tin += c.inputTokens ?? 0; tout += c.outputTokens ?? 0;
     push(`${n + 1}. ${c.kind}${c.page != null ? ` s${c.page + 1}` : ''} · ${c.model} · ${(c.ms / 1000).toFixed(1)} s · in ${c.inputTokens ?? '?'} / out ${c.outputTokens ?? '?'} tok (max ${c.maxTokens}) · ${c.images} image(s) ${c.imageKB} KB · system ${c.systemChars} chars #${c.systemHash} · ${c.ok ? 'ok' : `FAILED ${c.error ?? ''}`}`);
     push(`   user text: ${j(c.userText)}`);
+    if (c.response) push(`   answer: ${c.response}`);
   });
   push(`tokens: in ${tin} · out ${tout} · ≈ ${Math.round((tin + tout) / 200)} coins`);
 

@@ -218,7 +218,8 @@ KOLUMNSTRUKTUR I EASA-LOGGBOK (vanlig ordning vänster→höger):
 3. Ankomstplats (ICAO) + tid
 4. Luftfartyg — TYP + MODELL (i samma kolumn, t.ex. "Bell 206 B3", "C172SP")
    Returnera aircraft_type = ICAO-koden (B206), aircraft_model = modellvarianten (B3)
-5. Luftfartyg — REGISTRATION (t.ex. SE-KXY, OY-ABC, G-ABCD, LN-XYZ, OH-ABC)
+5. Luftfartyg — REGISTRATION (t.ex. SE-KXY, OY-ABC, G-ABCD, LN-XYZ, OH-ABC). Skrivs ofta utan landsprefix
+   (t.ex. KIL029, KXY): returnera den som den står och flagga INTE att ett prefix saknas.
 6. Pilotuppgift: PIC / Co-pilot / Dual / Instructor (separata kolumner — läs POSITION, inte värde)
 7. Flygtider: Total / Natt / IFR
 8. Landningar: Dag / Natt
