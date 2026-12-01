@@ -17,6 +17,7 @@ import { getFlightCount } from '../db/flights';
 import { useLogbookReceiveStore, receiveLogbook, type ReceiveSummary } from '../services/logbookShare';
 import { summarize, longDate, hoursText } from '../services/logbookPackage';
 import { beginLogbookTour } from '../services/logbookTour';
+import { clearIntroTourPending } from '../store/tourStore';
 
 export default function LogbookReceiveScreen() {
   const router = useRouter();
@@ -40,6 +41,8 @@ export default function LogbookReceiveScreen() {
       const r = await receiveLogbook(pkg, (done, total) => setBusy({ done, total }));
       await Promise.all([loadFlights(), loadStats()]).catch(() => {});
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      // Rundturen genom den nya loggboken ersätter Blades introduction efter onboardingen.
+      clearIntroTourPending().catch(() => {});
       setResult(r);
     } catch (e: any) {
       setError(e?.message ? `Something went wrong: ${e.message}` : 'Something went wrong. Try again.');

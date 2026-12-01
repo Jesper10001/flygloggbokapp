@@ -93,10 +93,11 @@ export function summarize(pkg: LogbookPackage): PackageSummary {
   };
 }
 
-/** Filnamnet (utan sökväg): "Blades logbook - Anna Berg.json". */
+/** Filnamnet (utan sökväg): "Blades logbook - Anna Berg.bladeslogbook" — filtypen som öppnar Blades (app.json). */
+export const LOGBOOK_FILE_EXT = 'bladeslogbook';
 export function packageFileName(title: string): string {
   const safe = String(title ?? '').replace(/[^\p{L}\p{N} .'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 60);
-  return `Blades logbook${safe ? ` - ${safe}` : ''}.json`;
+  return `Blades logbook${safe ? ` - ${safe}` : ''}.${LOGBOOK_FILE_EXT}`;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

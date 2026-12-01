@@ -1,5 +1,6 @@
 import { refreshDevUser } from '../services/devUser';
 import { hydrateDevShare } from '../store/devShareStore';
+import { isFileUrl, savePendingOpenFile, openFileRoute } from '../services/openFile';
 import { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, Linking, ActivityIndicator, AppState, Image, Alert, Platform } from 'react-native';
 import { Stack, useRouter, usePathname } from 'expo-router';
@@ -226,9 +227,18 @@ export default function RootLayout() {
         // navigeringen nedan ersätter länkens skärm, så den öppnas igen ovanpå dashboarden. När appen redan är igång
         // sköter expo-router länken själv. Gäller även Android-filen (crew), 2026-12-01.
         const openSharedFromLaunch = async () => {
-          if (!onboarded) return;
           const first = await Linking.getInitialURL().catch(() => null);
-          const m = first && /^blades:\/\/\/?shared-flight\b/i.test(first) ? first.match(/[?&]d=([^&#]+)/) : null;
+          // En fil som öppnats i Blades (Meddelanden, AirDrop, Filer, services/openFile.ts): öppnas ovanpå startsidan,
+          // eller sparas tills onboardingen är klar.
+          if (first && isFileUrl(first)) {
+            if (!onboarded) { await savePendingOpenFile(first); return; }
+            setTimeout(() => router.push(openFileRoute(first) as any), 400);
+            return;
+          }
+          if (!onboarded) return;
+          // Appens egen länk eller webblänken https://blades-app.com/f#d=… (universal link, bygge 20/21).
+          const share = !!first && (/^blades:\/\/\/?shared-flight\b/i.test(first) || /^https?:\/\/(www\.)?blades-app\.com\/f\b/i.test(first));
+          const m = share ? first!.match(/[?&#]d=([^&#]+)/) : null;
           if (m) setTimeout(() => router.push(`/shared-flight?d=${m[1]}` as any), 400);
         };
         // Wait for layout to mount before navigating
@@ -373,6 +383,7 @@ export default function RootLayout() {
         {/* Genomskinlig: i pilotläget visas inget här, Log flight öppnas direkt över skärmen man var på. */}
         <Stack.Screen name="shared-flight" options={{ headerShown: false, presentation: 'transparentModal', animation: 'fade' }} />
         <Stack.Screen name="logbook-receive" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="open-file" options={{ headerShown: false, presentation: 'transparentModal', animation: 'fade' }} />
         {/* Helskärmarna börjar stående och vrids av FullscreenShell när in-toningen är klar (setOptions), så att
             Insights bakom aldrig roterar under toningen. */}
         <Stack.Screen name="projections-full" options={{ headerShown: false, animation: 'fade', animationDuration: 220, gestureEnabled: false, orientation: 'portrait_up' }} />

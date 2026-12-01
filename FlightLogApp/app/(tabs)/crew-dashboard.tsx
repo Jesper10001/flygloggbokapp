@@ -3,6 +3,7 @@
 // crew-tid), senaste flygningarna som karusell och Log flight-raden: 9-line · Log flight · Logbook.
 // Blades introduction (2026-11-28): frågan visas här efter onboarding; ljuspunkterna dash-stats, dash-9line och dash-log.
 // Under rundturen med tom loggbok visas DEMO-passen (hooks/useCrewData) och deras Flight load.
+import { takePendingOpenFile, openFileRoute } from '../../services/openFile';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, RefreshControl, Animated, Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -92,7 +93,10 @@ export default function CrewDashboardScreen() {
   const tabSpace = useTabBarSpace();
   const scrollRef = useRef<ScrollView>(null);
   // Blades introduction: frågan efter onboarding visas när dashboarden får fokus (rensas först när den besvarats).
-  useFocusEffect(useCallback(() => { maybeStartIntroTour('crew'); }, []));
+  // En fil som öppnades i Blades före onboardingen (services/openFile.ts) öppnas först; rundturen väntar då.
+  useFocusEffect(useCallback(() => {
+    takePendingOpenFile().then((u) => { if (u) router.push(openFileRoute(u) as any); else maybeStartIntroTour('crew'); }).catch(() => maybeStartIntroTour('crew'));
+  }, []));
   // Rundturen: WORKLOAD-panelen högst upp; 9-line- och Log flight-raden rullas fram (raden ligger i en egen behållare,
   // så dess läge = behållarens + radens).
   useTourScrollTo('dash-stats', scrollRef, 100000);

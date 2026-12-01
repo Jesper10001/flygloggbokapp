@@ -2,7 +2,7 @@
   "expo": {
     "name": "Blades",
     "slug": "blades-joint-logbook",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "runtimeVersion": {
       "policy": "fingerprint"
     },
@@ -41,8 +41,64 @@
             "NSUbiquitousContainerSupportedFolderLevels": "Any"
           }
         },
-        "NSPhotoLibraryAddUsageDescription": "Blades saves images you choose to keep, such as flight share cards, to your photo library."
-      }
+        "NSPhotoLibraryAddUsageDescription": "Blades saves images you choose to keep, such as flight share cards, to your photo library.",
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "Blades flight",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Owner",
+            "LSItemContentTypes": [
+              "com.blades.jointlogbook.flight"
+            ]
+          },
+          {
+            "CFBundleTypeName": "Blades logbook",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Owner",
+            "LSItemContentTypes": [
+              "com.blades.jointlogbook.logbook"
+            ]
+          }
+        ],
+        "UTExportedTypeDeclarations": [
+          {
+            "UTTypeIdentifier": "com.blades.jointlogbook.flight",
+            "UTTypeDescription": "Blades flight",
+            "UTTypeConformsTo": [
+              "public.data",
+              "public.content"
+            ],
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "bladesflight"
+              ],
+              "public.mime-type": [
+                "application/x-blades-flight"
+              ]
+            }
+          },
+          {
+            "UTTypeIdentifier": "com.blades.jointlogbook.logbook",
+            "UTTypeDescription": "Blades logbook",
+            "UTTypeConformsTo": [
+              "public.data",
+              "public.content"
+            ],
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "bladeslogbook"
+              ],
+              "public.mime-type": [
+                "application/x-blades-logbook"
+              ]
+            }
+          }
+        ],
+        "LSSupportsOpeningDocumentsInPlace": false
+      },
+      "associatedDomains": [
+        "applinks:blades-app.com"
+      ]
     },
     "android": {
       "adaptiveIcon": {

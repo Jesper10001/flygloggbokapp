@@ -13,3 +13,9 @@ https://:project.pages.dev/*
   X-Robots-Tag: noindex
 https://:version.:project.pages.dev/*
   X-Robots-Tag: noindex
+
+# Universal links (2026-12-01): Apple reads this file to let blades-app.com/f open the Blades app directly.
+# It has no file extension, so the type is set here; it must be served as JSON without a redirect.
+/.well-known/apple-app-site-association
+  Content-Type: application/json
+  Cache-Control: public, max-age=3600

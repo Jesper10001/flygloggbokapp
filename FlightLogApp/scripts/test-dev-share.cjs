@@ -44,7 +44,7 @@ ok('trasiga rader hoppas över', P.parseLogbookPackage(JSON.stringify({ ...pkg, 
 const S = P.summarize(back);
 ok('sammanfattningen: strukna rader räknas inte', S.flights === 2 && S.hours === 4.2 && S.first === '2025-01-27' && S.last === '2025-02-03', JSON.stringify(S));
 ok('flygplanstyper och flygplatser (ZZZZ räknas inte)', S.types.length === 2 && S.types[0].type === 'AS32' && S.airports === 2 && S.topAirport.code === 'ESNZ' && S.spreads === 1);
-ok('filnamnet', P.packageFileName('Anna Berg') === 'Blades logbook - Anna Berg.json' && P.packageFileName('a/b:c') === 'Blades logbook - abc.json');
+ok('filnamnet (filtypen som öppnar Blades)', P.packageFileName('Anna Berg') === 'Blades logbook - Anna Berg.bladeslogbook' && P.packageFileName('a/b:c') === 'Blades logbook - abc.bladeslogbook');
 
 console.log('3. Skanna till filen (dev)');
 const rv = read('app/flight/scan-review.tsx');

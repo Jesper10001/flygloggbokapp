@@ -1,0 +1,16 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "8KLT4DPJ55.com.blades.jointlogbook",
+        "appIDs": ["8KLT4DPJ55.com.blades.jointlogbook"],
+        "paths": ["/f", "/f/*"],
+        "components": [
+          { "/": "/f", "comment": "A shared flight: https://blades-app.com/f#d=..." },
+          { "/": "/f/*" }
+        ]
+      }
+    ]
+  }
+}

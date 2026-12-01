@@ -1,3 +1,4 @@
+import { takePendingOpenFile, openFileRoute } from '../../services/openFile';
 import { useAcarsScanStart } from '../../components/AcarsScanChooser';
 import { useEffect, useState, useMemo, useRef, useCallback, Fragment } from 'react';
 import {
@@ -701,7 +702,10 @@ export default function DashboardScreen() {
 
   // Blades introduction — starta den guidade rundturen automatiskt EN gång efter onboarding
   // (flaggan sätts där). maybeStartIntroTour rensar flaggan och no-op:ar annars.
-  useFocusEffect(useCallback(() => { maybeStartIntroTour('pilot'); }, []));
+  // En fil som öppnades i Blades före onboardingen (services/openFile.ts) öppnas först; rundturen väntar då.
+  useFocusEffect(useCallback(() => {
+    takePendingOpenFile().then((u) => { if (u) router.push(openFileRoute(u) as any); else maybeStartIntroTour('pilot'); }).catch(() => maybeStartIntroTour('pilot'));
+  }, []));
 
   // Blades introduction — global map-steget styr globen härifrån.
   const tabSpace = useTabBarSpace(); // flytande glas-flikrad täcker botten
