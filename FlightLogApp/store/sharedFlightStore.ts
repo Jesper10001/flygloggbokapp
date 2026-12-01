@@ -4,7 +4,13 @@
 //  - prepared: färdigt för Log flight (/flight/add?shared=1), som tar det en gång. Skärmen Shared flight visas
 //    inte längre för en läsbar flygning i pilotläget: den förbereder i bakgrunden och öppnar Log flight direkt.
 import { create } from 'zustand';
-import type { SharedPayload, OwnRole, AircraftMatch } from '../services/flightShare';
+import type { SharedPayload, OwnRole, AircraftMatch, CrewShareValues } from '../services/flightShare';
+
+/** Färdigt för crew-loggbokens Log flight (/crew-flight/add?shared=1), 2026-12-01. */
+export interface PreparedCrewFlight {
+  fromName: string;
+  values: CrewShareValues;
+}
 
 export interface PreparedSharedFlight {
   fromName: string;
@@ -22,6 +28,8 @@ export interface PreparedSharedFlight {
 interface State {
   pending: SharedPayload | null;
   prepared: PreparedSharedFlight | null;
+  crewPrepared: PreparedCrewFlight | null;
+  setCrewPrepared: (p: PreparedCrewFlight | null) => void;
   setPending: (p: SharedPayload | null) => void;
   setPrepared: (p: PreparedSharedFlight) => void;
   takePrepared: () => PreparedSharedFlight | null;
@@ -30,6 +38,8 @@ interface State {
 export const useSharedFlightStore = create<State>((set, get) => ({
   pending: null,
   prepared: null,
+  crewPrepared: null,
+  setCrewPrepared: (crewPrepared) => set({ crewPrepared }),
   setPending: (pending) => set({ pending }),
   setPrepared: (prepared) => set({ prepared }),
   takePrepared: () => { const p = get().prepared; if (p) set({ prepared: null }); return p; },

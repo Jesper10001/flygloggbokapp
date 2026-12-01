@@ -2,6 +2,14 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 281,
+      "date": "2026-12-01",
+      "notes": [
+        "New: Share a flight from your pilot logbook with your crew. They get it in the crew logbook with the date, aircraft, route, flight time to the nearest 5 minutes, night, NVG, landings and the crew.",
+        "Improved: Shared flights are sent as a normal link that works in Messages, WhatsApp and email, on iPhone and Android."
+      ]
+    },
+    {
       "id": 280,
       "date": "2026-11-30",
       "notes": [

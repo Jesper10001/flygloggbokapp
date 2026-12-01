@@ -29,7 +29,9 @@ const p = S.buildSharePayload(flight, alex);
 ok(p.f.total_time === 1.3333 && p.f.landings_day === 1 && p.f.app_3d === 1, 'tider, landningar och inflygningar följer med');
 ok(!('photo_uri' in p.f) && !('book_id' in p.f) && !('id' in p.f) && !('pilot_flying' in p.f), 'foto, bok, id och pilot flying skickas inte');
 const link = S.toShareLink(p);
-ok(link.startsWith('blades://shared-flight?d=') && link.length < 1200, `länken är kort nog (${link.length} tecken)`);
+ok(link.startsWith('https://blades-app.com/f#d=') && link.length < 1300, `webblänken är kort nog (${link.length} tecken)`);
+ok(S.toAppLink(p).startsWith('blades://shared-flight?d=') && S.toAppLink(p).split('d=')[1] === link.split('#d=')[1], 'appens länk bär samma data som webblänken');
+ok(/^[A-Za-z0-9_-]+$/.test(link.split('#d=')[1]), 'datadelen är ren base64url (webbsidan släpper bara igenom sådan)');
 const viaLink = S.decodeSharedFlight(link);
 ok(viaLink.ok && JSON.stringify(viaLink.payload) === JSON.stringify(p), 'länken läses tillbaka exakt');
 const viaFile = S.decodeSharedFlight(S.toShareFileText(p));
@@ -116,6 +118,30 @@ ok(e.f.night === 1 && e.f.landings_day === 0 && e.f.takeoffs_day === 99 && e.f.d
 ok(e.f.aircraft_type.length === 24 && e.f.remarks === 'ab\nc' && e.f.second_pilot_role === '' && !('injected' in e.f), 'text kapad, styrtecken borta, okända fält borta');
 ok(e.f.extra_pilots === '[{"role":"PIC","name":"Z"}]', 'fler piloter städade');
 ok(S.canShareFlight(flight) && !S.canShareFlight({ flight_type: 'sim', total_time: 2 }) && !S.canShareFlight({ flight_type: 'summary', total_time: 9 }), 'sim och summarader delas inte');
+
+console.log('Crew-loggboken (2026-12-01): tider till närmaste 5 min, besättningen, mottagaren själv borta');
+ok(S.decodeSharedFlight(S.toAppLink(p)).ok && S.decodeSharedFlight(link).ok, 'både appens länk och webblänken läses');
+ok(p.f.second_pilot === 'Sam Berg', 'second pilot följer med i paketet');
+ok(S.round5Min(1 + 37 / 60) === 95 && S.round5Min(1 + 38 / 60) === 100 && S.round5Min(1 / 60, true) === 5 && S.round5Min(0, true) === 0 && S.round5Min(2 / 60) === 0, 'avrundning: 1:37 → 1:35, 1:38 → 1:40, minst 5 min för en flygning');
+const crewFlight = { ...flight, aircraft_type: 'UH-60M', registration: '161299', dep_place: 'ESSD', arr_place: 'ESKN', dep_place_raw: 'ESSD', arr_place_raw: 'ESKN',
+  total_time: 1 + 37 / 60, night: 0.7, nvg: 0.7, landings_day: 2, landings_night: 1, second_pilot: 'Sam Lind', second_pilot_role: 'COP',
+  extra_pilots: '[{"role":"PICUS","name":"Robin Ek"}]',
+  remarks: 'Exercise north\nSIC: Sam Lind, PICUS: Robin Ek\nWinch operator: Kim Holm, Crew chief: Jo Falk, Rescue swimmer: Mia Ström' };
+const cp = S.decodeSharedFlight(S.toShareLink(S.buildSharePayload(crewFlight, { name: 'Alex Berg', initials: 'AB' }))).payload;
+const cv = S.toCrewValues(cp, { name: 'Mia Ström', callsign: 'MIA' });
+ok(cv.date === '2026-10-29' && cv.type === 'UH-60M' && cv.reg === '161299' && cv.dep === 'ESSD' && cv.arr === 'ESKN', 'datum, typ, registrering, avgång och ankomst');
+ok(cv.min === 95 && cv.nightMin === 40 && cv.nvgMin === 40, `flygtid 1:35, natt och NVG 0:40 (${cv.min}/${cv.nightMin}/${cv.nvgMin})`);
+ok(cv.ld_day === 2 && cv.ld_night === 1, 'landningar dag 2, mörker 1');
+const crewStr = cv.crew.map((c) => `${c.seat}:${c.name}`).join(', ');
+ok(crewStr === 'PIC:Alex Berg, SIC:Sam Lind, SIC:Robin Ek, HOIST:Kim Holm, MS:Jo Falk', 'besättningen: ' + crewStr);
+ok(!cv.crew.some((c) => c.name === 'Mia Ström'), 'mottagaren själv (namnet) tas bort');
+ok(!S.toCrewValues(cp, { name: '', callsign: 'kim holm' }).crew.some((c) => c.name === 'Kim Holm'), 'mottagaren själv (callsign, oavsett skiftläge) tas bort');
+const longNight = S.toCrewValues({ ...cp, f: { ...cp.f, total_time: 0.5, night: 0.9 } }, { name: '', callsign: '' });
+ok(longNight.min === 30 && longNight.nightMin === 30, 'natt aldrig längre än flygtiden');
+const coSender = S.toCrewValues({ ...cp, f: { ...cp.f, pic: 0, co_pilot: cp.f.total_time, second_pilot_role: '' } }, { name: '', callsign: '' });
+ok(coSender.crew[0].seat === 'SIC' && coSender.crew[1].seat === 'PIC', 'avsändaren som SIC → second pilot blir PIC');
+ok(S.cabinCrewFromRemarks('Note: bring water\nHEMS operator: Lo Berg, Loadmaster: Ann Ek').map((c) => c.seat + ':' + c.name).join('|') === 'MED:Lo Berg|:Ann Ek', 'cabin crew: HEMS → MED, Loadmaster utan roll, fritext rörs inte');
+ok(S.crewDuplicate(cv, [{ date: '2026-10-29', dep_place: 'essd', arr_place: 'ESKN', total_time: 1.5 }]) && !S.crewDuplicate(cv, [{ date: '2026-10-29', dep_place: 'ESSD', arr_place: 'ESKN', total_time: 2 }]), 'dubblett: samma datum och rutt, högst 10 min ifrån');
 
 console.log(fails === 0 ? '\n---- inga fel' : `\n---- ${fails} FEL`);
 process.exit(fails ? 1 : 0);

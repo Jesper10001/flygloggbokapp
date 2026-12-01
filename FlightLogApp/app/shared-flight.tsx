@@ -6,21 +6,48 @@
 //    (/flight/add?shared=1), som frågar efter flygplanet om det inte stämmer. Ingenting sparas här.
 //  - Drönarläget: sammanfattningen visas med en uppmaning att byta loggbok.
 //  - Går flygningen inte att läsa: skälet visas.
+// Crew (2026-12-01, design LBREGx24nzHniUyVGFsQWz): länken går via https://blades-app.com/f#d=… och sidan öppnar
+// blades://shared-flight. Mottagarens app väljer loggbok: Android-filen (bara crew) och den som bara har crew →
+// crew-loggbokens Log flight (/crew-flight/add?shared=1, toCrewValues: tider till närmaste 5 min, besättningen);
+// bara pilot → som förut; båda (pilot- och crew-flygningar, eller läget) → frågan "Add this flight to".
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, useRouter, useLocalSearchParams } from 'expo-router';
+import { Stack, useRouter, useLocalSearchParams, router as navRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/colors';
 import { FONT_SERIF, FONT_MONO } from '../components/logbook-page/tokens';
 import { useTimeFormat } from '../hooks/useTimeFormat';
-import { useAppModeStore } from '../store/appModeStore';
+import { useAppModeStore, homeRoute, type AppMode } from '../store/appModeStore';
 import { useSharedFlightStore } from '../store/sharedFlightStore';
-import { getFleetRegistrationTypes, getSecondPilotCounts, flightExists } from '../db/flights';
+import { useProfileStore, type SubRole } from '../store/profileStore';
+import { getFleetRegistrationTypes, getSecondPilotCounts, flightExists, getFlightCount, getSetting, setSetting } from '../db/flights';
+import { getCrewFlightCount } from '../db/crew';
+import { CREW_ONLY } from '../constants/crewOnly';
+import { getShareIdentity } from '../services/flightShareActions';
 import {
-  decodeSharedFlight, reverseRoles, toFormValues, matchAircraft, pickSecondPilotName,
+  decodeSharedFlight, reverseRoles, toFormValues, matchAircraft, pickSecondPilotName, toCrewValues,
   type DecodeResult, type FleetRow,
 } from '../services/flightShare';
+
+type Target = 'pilot' | 'crew' | 'ask' | 'drone';
+
+// Byt loggbok som crew-inställningarna gör: till pilot byts även profilen (den andra sparas i additional_profiles);
+// crew rör aldrig profilen.
+async function switchLogbook(target: 'manned' | 'crew'): Promise<void> {
+  if (target === 'manned') {
+    const cur = useProfileStore.getState().profile;
+    if (cur && cur.mainRole !== 'pilot-manned') {
+      let extra: { mainRole: string; subRole: string }[] = [];
+      try { extra = JSON.parse((await getSetting('additional_profiles')) || '[]'); } catch { extra = []; }
+      const saved = extra.find((p) => p.mainRole === 'pilot-manned');
+      const rest = extra.filter((p) => p.mainRole !== cur.mainRole && p.mainRole !== 'pilot-manned');
+      await setSetting('additional_profiles', JSON.stringify([...rest, { mainRole: cur.mainRole, subRole: cur.subRole }]));
+      await useProfileStore.getState().setProfile({ mainRole: 'pilot-manned', subRole: (saved?.subRole as SubRole) ?? 'fixed' });
+    }
+  }
+  await useAppModeStore.getState().setMode(target);
+}
 
 const PROBLEM: Record<string, string> = {
   empty: 'This doesn’t look like a flight shared from Blades.',
@@ -57,11 +84,27 @@ export default function SharedFlightScreen() {
 
   const [known, setKnown] = useState<string[]>([]);
   const [duplicate, setDuplicate] = useState(false);
-  const isDrone = mode === 'drone';
+  // Vilken loggbok flygningen ska till (räknas ut när den lästs).
+  const [target, setTarget] = useState<Target | null>(null);
+  useEffect(() => {
+    if (!payload) return;
+    let alive = true;
+    (async () => {
+      if (CREW_ONLY) { setTarget('crew'); return; }   // Android-filen: bara crew
+      const [pilotN, crewN] = await Promise.all([getFlightCount().catch(() => 0), getCrewFlightCount().catch(() => 0)]);
+      if (!alive) return;
+      const hasPilot = pilotN > 0 || mode === 'manned';
+      const hasCrew = crewN > 0 || mode === 'crew';
+      setTarget(hasPilot && hasCrew ? 'ask' : hasCrew ? 'crew' : mode === 'drone' ? 'drone' : 'pilot');
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payload]);
+  const isDrone = target === 'drone';
 
   // Drönarläget visar sammanfattningen: namn och dubblettvarning till den.
   useEffect(() => {
-    if (!payload || !isDrone) return;
+    if (!payload || !isDrone) return;   // isDrone = target 'drone'
     getSecondPilotCounts().then((rows) => setKnown(rows.map((r) => r.name))).catch(() => {});
     const f = payload.f;
     flightExists(f.date, f.dep_place, f.arr_place, f.dep_utc, f.arr_utc).then(setDuplicate).catch(() => {});
@@ -78,8 +121,17 @@ export default function SharedFlightScreen() {
   // Pilotläget: förbered och öppna Log flight direkt (en gång). Den här skärmen stängs först och Log flight
   // öppnas strax efter: två skärmbyten i samma ögonblick kan hänga sig.
   const started = useRef(false);
-  useEffect(() => {
-    if (!payload || !rev || isDrone || started.current) return;
+  // Efter ett loggboksbyte byggs flikarna om (key={mode}): dashboarden explicit, sedan Log flight.
+  const openAfter = (switchTo: AppMode | null, route: string) => {
+    close();
+    if (!switchTo) { setTimeout(() => navRouter.push(route as any), 380); return; }
+    switchLogbook(switchTo as 'manned' | 'crew').then(() => {
+      requestAnimationFrame(() => navRouter.replace(homeRoute(switchTo) as any));
+      setTimeout(() => navRouter.push(route as any), 650);
+    }).catch(() => {});
+  };
+  const goPilot = () => {
+    if (!payload || !rev || started.current) return;
     started.current = true;
     const f = payload.f;
     Promise.all([
@@ -108,11 +160,24 @@ export default function SharedFlightScreen() {
         duplicate: !!dup,
         aircraftAsk: needsAsk ? { who: sender ? sender.split(' ')[0] : 'The sender', match: m } : null,
       });
-      close();
-      setTimeout(() => router.push('/flight/add?shared=1' as any), 380);
+      openAfter(mode === 'manned' ? null : 'manned', '/flight/add?shared=1');
     });
+  };
+  // Crew: tider, landningar och besättning till crew-loggbokens Log flight (mottagaren själv tas bort ur listan).
+  const goCrew = () => {
+    if (!payload || started.current) return;
+    started.current = true;
+    getShareIdentity().catch(() => null).then((me) => {
+      const values = toCrewValues(payload, { name: me?.name ?? '', callsign: me?.callsign ?? '' });
+      useSharedFlightStore.getState().setCrewPrepared({ fromName: payload.from.name || payload.from.initials || '', values });
+      openAfter(mode === 'crew' || CREW_ONLY ? null : 'crew', '/crew-flight/add?shared=1');
+    });
+  };
+  useEffect(() => {
+    if (target === 'pilot') goPilot();
+    else if (target === 'crew') goCrew();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [payload, rev, isDrone]);
+  }, [target]);
 
   const header = (
     <View style={[st.head, { paddingTop: insets.top + 10 }]}>
@@ -145,7 +210,44 @@ export default function SharedFlightScreen() {
     );
   }
 
-  // Pilotläget: inget att visa, Log flight öppnas direkt (effekten ovan).
+  // Båda loggböckerna: frågan (en egen ruta i den genomskinliga skärmen, ingen native Modal ovanpå).
+  if (target === 'ask') {
+    const f0 = payload.f;
+    const first = senderName ? senderName.split(' ')[0] : 'the sender';
+    return (
+      <View style={st.askRoot}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={st.askCard} accessibilityViewIsModal>
+          <View style={{ alignItems: 'center', gap: 6, paddingHorizontal: 6 }}>
+            <Text style={[st.eyebrow, { color: Colors.primary }]}>SHARED FLIGHT</Text>
+            <Text style={st.askTitle}>Add this flight to</Text>
+            <Text style={st.askSub}>{`${f0.dep_place_raw || f0.dep_place} → ${f0.arr_place_raw || f0.arr_place}, ${prettyDate(f0.date)}${senderName ? `, from ${senderName}` : ''}`}</Text>
+          </View>
+          <TouchableOpacity style={[st.choice, st.choiceOn]} onPress={goCrew} activeOpacity={0.85} accessibilityRole="button">
+            <View style={st.choiceIcon}><Ionicons name="people-outline" size={21} color={Colors.primary} /></View>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={st.choiceTitle}>Crew logbook</Text>
+              <Text style={st.choiceSub}>{`As crew, with ${first} in the crew`}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#6E8FB0" />
+          </TouchableOpacity>
+          <TouchableOpacity style={st.choice} onPress={goPilot} activeOpacity={0.85} accessibilityRole="button">
+            <View style={st.choiceIcon}><Ionicons name="book-outline" size={20} color={Colors.primary} /></View>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={st.choiceTitle}>Pilot logbook</Text>
+              <Text style={st.choiceSub}>As second pilot, the roles turned around</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#6E8FB0" />
+          </TouchableOpacity>
+          <TouchableOpacity style={st.askCancel} onPress={close} accessibilityRole="button">
+            <Text style={st.askCancelText}>Cancel</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
+  // Pilot eller crew: inget att visa, Log flight öppnas direkt (effekten ovan). Medan valet räknas ut: likaså.
   if (!isDrone) return <View style={{ flex: 1 }} pointerEvents="none" />;
 
   const f = payload.f;
@@ -262,5 +364,18 @@ const st = StyleSheet.create({
   foot: { paddingHorizontal: 18, paddingTop: 10, gap: 8, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.07)' },
   footNote: { fontSize: 12.5, lineHeight: 17, color: '#9DB6CC', textAlign: 'center' },
   cta: { height: 54, borderRadius: 16, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
+  askRoot: { flex: 1, backgroundColor: 'rgba(3,8,16,0.62)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 22 },
+  askCard: { alignSelf: 'stretch', gap: 12, paddingTop: 22, paddingHorizontal: 18, paddingBottom: 12, borderRadius: 26,
+    backgroundColor: 'rgba(24,34,52,0.98)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
+  askTitle: { fontFamily: FONT_SERIF, fontSize: 22, fontWeight: '600', color: Colors.textPrimary, textAlign: 'center' },
+  askSub: { fontSize: 14, lineHeight: 20, color: '#B9CCDD', textAlign: 'center' },
+  choice: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 68, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 16,
+    borderWidth: 1, borderColor: 'rgba(127,168,200,0.25)', backgroundColor: 'rgba(15,30,58,0.55)' },
+  choiceOn: { borderWidth: 1.5, borderColor: Colors.primary, backgroundColor: Colors.primary + '14' },
+  choiceIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: Colors.primary + '1F', alignItems: 'center', justifyContent: 'center' },
+  choiceTitle: { fontSize: 16, fontWeight: '700', color: Colors.textPrimary },
+  choiceSub: { fontSize: 12.5, lineHeight: 17, color: '#8FB0CC' },
+  askCancel: { height: 44, alignItems: 'center', justifyContent: 'center' },
+  askCancelText: { fontSize: 14.5, fontWeight: '600', color: '#8FB0CC' },
   ctaText: { fontSize: 16.5, fontWeight: '700', color: Colors.textInverse },
 });

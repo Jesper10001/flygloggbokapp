@@ -51,6 +51,8 @@ import {
   type CrewFlight, type CrewFlightInput, type CrewMember,
 } from '../../db/crew';
 import { useCrewFlightStore } from '../../store/crewFlightStore';
+import { useSharedFlightStore } from '../../store/sharedFlightStore';
+import { crewDuplicate } from '../../services/flightShare';
 import { fmtHM } from '../../utils/crewStats';
 
 const MONO = 'JetBrainsMono';
@@ -159,8 +161,13 @@ function CenterStepper({ value, onChange, tint }: { value: number; onChange: (v:
 export default function CrewLogFlightScreen() {
   const router = useRouter();
   const topInset = useAndroidTopInset(); // Android: under statusraden
-  const params = useLocalSearchParams<{ id?: string }>();
+  const params = useLocalSearchParams<{ id?: string; shared?: string }>();
   const editId = params.id ? Number(params.id) : null;
+  // Delad flygning från en pilot (2026-12-01, app/shared-flight): datum, typ, registrering, plats, tider, landningar
+  // och besättningen fylls i; roll och säte som vid en ny flygning (senaste). Ingenting sparas förrän Save.
+  const [shared] = useState(() => (params.shared === '1' ? useSharedFlightStore.getState().crewPrepared : null));
+  const [sharedDup, setSharedDup] = useState(false);
+  useEffect(() => () => { if (shared) useSharedFlightStore.getState().setCrewPrepared(null); }, [shared]);
   const reload = useCrewFlightStore((s) => s.load);
   const sv = useCrewSv(); // momenten, sätena och dygnsdelarna på svenska när det är valt i crew-Settings
   const fleet = useCrewFlightStore((s) => s.aircraft);
@@ -203,6 +210,16 @@ export default function CrewLogFlightScreen() {
       if (editId) {
         const f = await getCrewFlight(editId);
         if (f) setForm(fromFlight(f));
+      } else if (shared) {
+        const v = shared.values;
+        setForm((p) => ({
+          ...p, date: v.date, type: v.type, reg: v.reg, dep: v.dep, arr: v.arr,
+          min: v.min, nightMin: v.nightMin, nvgMin: v.nvgMin,
+          ld: { ...p.ld, ld_day: v.ld_day, ld_night: v.ld_night },
+          crew: v.crew.length ? v.crew : p.crew,
+          role: all[0]?.role || p.role, seat: all[0]?.seat ?? p.seat,
+        }));
+        setSharedDup(crewDuplicate(v, all));
       } else if (all[0] && !useTourStore.getState().active) { // rundturens exempel väljer själv
         const last = all[0];
         setForm((p) => ({ ...p, type: last.aircraft_type, role: last.role || p.role, seat: last.seat }));
@@ -553,7 +570,13 @@ export default function CrewLogFlightScreen() {
         automaticallyAdjustKeyboardInsets scrollEnabled={!scrollLocked}
         onLayout={(e) => { scrollMetrics.current.viewH = e.nativeEvent.layout.height; }}
         onContentSizeChange={(_, h) => { scrollMetrics.current.contentH = h; }}>
-        {!editId && last ? (
+        {shared && sharedDup ? (
+          <View style={st.dupBar} accessibilityRole="alert">
+            <Ionicons name="copy-outline" size={16} color={Colors.warning} />
+            <Text style={st.dupText}>You may already have this flight: same date, route and flight time.</Text>
+          </View>
+        ) : null}
+        {!editId && !shared && last ? (
           <TouchableOpacity style={st.lastFlightBar} onPress={repeatLast} activeOpacity={0.7} accessibilityRole="button">
             <Ionicons name="repeat" size={14} color={Colors.primary} />
             <Text style={st.lastFlightText} numberOfLines={1}>Repeat latest flight: <Text style={st.lastFlightBold}>{[last.aircraft_type, last.registration].filter(Boolean).join(' · ') || 'same crew'}</Text></Text>
@@ -945,6 +968,8 @@ const styles = StyleSheet.create({
   modeRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 8, backgroundColor: Colors.surface, borderBottomWidth: 0.5, borderBottomColor: Colors.separator },
   content: { padding: 16, paddingBottom: 40, gap: 8 },
   lastFlightBar: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: Colors.primary + '14', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: Colors.primary + '33' },
+  dupBar: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: Colors.warning + '14', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: Colors.warning + '55', marginBottom: 10 },
+  dupText: { flex: 1, fontSize: 13, lineHeight: 18, color: '#FFD080' },
   lastFlightText: { flex: 1, color: Colors.textSecondary, fontSize: 13 },
   lastFlightBold: { color: Colors.textPrimary, fontWeight: '700' },
   placeBlock: { backgroundColor: Colors.card, borderRadius: 16, padding: 14, paddingTop: 14, borderWidth: 1, borderColor: Colors.cardBorder },

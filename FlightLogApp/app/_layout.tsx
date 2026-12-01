@@ -217,6 +217,15 @@ export default function RootLayout() {
         const { mode } = useAppModeStore.getState();
         await useThemeStore.getState().applyForMode(mode);
         const onboarded = await getSetting('has_onboarded');
+        // Appen startades av en delad flygning (blades://shared-flight?d=…, via AirDrop eller blades-app.com/f):
+        // navigeringen nedan ersätter länkens skärm, så den öppnas igen ovanpå dashboarden. När appen redan är igång
+        // sköter expo-router länken själv. Gäller även Android-filen (crew), 2026-12-01.
+        const openSharedFromLaunch = async () => {
+          if (!onboarded) return;
+          const first = await Linking.getInitialURL().catch(() => null);
+          const m = first && /^blades:\/\/\/?shared-flight\b/i.test(first) ? first.match(/[?&]d=([^&#]+)/) : null;
+          if (m) setTimeout(() => router.push(`/shared-flight?d=${m[1]}` as any), 400);
+        };
         // Wait for layout to mount before navigating
         await new Promise(r => setTimeout(r, 500));
         // Nyinstallation/enhetsbyte: finns en iCloud-backup → erbjud att hämta hem allt INNAN onboarding
@@ -225,6 +234,7 @@ export default function RootLayout() {
         if (CREW_ONLY) {
           if (useAppModeStore.getState().mode !== 'crew') await useAppModeStore.getState().setMode('crew');
           router.replace((onboarded ? homeRoute('crew') : '/onboarding') as any);
+          await openSharedFromLaunch();
           return;
         }
         if (!onboarded) {
@@ -248,14 +258,7 @@ export default function RootLayout() {
         // Crew har ingen Essential-layout → alltid crew-flikarna.
         const dest = !onboarded ? '/onboarding' : essential && mode !== 'crew' ? '/essential' : homeRoute(mode);
         router.replace(dest as any);
-        // Appen startades av en delad flygning (blades://shared-flight?d=…, t.ex. via AirDrop): navigeringen
-        // ovan ersatte länkens skärm, så öppna den igen ovanpå dashboarden. När appen redan är igång sköter
-        // expo-router länken själv.
-        if (onboarded) {
-          const first = await Linking.getInitialURL().catch(() => null);
-          const m = first && /^blades:\/\/\/?shared-flight\b/i.test(first) ? first.match(/[?&]d=([^&#]+)/) : null;
-          if (m) setTimeout(() => router.push(`/shared-flight?d=${m[1]}` as any), 400);
-        }
+        await openSharedFromLaunch();
       } catch (err: any) {
         // Startfel (oftast DB kunde inte öppnas — korrupt fil eller SQLCipher-nyckel saknas).
         // Visa en recovery-vy i stället för att hänga kvar på splash för alltid.

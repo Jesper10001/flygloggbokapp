@@ -29,7 +29,8 @@ export async function payloadForFlight(flight: Record<string, any>, id: ShareIde
   return buildSharePayload(flight, senderFor(id, as));
 }
 
-/** Delningsrutan med flygningen som länk: AirDrop öppnar den direkt i Blades hos mottagaren. */
+/** Delningsrutan med flygningen som webblänk (https://blades-app.com/f#d=…, 2026-12-01): tryckbar i SMS, WhatsApp och
+ *  mejl på iPhone och Android; sidan öppnar Blades. AirDrop öppnar sidan i Safari (universal links i nästa bygge). */
 export async function shareFlightLink(p: SharedPayload): Promise<void> {
   await shareUrlAsync(toShareLink(p), shareTitle(p));
 }

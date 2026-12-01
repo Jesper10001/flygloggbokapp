@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>A flight shared in Blades</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Open the flight in Blades to add it to your logbook.">
+<meta name="theme-color" content="#0a1628">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Blades">
+<meta property="og:title" content="A flight shared in Blades">
+<meta property="og:description" content="Open the flight in Blades to add it to your logbook.">
+<meta property="og:image" content="https://blades-app.com/img/og/blades-share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Two iPhones with Blades, the pilot and drone logbook">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="apple-touch-icon" href="/img/icon-180.png">
+<!--
+  Delad flygning (2026-12-01): appens delaknapp skickar https://blades-app.com/f#d=<flygningen>. Allt efter # stannar
+  i webbläsaren och skickas aldrig till servern. Sidan visar en sammanfattning och "Open in Blades" öppnar appen med
+  samma data (blades://shared-flight?d=…, på Android via intent:// med paketnamnet). Allt från länken är opålitligt:
+  det skrivs bara ut som text (textContent), aldrig som HTML. I nästa iOS-bygge öppnar universal links appen direkt.
+-->
+<style>
+@font-face { font-family: "Fraunces"; src: url(/fonts/fraunces-roman.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Inter"; src: url(/fonts/inter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url(/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; font-display: swap; }
+:root { --navy: #0a1628; --ink: #06101e; --cyan: #00c8e8; --cyan-lt: #7fe6f5; --sub: #8fb0cc; --muted: #6e8fb0; --soft: #cfe0ee; --line: rgba(127,168,200,0.16); }
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { background: var(--navy); color: #fff; font-family: Inter, system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+.page { min-height: 100svh; display: flex; flex-direction: column; background: linear-gradient(180deg, #0f2645 0%, #0a1628 60%); }
+main { flex: 1; width: 100%; max-width: 460px; margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 22px 24px; display: flex; flex-direction: column; gap: 18px; }
+.brand { font-family: Fraunces, Georgia, serif; font-size: 22px; font-weight: 600; letter-spacing: .3px; color: #fff; text-decoration: none; }
+.eyebrow { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 10.5px; font-weight: 700; letter-spacing: 1.8px; color: var(--cyan); }
+h1 { margin: 8px 0 0; font-family: Fraunces, Georgia, serif; font-size: 28px; line-height: 1.15; font-weight: 600; text-wrap: balance; }
+.card { padding: 16px; border-radius: 18px; background: rgba(15,30,58,.7); border: 1px solid rgba(127,168,200,.2); display: flex; flex-direction: column; gap: 12px; font-variant-numeric: tabular-nums; }
+.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.route { font-size: 20px; font-weight: 700; letter-spacing: .5px; overflow-wrap: anywhere; }
+.route .arrow { color: var(--muted); }
+.date { font-size: 13px; color: var(--sub); white-space: nowrap; }
+.craft { font-size: 13.5px; color: var(--soft); }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.stat { display: flex; flex-direction: column; gap: 3px; }
+.stat b { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 9.5px; font-weight: 700; letter-spacing: 1.4px; color: var(--sub); }
+.stat span { font-size: 17px; font-weight: 700; }
+.open { height: 54px; border-radius: 16px; background: var(--cyan); color: var(--ink); font-size: 16.5px; font-weight: 700; text-decoration: none; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 16px rgba(0,200,232,.25); }
+.open:focus-visible, a:focus-visible { outline: 2px solid var(--cyan-lt); outline-offset: 3px; }
+.get { margin: 0; text-align: center; font-size: 13.5px; line-height: 1.45; color: var(--sub); }
+.get a { color: var(--cyan); }
+.foot { margin: 0; padding: 0 28px max(28px, env(safe-area-inset-bottom)); text-align: center; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.problem { padding: 16px; border-radius: 16px; border: 1px solid rgba(255,184,48,.4); background: rgba(255,184,48,.07); color: #ffd58a; font-size: 14.5px; line-height: 1.45; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="page">
+  <main>
+    <a class="brand" href="/">Blades</a>
+    <div>
+      <div class="eyebrow">SHARED FLIGHT</div>
+      <h1 id="title">A flight shared with you</h1>
+    </div>
+
+    <div class="card" id="card" hidden>
+      <div class="top">
+        <span class="route"><span id="dep"></span> <span class="arrow">→</span> <span id="arr"></span></span>
+        <span class="date" id="date"></span>
+      </div>
+      <span class="craft" id="craft"></span>
+      <div class="stats">
+        <span class="stat"><b>TIME</b><span id="time"></span></span>
+        <span class="stat"><b>NIGHT</b><span id="night"></span></span>
+        <span class="stat"><b>LANDINGS</b><span id="ldg"></span></span>
+      </div>
+    </div>
+
+    <p class="problem" id="problem" hidden>This link doesn’t contain a flight from Blades. Ask the sender to share it again.</p>
+
+    <a class="open" id="open" href="#" hidden>Open in Blades</a>
+    <p class="get">Don’t have Blades? <a href="https://apps.apple.com/app/id6798360464">Get it for iPhone</a></p>
+  </main>
+  <p class="foot">The flight is read on this phone. It is never sent to blades-app.com.</p>
+</div>
+<script>
+(function () {
+  var PKG = 'com.blades.jointlogbook';
+  var raw = (location.hash || '').replace(/^#/, '');
+  var d = raw.indexOf('d=') === 0 ? raw.slice(2) : raw;
+  // Bara base64url-tecken går vidare till appen.
+  if (!/^[A-Za-z0-9_-]{8,20000}$/.test(d)) d = '';
+
+  function decode(s) {
+    try {
+      var b = s.replace(/-/g, '+').replace(/_/g, '/');
+      while (b.length % 4) b += '=';
+      var bin = atob(b);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var p = JSON.parse(new TextDecoder('utf-8').decode(bytes));
+      return p && p.app === 'blades' && p.kind === 'flight' && p.f && typeof p.f === 'object' ? p : null;
+    } catch (e) { return null; }
+  }
+  function txt(v, max) { return typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max) : ''; }
+  function num(v) { var n = Number(v); return isFinite(n) && n > 0 ? n : 0; }
+  function hm(h) { var m = Math.round(num(h) * 60); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); }
+  function day(iso) {
+    var t = new Date(txt(iso, 10) + 'T12:00:00Z');
+    return isNaN(t.getTime()) ? txt(iso, 10) : t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  }
+  function set(id, v) { document.getElementById(id).textContent = v; }
+
+  var p = d ? decode(d) : null;
+  if (!p) { document.getElementById('problem').hidden = false; return; }
+  var f = p.f, from = p.from || {};
+  var who = txt(from.name, 60) || txt(from.initials, 12);
+  set('title', who ? who + ' shared a flight with you' : 'A flight shared with you');
+  set('dep', txt(f.dep_place_raw, 40) || txt(f.dep_place, 40) || '—');
+  set('arr', txt(f.arr_place_raw, 40) || txt(f.arr_place, 40) || '—');
+  set('date', day(f.date));
+  set('craft', [txt(f.aircraft_type, 24), txt(f.registration, 14)].filter(Boolean).join(' · '));
+  set('time', hm(f.total_time));
+  set('night', hm(f.night));
+  set('ldg', String(Math.round(num(f.landings_day) + num(f.landings_night))));
+  document.getElementById('card').hidden = false;
+
+  var android = /Android/i.test(navigator.userAgent);
+  var open = document.getElementById('open');
+  open.href = android
+    ? 'intent://shared-flight?d=' + d + '#Intent;scheme=blades;package=' + PKG + ';end'
+    : 'blades://shared-flight?d=' + d;
+  open.hidden = false;
+})();
+</script>
+</body>
+</html>

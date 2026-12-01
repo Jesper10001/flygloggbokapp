@@ -12,6 +12,10 @@
 
 export const SHARE_VERSION = 1;
 export const SHARE_LINK_PREFIX = 'blades://shared-flight?d=';
+/** Länken som delas (2026-12-01): en vanlig webblänk, tryckbar i SMS, WhatsApp och mejl på iPhone och Android.
+ *  Allt efter # stannar i telefonen; sidan (website-v5/f.html) öppnar appen med blades://shared-flight?d=…
+ *  Nästa iOS-bygge: universal links, så att länken öppnar Blades direkt. */
+export const SHARE_WEB_PREFIX = 'https://blades-app.com/f#d=';
 export const SHARE_FILE_EXT = 'bladesflight';
 
 export type OwnRole = 'pic' | 'co_pilot' | 'dual' | 'picus' | 'spic' | 'ferry_pic' | 'observer' | 'relief_crew';
@@ -27,6 +31,8 @@ export interface SharedFlight {
   pic: number; co_pilot: number; dual: number; picus: number; spic: number; instructor: number;
   ferry_pic: number; observer: number; relief_crew: number;
   second_pilot_role: string; extra_pilots: string;
+  /** Avsändarens second pilot (namnet), 2026-12-01: behövs när flygningen tas emot i crew-loggboken. */
+  second_pilot: string;
   landings_day: number; landings_night: number; takeoffs_day: number; takeoffs_night: number;
   tng_count: number; app_2d: number; app_3d: number; holds: number; max_fl: number;
   remarks: string;
@@ -43,7 +49,7 @@ const HOURS: (keyof SharedFlight)[] = ['total_time', 'ifr', 'vfr', 'night', 'nvg
 const COUNTS: (keyof SharedFlight)[] = ['landings_day', 'landings_night', 'takeoffs_day', 'takeoffs_night',
   'tng_count', 'app_2d', 'app_3d', 'holds', 'max_fl'];
 const TEXTS: [keyof SharedFlight, number][] = [['aircraft_type', 24], ['registration', 14], ['dep_place', 40], ['arr_place', 40],
-  ['dep_place_raw', 40], ['arr_place_raw', 40], ['stop_place', 40], ['remarks', 1500]];
+  ['dep_place_raw', 40], ['arr_place_raw', 40], ['stop_place', 40], ['second_pilot', 60], ['remarks', 1500]];
 const RULES = ['VFR', 'IFR', 'Y', 'Z', 'Mixed'];
 const TYPES = ['normal', 'hot_refuel', 'touch_and_go'];
 const SP_KEYS = ['PIC', 'COP', 'FI', 'SPIC', 'PICUS'];
@@ -148,7 +154,9 @@ export function encodePayload(p: SharedPayload): string {
   for (const [k, v] of Object.entries(p.f)) if (v !== 0 && v !== '') f[k] = v;
   return toBase64Url(JSON.stringify({ app: p.app, kind: p.kind, v: p.v, from: p.from, f }));
 }
-export function toShareLink(p: SharedPayload): string { return SHARE_LINK_PREFIX + encodePayload(p); }
+export function toShareLink(p: SharedPayload): string { return SHARE_WEB_PREFIX + encodePayload(p); }
+/** Appens egen länk (det webbsidan öppnar). */
+export function toAppLink(p: SharedPayload): string { return SHARE_LINK_PREFIX + encodePayload(p); }
 export function toShareFileText(p: SharedPayload): string { return JSON.stringify(p, null, 2); }
 export function shareFileName(p: SharedPayload): string {
   const safe = (s: string) => s.replace(/[^A-Za-z0-9-]/g, '');
@@ -224,7 +232,7 @@ export function decodeSharedFlight(input: string): DecodeResult {
   if (t.startsWith('{')) {
     try { raw = JSON.parse(t); } catch { return { ok: false, reason: 'unreadable' }; }
   } else {
-    const m = t.match(/[?&]d=([^&#\s]+)/);
+    const m = t.match(/[?&#]d=([^&#\s]+)/);   // blades://…?d=… eller https://blades-app.com/f#d=…
     if (m) { try { t = decodeURIComponent(m[1]); } catch { t = m[1]; } }
     const json = fromBase64Url(t);
     if (!json) return { ok: false, reason: 'unreadable' };
@@ -233,6 +241,84 @@ export function decodeSharedFlight(input: string): DecodeResult {
   const p = sanitizePayload(raw);
   if (typeof p === 'string') return { ok: false, reason: p };
   return { ok: true, payload: p };
+}
+
+// ── Mottagaren i crew-loggboken (2026-12-01, design LBREGx24nzHniUyVGFsQWz) ─────
+// Datum, typ, registrering, avgång och ankomst, flygtid, natt, NVG, landningar och besättningen. Tiderna avrundas
+// till närmaste 5 minuter (natt och NVG aldrig längre än flygtiden). Besättningen: avsändaren, second pilot och
+// extra piloter som PIC/SIC, cabin crew ur raden i remarks (Crew chief → MS, Winch operator → HOIST, HEMS operator
+// → MED; Rescue swimmer och Loadmaster utan roll). Mottagaren själv (namn eller callsign) tas bort ur listan.
+
+/** Timmar → minuter, avrundat till närmaste 5. En flygning som är längre än noll blir minst 5 minuter. */
+export function round5Min(hours: number, atLeast5 = false): number {
+  const m = Math.round((Number(hours) || 0) * 60 / 5) * 5;
+  return atLeast5 && hours > 0 ? Math.max(5, m) : Math.max(0, m);
+}
+
+const CABIN_SEAT: Record<string, string> = { 'Crew chief': 'MS', 'Winch operator': 'HOIST', 'HEMS operator': 'MED', 'Rescue swimmer': '', 'Loadmaster': '' };
+const CABIN_ENTRY = /^(Crew chief|Winch operator|HEMS operator|Rescue swimmer|Loadmaster): (.+)$/;
+
+/** Cabin crew ur remarks: en rad där varje post är "<roll>: <namn>" (så skriver pilotens Log flight raden). */
+export function cabinCrewFromRemarks(remarks: string): { name: string; seat: string }[] {
+  const out: { name: string; seat: string }[] = [];
+  for (const ln of (remarks || '').split('\n')) {
+    const parts = ln.trim().split(', ').map((x) => x.trim()).filter(Boolean);
+    if (!parts.length || !parts.every((x) => CABIN_ENTRY.test(x))) continue;
+    for (const x of parts) { const m = x.match(CABIN_ENTRY)!; out.push({ name: m[2].trim().slice(0, 60), seat: CABIN_SEAT[m[1]] ?? '' }); }
+  }
+  return out;
+}
+
+/** Pilotroll (Log flight-nyckel eller avsändarens egen roll) → crew-loggbokens PIC/SIC. */
+function pilotSeat(key: string): string {
+  if (key === 'PIC' || key === 'FI' || key === 'SPIC' || key === 'pic' || key === 'spic' || key === 'ferry_pic') return 'PIC';
+  if (key === 'COP' || key === 'PICUS' || key === 'co_pilot' || key === 'picus' || key === 'dual') return 'SIC';
+  return '';
+}
+
+export interface CrewShareValues {
+  date: string; type: string; reg: string; dep: string; arr: string;
+  min: number; nightMin: number; nvgMin: number;
+  ld_day: number; ld_night: number;
+  crew: { name: string; seat: string }[];
+}
+
+export function toCrewValues(p: SharedPayload, me: { name: string; callsign: string }): CrewShareValues {
+  const f = p.f;
+  const min = round5Min(f.total_time, true);
+  const sender = senderRole(f);
+  const senderSeat = pilotSeat(sender.fi ? 'FI' : sender.role);
+  const crew: { name: string; seat: string }[] = [];
+  const senderName = p.from.name || p.from.initials;
+  if (senderName) crew.push({ name: senderName, seat: senderSeat });
+  // Second pilot: rollen avsändaren angav, annars motsatsen till avsändarens.
+  if (f.second_pilot) crew.push({ name: f.second_pilot, seat: pilotSeat(f.second_pilot_role) || (senderSeat === 'PIC' ? 'SIC' : senderSeat === 'SIC' ? 'PIC' : '') });
+  try {
+    const extras = f.extra_pilots ? JSON.parse(f.extra_pilots) : [];
+    if (Array.isArray(extras)) for (const x of extras) if (x?.name) crew.push({ name: String(x.name), seat: pilotSeat(String(x.role || '')) });
+  } catch { /* ingen lista */ }
+  crew.push(...cabinCrewFromRemarks(f.remarks));
+  const mine = new Set([me.name, me.callsign].map((x) => (x || '').trim().toLowerCase()).filter(Boolean));
+  const seen = new Set<string>();
+  const list = crew.filter((c) => {
+    const k = c.name.trim().toLowerCase();
+    if (!k || mine.has(k) || seen.has(k)) return false;
+    seen.add(k); return true;
+  }).slice(0, 8);
+  return {
+    date: f.date, type: f.aircraft_type, reg: f.registration,
+    dep: f.dep_place_raw || f.dep_place, arr: f.arr_place_raw || f.arr_place,
+    min, nightMin: Math.min(round5Min(f.night), min), nvgMin: Math.min(round5Min(f.nvg), min),
+    ld_day: f.landings_day, ld_night: f.landings_night,
+    crew: list,
+  };
+}
+
+/** Finns flygningen redan i crew-loggboken? Samma datum och rutt, och tiden högst 10 minuter ifrån. */
+export function crewDuplicate(v: CrewShareValues, flights: { date: string; dep_place?: string; arr_place?: string; total_time: number }[]): boolean {
+  const norm = (x?: string) => (x || '').trim().toUpperCase();
+  return flights.some((h) => h.date === v.date && norm(h.dep_place) === norm(v.dep) && norm(h.arr_place) === norm(v.arr)
+    && Math.abs(Math.round((Number(h.total_time) || 0) * 60) - v.min) <= 10);
 }
 
 // ── Mottagaren: omvända roller ───────────────────────────────────────────────
