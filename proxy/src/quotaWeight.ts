@@ -26,6 +26,24 @@ export function isScanCall(body: any): boolean {
   }
 }
 
+// Kontrollen av de röda ringarna efter en skanningsläsning (appens services/scanCellCheck.ts): ett tvingat
+// locate_cells med utsnitt av fotot och ett litet svar. Täcks av skanningspasset men räknas inte som en läsning.
+const CELL_CHECK_TOOL = 'locate_cells';
+const CELL_CHECK_MAX_TOKENS = 2000;
+export function isCellCheckCall(body: any): boolean {
+  try {
+    const tools = Array.isArray(body?.tools) ? body.tools : [];
+    const forced = body?.tool_choice?.type === 'tool' && body?.tool_choice?.name === CELL_CHECK_TOOL;
+    const onlyTool = tools.length === 1 && tools[0]?.name === CELL_CHECK_TOOL;
+    const hasImage = Array.isArray(body?.messages) && body.messages.some((m: any) =>
+      Array.isArray(m?.content) && m.content.some((c: any) => c?.type === 'image'));
+    const max = Number(body?.max_tokens);
+    return forced && onlyTool && hasImage && max > 0 && max <= CELL_CHECK_MAX_TOKENS;
+  } catch {
+    return false;
+  }
+}
+
 export function quotaWeight(body: any, tier = 'free'): number {
   if (tier === 'free') return 1; // Premium och Max får skanningstaxan
   return isScanCall(body) ? SCAN_QUOTA_WEIGHT : 1;

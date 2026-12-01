@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 283,
+      "date": "2026-12-01",
+      "notes": [
+        "Improved: Before a scanned cell is ringed in red, Blades checks your photo that the ring sits on the right cell. The ring and the question always point at the same place.",
+        "Fixed: View as logbook could open dark and upright. It turns sideways again, and if it can't, the spread is still shown.",
+        "Improved: Scanning a spread is estimated at 35 coins, which now includes the check of the red rings."
+      ]
+    },
+    {
       "id": 282,
       "date": "2026-12-01",
       "notes": [

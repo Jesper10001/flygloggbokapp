@@ -14,9 +14,10 @@ export const tokensToCoins = (tokens: number): number => Math.max(0, Math.round(
 // Skanning av loggbok kostar full taxa för alla (Premium och Max hade halva taxan till 2026-11-08). Proxyn
 // bestämmer (proxy/src/quotaWeight.ts).
 
-// Ungefär vad ett uppslag kostar att skanna (bild + långt svar ≈ 6 000 tokens): 30 coins, samma för alla.
+// Ungefär vad ett uppslag kostar att skanna (bild + långt svar ≈ 6 000 tokens) plus kontrollen av de röda ringarna
+// (services/scanCellCheck.ts, oftast 5–10 coins): 35 coins, samma för alla. Höjt från 30 den 2026-12-01.
 // En uppskattning: tomma sidor kostar mindre, täta mer.
-export const SCAN_COINS_PER_SPREAD = 30;
+export const SCAN_COINS_PER_SPREAD = 35;
 export function coinsPerSpread(): number {
   return SCAN_COINS_PER_SPREAD;
 }
@@ -28,7 +29,7 @@ export function coinsLeft(u: TokenUsage): number {
 
 /**
  * Hur många uppslag saldot räcker till ("about 3 spreads" i skanningsrutan). Fler än så går inte att välja, och
- * så många läses klart även om de kostar lite mer än 30 coins (skanningspasset, services/scanPass.ts).
+ * så många läses klart även om de kostar lite mer än 35 coins (skanningspasset, services/scanPass.ts).
  * Räknas som proxyn (proxy/src/scanPass.ts scanReach). null = saldot okänt (proxyn inte nådd).
  */
 export function scanReach(): number | null {

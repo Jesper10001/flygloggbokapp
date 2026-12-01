@@ -1,5 +1,5 @@
 // Skanningspasset: det skanningsrutan lovar ("97 coins · about 3 spreads") ska räcka hela vägen, även om uppslagen
-// kostar lite mer än uppskattningen (30 coins). Appen ber om ett pass när läsningen börjar (POST /scan/pass med
+// kostar lite mer än uppskattningen (35 coins, med kontrollen av de röda ringarna). Appen ber om ett pass när läsningen börjar (POST /scan/pass med
 // antalet uppslag). Passet ger så många skanningsläsningar som saldot räcker till enligt samma räkning som appen,
 // högst 10. Tar coinsen slut innan de läsningarna är klara släpps de igenom ändå: det som går över dras som
 // vanligt mot månadspotten (splitCharge), som då hamnar över taket, och visas aldrig som skuld — vi bjuder på
@@ -10,9 +10,9 @@
 // Läsningarna räknas när de lyckats; i strömmande svar räknas de i bakgrunden, så en läsning till kan hinna
 // släppas igenom precis när passet tar slut.
 import { TOKENS_PER_COIN } from './credits';
-import { isScanCall } from './quotaWeight';
+import { isScanCall, isCellCheckCall } from './quotaWeight';
 
-export const SCAN_COINS_PER_SPREAD = 30;   // som appens utils/tokenGate.ts
+export const SCAN_COINS_PER_SPREAD = 35;   // som appens utils/tokenGate.ts (30 före 2026-12-01)
 export const SCAN_PASS_MAX = 10;           // som appens MAX_SPREADS (store/scanStore.ts)
 const PASS_TTL_S = 3 * 60 * 60;
 
@@ -60,9 +60,10 @@ async function readPass(kv: Kv, deviceHash: string, now: number): Promise<ScanPa
   }
 }
 
-/** Får en skanningsläsning släppas igenom fast saldot är slut? Ja om ett giltigt pass har läsningar kvar. */
+/** Får en skanningsläsning släppas igenom fast saldot är slut? Ja om ett giltigt pass har läsningar kvar. Kontrollen
+ *  av de röda ringarna (isCellCheckCall) hör till läsningen: den täcks också, men räknas inte av (noteScanRead). */
 export async function scanPassCovers(kv: Kv, deviceHash: string, body: any, now = Date.now()): Promise<boolean> {
-  if (!isScanCall(body)) return false;
+  if (!isScanCall(body) && !isCellCheckCall(body)) return false;
   const p = await readPass(kv, deviceHash, now);
   return !!p && p.reads < p.n;
 }

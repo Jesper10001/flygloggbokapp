@@ -159,8 +159,8 @@ export function useLogbookScanStart({ replace = false, onNoScans }: { replace?: 
         <View style={s.options}>
           <DialogOption icon="add-circle-outline" title={paying ? 'Get more coins' : 'See Premium'} onPress={getCoins}
             sub={paying
-              ? 'A spread costs about 30 coins. Buy more, or wait for your monthly coins.'
-              : 'A spread costs about 30 coins. Premium gives you 250 coins a month.'} />
+              ? 'A spread costs about 35 coins. Buy more, or wait for your monthly coins.'
+              : 'A spread costs about 35 coins. Premium gives you 250 coins a month.'} />
         </View>
       ) : (
         <View style={s.options}>

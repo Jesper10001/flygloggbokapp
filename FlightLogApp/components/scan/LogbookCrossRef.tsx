@@ -4,20 +4,21 @@
 // pappersboken bredvid och jämför. Nederst står vilket uppslag man är på.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, Modal, StyleSheet, FlatList, useWindowDimensions, Image, TextInput, ScrollView, Keyboard } from 'react-native';
+import { View, Text, TouchableOpacity, Modal, StyleSheet, FlatList, useWindowDimensions, Image, TextInput, ScrollView, Keyboard, Dimensions, AppState } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '../../constants/colors';
 import type { ScanRow } from '../../services/scanImport';
-import type { PageGrid, GridColumn } from '../../services/scanGeometry';
+import type { PageGrid, GridColumn, Rect } from '../../services/scanGeometry';
 import { scanSpreadAsLogbook, fieldOfColumn, gridColumnOf, columnKinds } from '../../services/logbook/scanSpread';
 import { cellRect, cellRectIn } from '../../services/scanGeometry';
 import { dittoSource } from '../../services/scanDitto';
 import { inputValue, parseInput, shapeInput, label as fieldLabel, PLACE, UPPER, DURATION, CLOCK, COUNT } from '../../services/scanFields';
 import { searchAirports } from '../../db/icao';
 import { SpreadWebView } from '../logbook/SpreadWebView';
+import { cleanReason, norm as checkNorm, type CellCheck } from '../../services/scanCellCheck';
 
 export interface ScannedSpread {
   page: number;                                         // uppslagets index i skanningen
@@ -44,6 +45,10 @@ export interface CrossRefEditing {
   onNameColumn?: (page: number, gridIndex: number, field: string, fromKey: string | null) => void;
   // "Discard flight": raden stryks (sparas inte, t.ex. överstruken text som lästes som en flygning) eller tas tillbaka.
   onDiscard?: (rowKey: string, discard: boolean) => void;
+  // Kontrollen av den röda ringen (services/scanCellCheck.ts): var cellen faktiskt står på fotot, och hur många
+  // rader flygningens celler hittades bort från sin rad (övriga ringar på raden följer med).
+  checkFor?: (rowKey: string, field: string) => CellCheck | null;
+  rowShiftFor?: (rowKey: string) => number;
 }
 
 // Korta namn på knapparna när man väljer vad en kolumn är.
@@ -233,6 +238,25 @@ export function LogbookCrossRef(p: {
   const selSrc = sel && selRow ? dittoSource(p.spreads.find((x) => x.page === sel.page)?.rows ?? [], selRow, sel.field) : null;
   const selIssue = sel?.field && ed ? ed.issueFor(sel.rowKey, sel.field) : null;
   const selOpen = !!(sel?.field && ed && ed.cellState(sel.rowKey, sel.field) === 'open');
+  // Kontrollen av ringen: cellen där den hittades, raden den står på och det som står skrivet där.
+  const selCheck = sel?.field && ed?.checkFor ? ed.checkFor(sel.rowKey, sel.field) : null;
+  const selShift = sel && ed?.rowShiftFor ? ed.rowShiftFor(sel.rowKey) : 0;
+  const rowShown = selRow ? (selCheck && selCheck.row > 0 && selCheck.status !== 'pending' ? selCheck.row : selRow.rowIndex + selShift) : 0;
+  const checked = !!selCheck && (selCheck.status === 'ok' || selCheck.status === 'moved' || selCheck.status === 'found');
+  // Står något annat på fotot än det som lästes: det sägs i frågan och blir första förslaget ovanför tangentbordet.
+  const seen = (() => {
+    const f = sel?.field;
+    if (!f || !selRow || !selCheck || selCheck.written == null || selRow.data.ditto?.includes(f)) return { note: '', opt: null as string | null };
+    const cur = String((selRow.data as any)[f] ?? '');
+    const numeric = DURATION.has(f) || CLOCK.has(f) || COUNT.has(f) || f === 'date';
+    const w = selCheck.written;
+    if (!w) return { note: checkNorm(cur, numeric) ? ' The cell looks empty on your photo.' : '', opt: null };
+    const stored = parseInput(f, w, p.timeFormat);
+    const alike = stored != null && (DURATION.has(f)
+      ? Math.abs((parseFloat(stored) || 0) - (parseFloat(cur) || 0)) < 0.01
+      : checkNorm(stored, numeric) === checkNorm(cur, numeric));
+    return alike ? { note: '', opt: null } : { note: ` On your photo it says "${w}".`, opt: stored || null };
+  })();
   const unchanged = !!(sel?.field && selRow && draft === inputValue(selRow.data, sel.field, p.timeFormat));
   const commit = () => {
     if (!sel?.field || !ed || !selRow) { unpick(); return; }
@@ -258,7 +282,9 @@ export function LogbookCrossRef(p: {
   };
   // Svarsalternativen: frågans eller cellens förslag; för platser sökträffar på det man skriver.
   const [hits, setHits] = useState<string[]>([]);
-  const baseOpts = sel?.field && ed ? (selIssue?.options?.length ? selIssue.options : ed.optionsFor(sel.rowKey, sel.field)) : [];
+  const baseOpts = sel?.field && ed
+    ? [...new Set([...(seen.opt ? [seen.opt] : []), ...(selIssue?.options?.length ? selIssue.options : ed.optionsFor(sel.rowKey, sel.field))])]
+    : [];
   const typing = !!(sel?.field && PLACE.has(sel.field) && !unchanged && draft.trim().length >= 2);
   useEffect(() => {
     if (!typing) { setHits([]); return; }
@@ -302,11 +328,28 @@ export function LogbookCrossRef(p: {
 
   const label = (b: (typeof books)[number]) => (b.sp.pageNumbers.left ? `p. ${b.spread.page_left}–${b.spread.page_right}` : `Spread ${b.sp.page + 1}`);
 
-  // Liggande medan boken visas.
+  // Liggande medan boken visas. Ett enda låsanrop kan nekas medan helskärmen visas (eller något annat stängs), och
+  // då blev vyn stående och mörk: låset upprepas tills skärmen ligger ned. Lyckas det inte ritas boken ändå,
+  // med en knapp som försöker vrida igen — aldrig en tom skärm.
+  const [rotTick, setRotTick] = useState(0);
+  const [upright, setUpright] = useState(false);
   useEffect(() => {
-    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
+    const lock = () => { ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {}); };
+    lock();
+    let n = 0;
+    const iv = setInterval(() => {
+      const d = Dimensions.get('window');
+      if (d.width > d.height || ++n > 12) { clearInterval(iv); return; }
+      lock();
+    }, 250);
+    const late = setTimeout(() => setUpright(true), 1800);
+    return () => { clearInterval(iv); clearTimeout(late); };
+  }, [rotTick]);
+  useEffect(() => {
     const t = setTimeout(() => setReady(true), 260);
-    return () => clearTimeout(t);
+    // Tillbaka från bakgrunden: liggande igen.
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') setRotTick((n) => n + 1); });
+    return () => { clearTimeout(t); sub.remove(); };
   }, []);
 
   // Håll uppslaget kvar vid breddändring (rotation).
@@ -329,6 +372,7 @@ export function LogbookCrossRef(p: {
   };
 
   const landscape = width > height;
+  const showBook = landscape || upright;   // stående bara om vridningen inte gick
   const many = books.length > 1;
   return (
     <Modal visible animationType="fade" supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']} onRequestClose={close}>
@@ -351,8 +395,17 @@ export function LogbookCrossRef(p: {
           <View style={s.iconBtn} />
         </View>
 
+        {ready && !leaving && !landscape && upright && (
+          <View style={s.rotBar}>
+            <Ionicons name="phone-landscape-outline" size={18} color={Colors.primary} />
+            <Text style={s.rotText}>Turn your phone sideways to see the spread bigger.</Text>
+            <TouchableOpacity onPress={() => setRotTick((n) => n + 1)} style={s.rotBtn} accessibilityRole="button" accessibilityHint="Turns the view sideways">
+              <Text style={s.rotBtnText}>Rotate</Text>
+            </TouchableOpacity>
+          </View>
+        )}
         <View style={{ flex: 1 }}>
-          {ready && !leaving && landscape && (
+          {ready && !leaving && showBook && (
             <FlatList
               ref={listRef}
               data={books}
@@ -396,12 +449,15 @@ export function LogbookCrossRef(p: {
         <View style={[s.edit, { left: insets.left + 8, right: insets.right + 8, borderColor: selSkip ? Colors.cardBorder : selOpen ? Colors.danger + 'BB' : Colors.primary }]}>
           {/* Nyckel per cell: fotobiten byggs om från början för varje vald cell, så att den aldrig visar förra cellens bild. */}
           <CellSnippet key={`${sel.page}|${sel.rowKey}|${sel.field ?? sel.colId}`} photo={ed?.photo(sel.page) ?? null} grid={p.spreads.find((x) => x.page === sel.page)?.grid ?? null}
-            rowIndex={selRow.rowIndex} field={sel.field} danger={selOpen} srcRowIndex={selSrc?.rowIndex ?? null}
-            col={sel.gridIndex != null ? p.spreads.find((x) => x.page === sel.page)?.grid?.columns[sel.gridIndex] ?? null : null} />
+            rowIndex={selRow.rowIndex + (selCheck?.rect ? 0 : selShift)} field={sel.field} danger={selOpen} srcRowIndex={selSrc?.rowIndex ?? null}
+            col={sel.gridIndex != null ? p.spreads.find((x) => x.page === sel.page)?.grid?.columns[sel.gridIndex] ?? null : null}
+            override={selCheck?.rect ?? null} rowOnly={selCheck?.status === 'missing'} />
           <View style={{ flex: 1, gap: 6 }}>
             <View style={s.editTop}>
-              <Text style={[s.editLabel, { flex: 1 }]} numberOfLines={1}>ROW {selRow.rowIndex} · {(sel.field ? fieldLabel(sel.field) : sel.colLabel || 'Column without a name').toUpperCase()}
-                {selSrc ? <Text style={{ color: Colors.primary }}>{`  ·  SAME AS ROW ${selSrc.rowIndex}`}</Text> : null}</Text>
+              <Text style={[s.editLabel, { flex: 1 }]} numberOfLines={1}>ROW {rowShown} · {(sel.field ? fieldLabel(sel.field) : sel.colLabel || 'Column without a name').toUpperCase()}
+                {selSrc ? <Text style={{ color: Colors.primary }}>{`  ·  SAME AS ROW ${selSrc.rowIndex}`}</Text> : null}
+                {checked ? <Text style={{ color: Colors.success }}>{'  ·  CHECKED ON YOUR PHOTO'}</Text>
+                  : selCheck?.status === 'pending' ? <Text style={{ color: Colors.textMuted }}>{'  ·  CHECKING YOUR PHOTO…'}</Text> : null}</Text>
               {hist.length > 0 && (
                 <TouchableOpacity onPress={goPrev} style={s.topBtn} hitSlop={{ top: 8, bottom: 8 }} accessibilityRole="button" accessibilityLabel="Previous" accessibilityHint="Goes back to the cell you checked before this one">
                   <Ionicons name="chevron-back" size={14} color="#FFFFFF" />
@@ -425,7 +481,8 @@ export function LogbookCrossRef(p: {
             ) : sel.field ? (
               <Text style={[s.editReason, selOpen && { color: Colors.danger }]} numberOfLines={2}>
                 {bad ? "That doesn't look right for this column. Check the value."
-                  : selOpen && selIssue ? `Claude is unsure: ${selIssue.reason}` : 'From your photo. Change it if it is wrong.'}
+                  : selOpen && selIssue ? `Claude is unsure: ${cleanReason(selIssue.reason)}${seen.note}${selCheck?.status === 'missing' ? " The cell couldn't be pinned down on your photo, so the whole row is shown." : ''}`
+                  : seen.note ? `From your photo.${seen.note}` : 'From your photo. Change it if it is wrong.'}
               </Text>
             ) : naming ? (
               <Text style={s.editReason} numberOfLines={2}>Blades doesn't save this column yet. What is in it? You choose once, for the whole column.</Text>
@@ -521,12 +578,14 @@ function keyboardFor(field: string, timeFormat: 'decimal' | 'hhmm') {
 // Ett ditto-tecken: biten sträcker sig upp till raden där värdet står utskrivet, som ringas in i blått.
 const SNIP_H = 66, SNIP_W = 230, SNIP_H_MAX = 120;
 // Kolumnen i rutnätet (col) när den är känd — även en kolumn utan fält; annars kolumnen för fältet.
-function CellSnippet({ photo, grid, rowIndex, field, danger, srcRowIndex, col }: {
+// override: ringen där kontrollen hittade cellen (services/scanCellCheck.ts). rowOnly: cellen gick inte att hitta
+// på fotot — raden markeras i stället för en ring kring en gissad cell.
+function CellSnippet({ photo, grid, rowIndex, field, danger, srcRowIndex, col, override, rowOnly }: {
   photo: { uri: string; width: number; height: number } | null; grid: ScannedSpread['grid']; rowIndex: number; field: string | null; danger: boolean;
-  srcRowIndex?: number | null; col?: GridColumn | null;
+  srcRowIndex?: number | null; col?: GridColumn | null; override?: Rect | null; rowOnly?: boolean;
 }) {
   const at = (ri: number) => (!photo || !grid ? null : col ? cellRectIn(grid, ri, col) : field ? cellRect(grid, ri, field) : null);
-  const rect = at(rowIndex);
+  const rect = photo && override ? override : at(rowIndex);
   const src = srcRowIndex ? at(srcRowIndex) : null;
   if (!photo || !rect) {
     return (
@@ -560,7 +619,9 @@ function CellSnippet({ photo, grid, rowIndex, field, danger, srcRowIndex, col }:
           top: (src.y + src.h - y1) * H * scale + 2, height: Math.max(0, (rect.y - src.y - src.h) * H * scale - 4) }} />
       )}
       {src && ring(src, Colors.primary)}
-      {ring(rect, danger ? Colors.danger : Colors.primary)}
+      {rowOnly
+        ? <View style={{ position: 'absolute', left: 0, right: 0, top: (rect.y - y1) * H * scale, height: rect.h * H * scale, backgroundColor: Colors.primary + '2E', borderTopWidth: 1, borderBottomWidth: 1, borderColor: Colors.primary }} />
+        : ring(rect, danger ? Colors.danger : Colors.primary)}
     </View>
   );
 }
@@ -602,6 +663,10 @@ const s = StyleSheet.create({
   snip: { width: SNIP_W, height: SNIP_H, borderRadius: 8, overflow: 'hidden', backgroundColor: '#E2DAC6' },
   snipNone: { color: Colors.textMuted, fontSize: 11, marginTop: 3 },
   root: { flex: 1, backgroundColor: Colors.background },
+  rotBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: Colors.surface, borderBottomWidth: 0.5, borderBottomColor: Colors.border },
+  rotText: { flex: 1, color: Colors.textSecondary, fontSize: 13, lineHeight: 18 },
+  rotBtn: { height: 34, paddingHorizontal: 16, borderRadius: 17, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
+  rotBtnText: { color: '#0A1628', fontSize: 13, fontWeight: '800' },
   header: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, borderBottomWidth: 0.5, borderBottomColor: Colors.border, backgroundColor: Colors.surface },
   iconBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   headerCenter: { flex: 1, alignItems: 'center' },

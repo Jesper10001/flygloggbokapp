@@ -1,6 +1,6 @@
 // Skanningspasset (proxy/src/scanPass.ts): när läsningen börjar ber appen proxyn om ett pass för uppslagen som ska
 // läsas. De uppslag passet täcker läses klart även om coinsen tar slut på vägen; går de över uppskattningen
-// (30 coins per uppslag) bjuder vi på mellanskillnaden. Utan pass (proxyn inte nådd) gäller saldot som förut.
+// (35 coins per uppslag) bjuder vi på mellanskillnaden. Utan pass (proxyn inte nådd) gäller saldot som förut.
 import { getDeviceId } from './anthropicClient';
 
 const PROXY_URL = process.env.EXPO_PUBLIC_PROXY_URL ?? '';

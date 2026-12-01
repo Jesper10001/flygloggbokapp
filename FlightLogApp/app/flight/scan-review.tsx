@@ -67,6 +67,7 @@ import {
   buildPageGrid, cellRect, rowRect, rowBand, mappedBoxRect, unionRect, hitTest, columnFor, type PageGrid, type Rect,
 } from '../../services/scanGeometry';
 import { dittoSource } from '../../services/scanDitto';
+import { visionCheck, locateCells, norm as checkNorm, type CellCheck, type CheckTarget, type PageRow } from '../../services/scanCellCheck';
 import {
   alignGrid, chooseBookGrid, type BookColumns, type AlignRow, completeGridFromHeaders, untangleColumns, crossCheckCounts, measureRows, relocateColumnsByValues, reconcileSimSpill, pageTotalsByVision, columnMovePlan, landingAgreement, type ColumnMove, type VisionBox,
 } from '../../services/scanAlign';
@@ -2427,6 +2428,100 @@ export default function ScanReviewScreen() {
     for (const k of new Set([rowKey, ...keys])) editField(k, field, value);
   };
 
+  // ── Kontrollen av de röda ringarna (services/scanCellCheck.ts) ──
+  // Varje läst uppslag: de röda cellerna kontrolleras mot fotot (Vision först, sedan Claude för det som är oklart)
+  // i bakgrunden medan nästa uppslag läses. Helskärmen ritar ringen där kontrollen hittade cellen.
+  const [cellChecks, setCellChecks] = useState<Record<string, CellCheck>>({});
+  const checkedPages = useRef<Set<number>>(new Set());
+  const checkCtx = useRef({ cellState, rows, pages, issueForCell, timeFormat });
+  checkCtx.current = { cellState, rows, pages, issueForCell, timeFormat };
+  const runCellCheck = async (idx: number) => {
+    const { cellState: st, rows: rs, pages: ps, issueForCell: issueOf, timeFormat: fmt } = checkCtx.current;
+    const pg = ps[idx], grid = pg?.grid;
+    if (!pg || !grid) return;
+    const onPage = rs.filter((r) => r.page === idx && !r.skip);
+    const pageRows: PageRow[] = onPage.map((r) => ({ rowKey: r.key, rowIndex: r.rowIndex, values: r.data as any }));
+    const targets: CheckTarget[] = [];
+    for (const r of onPage) {
+      grid.columns.forEach((c, ci) => {
+        const f = c.field;
+        if (!f || st(r.key, f) !== 'open' || targets.some((t) => t.rowKey === r.key && t.field === f)) return;
+        const raw = String((r.data as any)[f] ?? '');
+        const numeric = DURATION.has(f) || CLOCK.has(f) || COUNT.has(f) || f === 'date';
+        const n = parseFloat(raw);
+        const alts = DURATION.has(f) && n > 0
+          ? [String(n), n.toFixed(1), formatTimeValue(n, 'hhmm')].map((v) => checkNorm(v, true))
+          : [checkNorm(raw, numeric)];
+        targets.push({
+          rowKey: r.key, field: f, rowIndex: r.rowIndex, col: ci, value: raw, numeric,
+          alts: [...new Set(alts.filter(Boolean))], hasHint: !!issueOf(r.key, f)?.options?.length,
+        });
+      });
+    }
+    if (!targets.length) return;
+    const keyOf = (t: CheckTarget) => `${t.rowKey}|${t.field}`;
+    // "Scan your whole logbook": resultatet sparas bredvid Claudes sparade läsning, så att en del som öppnas igen
+    // inte kostar coins (radnyckeln utan uppslagets nummer, som kan vara ett annat nästa gång).
+    const sidecar = pg.readUri ? `${pg.readUri}.check.json` : null;
+    const local = (k: string) => k.slice(k.indexOf(':') + 1);
+    let cached: Record<string, CellCheck> = {};
+    if (sidecar) {
+      cached = await FileSystem.readAsStringAsync(sidecar).then((t) => JSON.parse(t)?.checks ?? {}).catch(() => ({}));
+    }
+    const words = wordsOf(idx);
+    const out: Record<string, CellCheck> = {};
+    const rest: CheckTarget[] = [];
+    for (const t of targets) {
+      const hit = cached[local(keyOf(t))];
+      if (hit && hit.status !== 'pending') { out[keyOf(t)] = hit; continue; }
+      const v = visionCheck(grid, words, t, pageRows);
+      if (v) out[keyOf(t)] = v; else rest.push(t);
+    }
+    setCellChecks((c) => ({ ...c, ...out, ...Object.fromEntries(rest.map((t) => [keyOf(t), { status: 'pending', rect: null, row: 0, by: 'claude' } as CellCheck])) }));
+    let ai: Record<string, CellCheck> = {};
+    if (rest.length) {
+      try {
+        ai = await locateCells({ uri: pg.uri, width: pg.width, height: pg.height }, grid, rest, pageRows,
+          (f, l) => (f ? label(f) : l || 'no header'), (f, v) => display({ [f]: v } as any, f, fmt));
+      } catch (e: any) {
+        console.warn(`[SCAN] Ringkontroll uppslag ${idx + 1}: Claude svarade inte (${e?.message ?? e}) — ringarna ritas som förut`);
+      }
+    }
+    if (closedRef.current) return;
+    // Celler Claude inte svarade om (fel, coins slut) ritas som förut.
+    setCellChecks((c) => {
+      const n = { ...c };
+      for (const t of rest) { const k = keyOf(t); if (ai[k]) n[k] = ai[k]; else delete n[k]; }
+      return n;
+    });
+    if (sidecar) {
+      const keep = { ...cached, ...Object.fromEntries(Object.entries({ ...out, ...ai }).map(([k, v]) => [local(k), v])) };
+      FileSystem.writeAsStringAsync(sidecar, JSON.stringify({ v: 1, checks: keep })).catch(() => {});
+    }
+    const all = Object.values({ ...out, ...ai });
+    const count = (s: string) => all.filter((x) => x.status === s).length;
+    console.log(`[SCAN] Ringkontroll uppslag ${idx + 1}: ${targets.length} röda celler · stämde ${count('ok')} · flyttade ${count('moved')} · hittade av Claude ${count('found')} · hittades inte ${count('missing')} · Claude tillfrågad om ${rest.length}`);
+  };
+  useEffect(() => {
+    pages.forEach((pg, idx) => {
+      if (pg.status !== 'done') { checkedPages.current.delete(idx); return; }
+      if (checkedPages.current.has(idx) || !pg.grid || !rows.some((r) => r.page === idx)) return;
+      checkedPages.current.add(idx);
+      // En kort stund efter läsningen: frågorna för uppslaget (och Visions ord) hinner bli klara.
+      setTimeout(() => { if (!closedRef.current) runCellCheck(idx).catch(() => {}); }, 700);
+    });
+  }, [pages, rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  const checkFor = (rowKey: string, field: string) => cellChecks[`${rowKey}|${field}`] ?? null;
+  // Hittades flygningens celler på en annan rad (alla samma) följer flygningens övriga ringar med.
+  const rowShiftFor = (rowKey: string) => {
+    const r = rowByKey.get(rowKey);
+    if (!r) return 0;
+    const ds = Object.entries(cellChecks)
+      .filter(([k, c]) => k.startsWith(`${rowKey}|`) && (c.status === 'found' || c.status === 'moved') && c.row > 0)
+      .map(([, c]) => c.row - r.rowIndex);
+    return ds.length && ds.every((d) => d === ds[0]) ? ds[0] : 0;
+  };
+
   // Stänga: läsningen slutar. I en hel bok är de lästa uppslagen sparade (öppnas delen igen kostar de inga
   // coins); i en vanlig skanning försvinner de, och coinsen de kostat kommer inte tillbaka.
   const close = () => {
@@ -2601,6 +2696,8 @@ export default function ScanReviewScreen() {
               optionsFor: (rowKey, field) => optionsForCell(rowKey, field, null),
               onNameColumn: nameColumn,
               onDiscard: discardRow,
+              checkFor,
+              rowShiftFor,
             }}
           />
         )}
