@@ -46,8 +46,8 @@ const r3 = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? Math.r
 const rect = (r: any) => (r && typeof r === 'object' ? [r3(r.x), r3(r.y), r3(r.w), r3(r.h)] : null);
 const j = (v: unknown) => JSON.stringify(v);
 const pageNo = (pg: any, i: number) => (pg?.pageNumbers?.left ? `p. ${pg.pageNumbers.left}–${pg.pageNumbers.right ?? pg.pageNumbers.left + 1}` : `spread ${i + 1}`);
-// Fält som appen fyller i själv (vfr, flight_rules) är inga ändringar användaren gjort.
-const NOISE = new Set(['field_issues', 'ditto', 'needs_review', 'review_reason', 'remarks_suggestion', 'time_mismatch', 'timeOptions', 'capped', 'vfr', 'flight_rules']);
+// Fält som appen fyller i själv (vfr, flight_rules, simulatortypen FFS) är inga ändringar användaren gjort.
+const NOISE = new Set(['field_issues', 'ditto', 'needs_review', 'review_reason', 'remarks_suggestion', 'time_mismatch', 'timeOptions', 'capped', 'vfr', 'flight_rules', 'sim_category']);
 
 /** Fälten som ändrats från Claudes läsning till det användaren lämnade. */
 export function rowChanges(original: Record<string, any>, data: Record<string, any>): string[] {

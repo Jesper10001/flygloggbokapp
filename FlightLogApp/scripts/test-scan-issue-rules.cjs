@@ -62,7 +62,7 @@ ok('klockslag, datum och prefix i frågorna', rv.includes("if (prefixOnlyDoubt(f
 ok('datumets grannar hoppar över strukna rader', rv.includes("const ordered = rows.filter((r) => !r.skip)"));
 ok('typfrågan när skrivet och tolkat är samma blir ingen röd cell', rv.includes('written.length === 1 && !similar.length && typeKey(written[0]) === typeKey(g.suggested)'));
 
-console.log('5. Kolumnerna i sidled: skannerns egna, Vision bara vid stor avvikelse');
+console.log('5. Kolumnerna i sidled: alltid skannerns egna (Vision justerar bara höjdled)');
 const layoutCols = ['date', 'aircraft_type', 'registration', 'dep_place', 'dep_utc', 'arr_place', 'arr_utc', 'total_time'];
 const truth = { tableTop: 0.3, tableBottom: 0.8, rowsPerPage: 10, source: 'scanner', spine: 0.5,
   columns: layoutCols.map((f, i) => ({ field: f, label: f, left: 0.04 + i * 0.115, right: 0.14 + i * 0.115 })) };
@@ -79,7 +79,7 @@ for (let r = 1; r <= 10; r++) {
 const small = A.alignGrid(mk(0.008), rows, words);
 ok('liten avvikelse (0.008): kolumnerna står kvar där skannern satte dem', Math.abs(small.grid.columns[0].left - (truth.columns[0].left + 0.008)) < 1e-9 && small.grid.xform.bx === 1 && small.grid.xform.ax === 0, JSON.stringify(small.grid.xform));
 const big = A.alignGrid(mk(0.04), rows, words);
-ok('stor avvikelse (0.04): Vision rättar kolumnerna', Math.abs(big.grid.columns[0].left - truth.columns[0].left) < 0.01, big.grid.columns[0].left.toFixed(3));
+ok('även stor avvikelse (0.04): kolumnerna står kvar (rapport 3: bx 1.034 sköt Dual fel)', Math.abs(big.grid.columns[0].left - (truth.columns[0].left + 0.04)) < 1e-9 && big.grid.xform.bx === 1, big.grid.columns[0].left.toFixed(3));
 ok('träffarna i sidled räknas ändå', small.matchesX > 0);
 
 console.log('6. Ringkontrollen');
@@ -97,22 +97,17 @@ ok('kolumner långt isär får egna utsnitt', far.length === 2);
 const plan = C.cropForColumns(grid, groups[0]);
 ok('utsnittet täcker alla tre och två grannar på varje sida', plan.cols[0] === ix('date') && plan.cols.includes(ix('arr_utc')) && plan.targets.length === 3, JSON.stringify(plan.cols));
 const cell = G.cellRectIn(grid, 10, cols[ix('registration')]);
-const R0 = plan.rect;
-const pct = { left: ((cell.x - R0.x) / R0.w) * 100, top: ((cell.y - R0.y) / R0.h) * 100, right: ((cell.x + cell.w - R0.x) / R0.w) * 100, bottom: ((cell.y + cell.h - R0.y) / R0.h) * 100 };
-const imgPx = { w: 900, h: 700 };
-const px = { left: pct.left * 9, top: pct.top * 7, right: pct.right * 9, bottom: pct.bottom * 7 };
-const inPx = C.placeAnswer(grid, plan, px, 10, imgPx);
-ok('en ruta i pixlar räknas om (rapporten: alla fyra svar kastades)', inPx && inPx.row === 10 && Math.abs(inPx.rect.x - cell.x) < 1e-9, JSON.stringify(inPx));
-ok('i procent som förut', C.placeAnswer(grid, plan, pct, 10, imgPx).row === 10);
-ok('utan pixelstorlek kastas en ruta i pixlar som förut', C.placeAnswer(grid, plan, px, 10) === null);
+const placed = C.placeByRow(grid, ix('registration'), 10);
+ok('ringen = rutnätets cell på Claudes rad i den sökta kolumnen (aldrig Claudes ruta)', placed && placed.row === 10 && Math.abs(placed.rect.x - cell.x) < 1e-9 && Math.abs(placed.rect.y - cell.y) < 1e-9);
 const txt = C.planText(grid, plan, 1, [
   { id: 'c1', t: { rowKey: 'a', field: 'registration', rowIndex: 1, col: ix('registration'), value: 'KIL029', alts: [], numeric: false, hasHint: false } },
   { id: 'c2', t: { rowKey: 'b', field: 'dep_utc', rowIndex: 10, col: ix('dep_utc'), value: '11:31', alts: [], numeric: true, hasHint: false } },
 ], [{ rowKey: 'a', rowIndex: 1, values: { registration: 'KIL029', dep_utc: '12:26' } }], (f, l) => f || l, (f, v) => String(v ?? ''));
 ok('texten: läsningen för varje kolumn och varje cell med sin kolumn', txt.includes('Our reading of column 3 (registration)') && txt.includes('Our reading of column 5 (dep_utc)') && txt.includes('- c1: column 3 (registration), row 1.') && txt.includes('- c2: column 5 (dep_utc), row 10.'), txt);
 const svc = read('services/scanCellCheck.ts');
-ok('högst tio celler per anrop och större svarsbudget', svc.includes('const CELLS_PER_CALL = 10;') && svc.includes('300 + 160 * ids.size'));
-ok('prompten: procent, aldrig pixlar', svc.includes('never pixels'));
+ok('högst tio celler per anrop', svc.includes('const CELLS_PER_CALL = 10;') && svc.includes('300 + 100 * ids.size'));
+ok('Claude ombeds inte ange någon ruta (bara rad, kolumn och det skrivna)', !svc.includes('box: {') && !svc.includes('Return the box') && svc.includes('placeByRow(grid, hit.t.col, Number(c.row))'));
+ok('ingen pixelomräkning kvar', !svc.includes('imgPx') && !svc.includes('placeAnswer'));
 ok('svaret loggas i Dev scan', svc.includes("log(true, undefined, JSON.stringify(res ?? null).slice(0, 4000));"));
 
 console.log('7. Den blå cellmarkeringen');

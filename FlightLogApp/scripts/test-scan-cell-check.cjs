@@ -78,15 +78,12 @@ const pageRows = [
   ok('kolumnen och grannarna på samma sida (PIC … tomma), inte vänstersidan', plan && plan.cols.length === 4 && plan.cols.every((i) => cols[i].left >= 0.5) && plan.cols.includes(CO), JSON.stringify(plan && plan.cols));
   const rh = (grid.tableBottom - grid.tableTop) / 12;
   ok('rubriken ovanför rad 1 och Total this page under rad 12 är med', plan.rect.y < grid.tableTop - rh * 2 && plan.rect.y + plan.rect.h > grid.tableBottom + rh, JSON.stringify(plan.rect));
-  const pct = (r) => ({ left: ((r.x - plan.rect.x) / plan.rect.w) * 100, top: ((r.y - plan.rect.y) / plan.rect.h) * 100, right: ((r.x + r.w - plan.rect.x) / plan.rect.w) * 100, bottom: ((r.y + r.h - plan.rect.y) / plan.rect.h) * 100 });
-  const at10 = C.placeAnswer(grid, plan, pct(cell(10, CO)), 10);
-  ok('Claudes ruta på rad 10 → rutnätets cell på rad 10', at10 && at10.row === 10 && near(at10.rect.y, cell(10, CO).y) && near(at10.rect.x, cell(10, CO).x), JSON.stringify(at10));
-  const frac = pct(cell(10, CO));
-  const asFrac = C.placeAnswer(grid, plan, { left: frac.left / 100, top: frac.top / 100, right: frac.right / 100, bottom: frac.bottom / 100 }, 10);
-  ok('bråk (0–1) i stället för procent tolkas också', asFrac && asFrac.row === 10);
-  const off = C.placeAnswer(grid, plan, pct(cell(10, CO)), 9);
-  ok('Claude räknade rad 9 men rutan ligger på rad 10 i rutnätet → ringen där rutan är, raden Claude räknade', !!off && off.row === 9 && near(off.rect.y, cell(10, CO).y), JSON.stringify(off));
-  ok('trasig ruta → ingen ring', C.placeAnswer(grid, plan, { left: 50, top: 50, right: 50, bottom: 50 }, 10) === null && C.placeAnswer(grid, plan, undefined, 10) === null);
+  // Ringen = rutnätets cell på raden Claude räknade fram (Claudes rutor används inte, rapport 3 2026-12-01).
+  const at10 = C.placeByRow(grid, CO, 10);
+  ok('Claude räknade rad 10 → rutnätets cell på rad 10 i den sökta kolumnen', at10 && at10.row === 10 && near(at10.rect.y, cell(10, CO).y) && near(at10.rect.x, cell(10, CO).x), JSON.stringify(at10));
+  const at9 = C.placeByRow(grid, CO, 9);
+  ok('Claude räknade rad 9 → ringen på rad 9', at9 && at9.row === 9 && near(at9.rect.y, cell(9, CO).y));
+  ok('en rad som inte finns på sidan → ingen ring', C.placeByRow(grid, CO, 0) === null && C.placeByRow(grid, CO, 13) === null && C.placeByRow(grid, CO, NaN) === null);
   const txt = C.planText(grid, plan, 1, [{ id: 'c1', t: target() }], pageRows, (f, l) => f || l || 'no header', (f, v) => String(v ?? ''));
   ok('texten nämner kolumnerna i ordning och vår läsning rad för rad', /columns from left to right: 1 pic \| 2 co_pilot \| 3 dual/.test(txt) && txt.includes('10: 1.4') && txt.includes('9: -'), txt.split('\n').slice(0, 2).join(' / '));
   ok('och cellen som ska letas upp', txt.includes('- c1: column 2 (co_pilot), row 10. We read "1.4".'));

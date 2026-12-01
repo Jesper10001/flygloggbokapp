@@ -128,7 +128,8 @@ console.log('6. Claudes felplacerade rutnät rättas mot Visions ord');
   const res = A.alignGrid(claude, rows, words);
   ok(res.grid.source === 'aligned', 'rutnätet justeras');
   ok(Math.abs(res.grid.tableTop - 0.30) < 0.01 && Math.abs(res.grid.tableBottom - 0.80) < 0.01, `tabellens höjd: ${res.grid.tableTop.toFixed(3)}–${res.grid.tableBottom.toFixed(3)}`);
-  ok(Math.abs(res.grid.columns[0].left - truth.columns[0].left) < 0.01, `kolumnerna i sidled: ${res.grid.columns[0].left.toFixed(3)} vs ${truth.columns[0].left.toFixed(3)}`);
+  // Sidled justeras inte längre (Dev scan-rapporterna 2026-12-01: skannerns egna kolumner stämde, Vision gjorde fel).
+  ok(Math.abs(res.grid.columns[0].left - claude.columns[0].left) < 1e-9, `kolumnerna i sidled står kvar: ${res.grid.columns[0].left.toFixed(3)} vs ${claude.columns[0].left.toFixed(3)}`);
   const none = A.alignGrid(claude, rows, []);
   ok(none.grid.tableTop === 0.55 && none.grid.source !== 'aligned', 'utan ord lämnas rutnätet orört');
 }

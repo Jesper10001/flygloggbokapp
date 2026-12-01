@@ -2,6 +2,13 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 289,
+      "date": "2026-12-01",
+      "notes": [
+        "Fixed: The blue mark on a scanned cell no longer lands a few columns off. It always sits in the column you're checking, on the row Blades found."
+      ]
+    },
+    {
       "id": 288,
       "date": "2026-12-01",
       "notes": [

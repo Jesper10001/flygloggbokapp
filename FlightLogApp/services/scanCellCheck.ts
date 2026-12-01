@@ -6,9 +6,9 @@
 //
 //   Kontroll 1 (gratis, på telefonen): Apple Visions ord i den inringade cellen mot det lästa värdet. Står det
 //   där behålls ringen; är cellen tom och värdet står en rad eller kolumn bort flyttas ringen dit.
-//   Kontroll 2 (coins): det kontroll 1 inte kan avgöra skickas till Claude som utsnitt av kolumnen med grannarna,
+//   Kontroll 2 (coins): det kontroll 1 inte kan avgöra skickas till Claude som utsnitt av kolumnerna med grannarna,
 //   från rubriken ner till Total this page. Claude stegar åt höger till kolumnen och nedåt till raden och svarar
-//   med cellens ruta, raden och vad som står i cellen.
+//   med raden och vad som står i cellen. Ringen blir rutnätets cell på den raden (Claudes rutor används inte).
 //   Hittas cellen inte visas ingen ring, bara raden — aldrig en gissad cell.
 //
 // Rutorna är fotots koordinater (0–1, som rutnätet), så de gäller även om rutnätet byts senare.
@@ -173,36 +173,15 @@ export function clusterColumns(grid: PageGrid, colIndices: number[]): number[][]
 }
 
 /**
- * Claudes ruta (procent av utsnittet) → fotot. Ligger mitten i en cell i rutnätet på raden Claude räknade fram
- * blir ringen den cellen; annars Claudes egen ruta (rutnätet stämmer inte där).
+ * Claudes svar → ringen: rutnätets cell i den sökta kolumnen på raden Claude räknade fram. Claude räknar rader rätt
+ * men anger platser opålitligt (Dev scan-rapport 3, 2026-12-01: x i procent och y i pixlar i samma svar gav en ring
+ * två kolumner fel) — därför används aldrig Claudes ruta, bara radnumret. Null om raden inte finns på sidan.
  */
-export function placeAnswer(
-  grid: PageGrid, plan: CropPlan, box: { left?: number; top?: number; right?: number; bottom?: number } | undefined, row: number,
-  imgPx?: { w: number; h: number },   // utsnittets storlek i pixlar: Claude anger ibland rutan i pixlar
-): { rect: Rect; row: number } | null {
-  if (!box) return null;
-  let l = Number(box.left), t = Number(box.top), r = Number(box.right), b = Number(box.bottom);
-  if (![l, t, r, b].every(Number.isFinite)) return null;
-  if ([l, t, r, b].every((n) => n <= 1.5)) { l *= 100; t *= 100; r *= 100; b *= 100; }   // bråk → procent
-  else if (imgPx && imgPx.w > 0 && imgPx.h > 0 && (r > 102 || b > 102) && r <= imgPx.w * 1.02 && b <= imgPx.h * 1.02) {
-    // Pixlar (rapporten 2026-12-01: alla fyra svar kastades) → procent av utsnittet.
-    l = (l / imgPx.w) * 100; r = (r / imgPx.w) * 100; t = (t / imgPx.h) * 100; b = (b / imgPx.h) * 100;
-  }
-  if (r - l < 0.5 || b - t < 0.5 || l < -2 || t < -2 || r > 102 || b > 102) return null;
-  const R = plan.rect;
-  const box01 = { x: R.x + (l / 100) * R.w, y: R.y + (t / 100) * R.h, w: ((r - l) / 100) * R.w, h: ((b - t) / 100) * R.h };
-  const cx = box01.x + box01.w / 2, cy = box01.y + box01.h / 2;
-  const ci = plan.cols.find((i) => cx >= grid.columns[i].left && cx <= grid.columns[i].right);
-  let snapRow = 0;
-  if (ci != null) {
-    for (let k = 1; k <= grid.rowsPerPage; k++) {
-      const band = rowBand(grid, k, cx);
-      if (cy >= band.y && cy <= band.y + band.h) { snapRow = k; break; }
-    }
-  }
-  const counted = Number.isFinite(row) && row >= 1 ? Math.round(row) : snapRow;
-  if (ci != null && snapRow > 0 && snapRow === counted) return { rect: cellRectIn(grid, snapRow, grid.columns[ci]), row: snapRow };
-  return { rect: box01, row: counted };
+export function placeByRow(grid: PageGrid, colIndex: number, row: number): { rect: Rect; row: number } | null {
+  const col = grid.columns[colIndex];
+  const r = Math.round(Number(row));
+  if (!col || !Number.isFinite(r) || r < 1 || r > grid.rowsPerPage) return null;
+  return { rect: cellRectIn(grid, r, col), row: r };
 }
 
 /** Claudes egna "Column 4, row 10:" i en frågetext: raden och kolumnen står redan i rutans rubrik. */
@@ -228,10 +207,8 @@ For each requested cell:
 3. Our reading of that column is given row by row. Use it to keep your place: the handwriting should line up with it.
    If the value we read is clearly on another row, say which row it is really on.
 
-Return the box of the whole printed cell (from its left line to its right line, from its top line to its bottom line)
-in percent of that image (0-100, never pixels, measured from the image's top-left corner), the row you counted, the column header,
-and exactly what is written in the cell ('' if it is empty). If you cannot find the cell with confidence, set found
-to false. Never guess.`;
+Return the row you counted, the column header and exactly what is written in the cell ('' if it is empty). If you
+cannot find the cell with confidence, set found to false. Never guess.`;
 
 const SCHEMA = {
   type: 'object',
@@ -246,10 +223,6 @@ const SCHEMA = {
           row: { type: 'integer' },
           column: { type: 'string' },
           written: { type: 'string' },
-          box: {
-            type: 'object',
-            properties: { left: { type: 'number' }, top: { type: 'number' }, right: { type: 'number' }, bottom: { type: 'number' } },
-          },
         },
         required: ['id', 'found'],
       },
@@ -305,7 +278,7 @@ export async function locateCells(
   }
   const out: Record<string, CellCheck> = {};
   for (const batch of batches) {
-    const ids = new Map<string, { t: CheckTarget; plan: CropPlan; px: { w: number; h: number } }>();
+    const ids = new Map<string, { t: CheckTarget; plan: CropPlan }>();
     const content: any[] = [];
     let n = 0;
     for (const plan of batch) {
@@ -319,17 +292,16 @@ export async function locateCells(
       ], { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG, base64: true });
       if (!img.base64) continue;
       n++;
-      const px = { w: img.width, h: img.height };
       const cells = cellsOf(plan).map((t) => {
         const id = `c${ids.size + 1}`;
-        ids.set(id, { t, plan, px });
+        ids.set(id, { t, plan });
         return { id, t };
       });
       content.push({ type: 'text', text: planText(grid, plan, n, cells, pageRows, labelOf, show) });
       content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: img.base64 } });
     }
     if (!ids.size) continue;
-    const maxTokens = Math.min(MAX_TOKENS_CAP, 300 + 160 * ids.size);
+    const maxTokens = Math.min(MAX_TOKENS_CAP, 300 + 100 * ids.size);   // inga rutor i svaret längre
     // Dev scan logbook (services/scanDebug.ts): anropet loggas med texten, tid och tokens.
     const t0 = Date.now();
     let usage: { inputTokens: number; outputTokens: number } | null = null;
@@ -365,7 +337,7 @@ export async function locateCells(
       const hit = ids.get(String(c?.id ?? ''));
       if (!hit) continue;
       const key = `${hit.t.rowKey}|${hit.t.field}`;
-      const placed = c.found ? placeAnswer(grid, hit.plan, c.box, Number(c.row), hit.px) : null;
+      const placed = c.found ? placeByRow(grid, hit.t.col, Number(c.row)) : null;
       out[key] = placed
         ? { status: 'found', rect: placed.rect, row: placed.row, written: typeof c.written === 'string' ? c.written.trim() : undefined, by: 'claude' }
         : { status: 'missing', rect: null, row: hit.t.rowIndex, by: 'claude' };
