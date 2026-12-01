@@ -82,9 +82,9 @@ ok('CHECKED på fotobiten', ui.includes("badge={selAdj ? 'adjusted' : checked ? 
 ok('den gamla listen med bara förslag är borta', !ui.includes('s.kbBar,'));
 
 console.log('4b. Kortet ryms ovanför listen (2026-12-01: ringraden doldes, platsen kortades)');
-ok('platsen och knapparna på en egen rad över hela kortet, fotobiten och frågan under', ui.indexOf('<View style={s.whereBox}') < ui.indexOf('<View style={s.editBody}>') && ui.indexOf('<View style={s.editBody}>') < ui.indexOf('<CellSnippet key='));
+ok('platsen och knapparna på en egen rad över hela kortet, fotobiten och frågan under (liggande; delarna delas med stående sedan 2026-12-01)', ui.includes('<View style={s.editTop}>\n            {whereEl}') && ui.includes('<View style={s.editBody}>\n            {snippetEl}') && ui.includes('<View style={[s.whereBox, portrait && s.whereBoxP]}'));
 ok('sidan och raden kortas aldrig, kolumnen får krympa sist', ui.includes('grow ? { flexShrink: 1 } : { flexShrink: 0 }') && ui.includes('<WhereItem label="COLUMN" value={selWhere.col} grow />'));
-ok('frågans rader räknas ut efter platsen ovanför listen', ui.includes('numberOfLines={reasonLines}') && ui.includes('Math.floor((roomAbove - 53 - (ed?.onRingVerdict ? 25 : 0)) / 16)'));
+ok('frågans rader räknas ut efter platsen ovanför listen', ui.includes('{infoEl(reasonLines)}') && ui.includes('numberOfLines={lines}') && ui.includes('Math.floor((roomAbove - 53 - (ed?.onRingVerdict ? 25 : 0)) / 16)'));
 ok('listens höjd mäts', ui.includes('if (h > 0 && h !== dockH) setDockH(h);'));
 ok('förslagen gör inte listen högre', /kbChips: \{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 \}/.test(ui));
 const fit = (screenH, kbH, dockH, dev) => {

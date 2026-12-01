@@ -2,6 +2,14 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 292,
+      "date": "2026-12-01",
+      "notes": [
+        "Improved: Checking a scanned logbook now works upright: your logbook as Blades read it on top, swipe sideways across the spread, and the photo of the cell right below.",
+        "Improved: The logbook camera's frame fills almost the whole screen, so you can hold the phone closer to the book."
+      ]
+    },
+    {
       "id": 291,
       "date": "2026-12-01",
       "notes": [

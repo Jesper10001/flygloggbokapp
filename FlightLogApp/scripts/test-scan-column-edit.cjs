@@ -127,8 +127,8 @@ const rows = [row('r7', 7, { instructor: '' }), row('r8', 8, { other_times: { ot
   ok('knappen Discard flight finns och stryker raden', ui.includes('>Discard flight<') && ui.includes('ed.onDiscard(sel.rowKey, true)'));
   ok('efter Discard går vyn vidare till nästa osäkra cell', /ed\.onDiscard\(sel\.rowKey, true\);\s*unpick\(\);\s*if \(bi >= 0\) setAdvance/.test(ui));
   ok('en struken rad har Restore flight i stället', ui.includes('>Restore flight<') && ui.includes('ed.onDiscard(sel.rowKey, false)'));
-  ok('en struken rad har inget fält att skriva i (listen vid tangentbordet visas inte)', ui.includes('{sel?.field && selRow && !selSkip && !adjusting && ('));
-  ok('Previous finns när man varit på en cell innan', ui.includes('hist.length > 0 &&') && ui.includes('>Previous<'));
+  ok('en struken rad har inget fält att skriva i (listen vid tangentbordet visas inte)', ui.includes('{!portrait && sel?.field && selRow && !selSkip && !adjusting && (') && ui.includes('{portrait && sel?.field && selRow && !selSkip && !adjusting && ('));
+  ok('Previous finns när man varit på en cell innan', ui.includes('const prevEl = hist.length > 0 ? (') && ui.includes('>Previous<') && ui.includes('(sel ? hist.length > 0 : !!lastPos.current)'));
   ok('Previous lägger inte till cellen man lämnar (ingen ping-pong)', ui.includes('if (backing.current) { backing.current = false; return; }'));
   ok('boken får de strukna raderna', ui.includes('struckRows={ed ? item.struck : undefined}'));
   ok('rapporten stryker raden (skip, som bockrutan)', rv.includes('onDiscard: discardRow') && rv.includes("setRows((prev) => prev.map((r) => (r.key === rowKey ? { ...r, skip: discard } : r)))"));
@@ -137,7 +137,7 @@ const rows = [row('r7', 7, { instructor: '' }), row('r8', 8, { other_times: { ot
   ok('Modalen har en egen SafeAreaProvider', /<Modal visible[\s\S]*?<SafeAreaProvider>\s*<CrossRefBody/.test(ui));
   ok('bredd och höjd mäts på vyns egen yta (onLayout), inte fönstret', ui.includes('const width = box?.w ?? win.width, height = box?.h ?? win.height;') && ui.includes('<View style={s.root} onLayout={(e) => {'));
   ok('låset upprepas tills den uppmätta ytan ligger ned', ui.includes('const d = sizeRef.current;') && !ui.includes("Dimensions.get('window')"));
-  ok('boken visas ändå om vridningen inte går (Rotate)', ui.includes('const showBook = landscape || upright;') && ui.includes('>Rotate<'));
+  ok('boken visas ändå om vridningen inte går (Rotate)', ui.includes('const showBook = portrait || landscape || upright;') && ui.includes('>Rotate<'));
 
   console.log(fails ? `\n${fails} FEL` : '\nAllt ok');
   process.exit(fails ? 1 : 0);

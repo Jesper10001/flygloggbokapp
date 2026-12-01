@@ -12,6 +12,7 @@ import * as Haptics from 'expo-haptics';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import * as FileSystem from 'expo-file-system/legacy';
 import Svg, { Circle } from 'react-native-svg';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Colors } from '../../constants/colors';
 import { getSetting, setSetting } from '../../db/flights';
 import { useScanQuotaStore } from '../../store/scanQuotaStore';
@@ -27,9 +28,11 @@ import {
 
 // Kameran för att skanna pappersloggboken. Liggande läge, en ram att passa in uppslaget i; kameran tar
 // bilden själv när hela uppslaget är i ramen, skarpt och stilla. Sedan vänder man sida och nästa tas.
-// Utseende (design A, "Side panels"): kamerabilden ligger fri i mitten. Till vänster en panel med vilket
-// uppslag det gäller, vad man ska göra och tre bockar för det kameran väntar på; till höger lampa,
-// avtryckare, Auto, tagna uppslag och Done.
+// Utseende (2026-12-01, skiss BBTMbNtJ8fLkcwe8PBnRJn): ramen fyller nästan hela skärmen, så att man håller
+// telefonen närmare boken. Inga paneler: texten och knapparna ligger ovanpå kamerabilden, med en mjuk mörk ton
+// mot skärmens sidor. Till vänster vilket uppslag det gäller, vad man ska göra och tre brickor för det kameran
+// väntar på; till höger avtryckaren och Auto. Stäng och lampa ovanför ramen, tagna uppslag och Done under den,
+// så att ramens hörn alltid syns.
 
 // En hel bok ("Scan your whole logbook", ?book=1): fler uppslag i taget; fotona läggs i bokens skanning.
 const BOOK_MAX = 60;
@@ -252,11 +255,12 @@ export default function ScanCameraScreen() {
     if (totals === 'one' && spreads.length === 1) finishRef.current();
   }, [totals, spreads.length]);
 
-  // Panelerna: vänster med text, höger med knappar. Ramen får hela ytan däremellan.
+  // Ramen: nästan kant till kant. Överst plats för stäng och lampa, nederst för tagna uppslag och Done.
   const padL = Math.max(insets.left, 16), padR = Math.max(insets.right, 16);
   const padB = Math.max(insets.bottom, 12) + 8;
-  const leftW = padL + 148, rightW = padR + 80;
-  const guideInsets: [number, number, number, number] = [14, rightW + 14, 14, leftW + 14];
+  const TOP_BAR = 52;
+  const bottomBar = padB + 44 + 8;
+  const guideInsets: [number, number, number, number] = [TOP_BAR, padR + 6, bottomBar, padL + 6];
 
   const st = status.state;
   const turned = st === 'turnPage' && spreads.length > 0;
@@ -327,59 +331,70 @@ export default function ScanCameraScreen() {
         />
       )}
 
+      {/* Mjuk mörk ton mot skärmens sidor: texten och knapparna går att läsa ovanpå boken. */}
+      {landscape && !leaving && (
+        <>
+          <LinearGradient pointerEvents="none" colors={['rgba(5,12,24,0.74)', 'rgba(5,12,24,0.5)', 'rgba(5,12,24,0)']} locations={[0, 0.45, 1]}
+            start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={[s.scrim, { left: 0, width: padL + 250 }]} />
+          <LinearGradient pointerEvents="none" colors={['rgba(5,12,24,0)', 'rgba(5,12,24,0.45)', 'rgba(5,12,24,0.7)']} locations={[0, 0.55, 1]}
+            start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={[s.scrim, { right: 0, width: padR + 190 }]} />
+        </>
+      )}
+
       {/* Vänster: stäng, vilket uppslag, vad man ska göra och vad kameran väntar på */}
       {landscape && !leaving && (
-        <View style={[s.leftPanel, { width: leftW, paddingLeft: padL, paddingBottom: padB }]}>
-          <TouchableOpacity style={s.closeBtn} onPress={close} accessibilityRole="button" accessibilityLabel="Close">
-            <Ionicons name="close" size={24} color="#DCE9F5" />
+        <>
+          <TouchableOpacity style={[s.glass, { left: padL, top: 6 }]} onPress={close} accessibilityRole="button" accessibilityLabel="Close">
+            <Ionicons name="close" size={20} color="#FFFFFF" />
           </TouchableOpacity>
-          <Text style={[s.panelLabel, good && { color: SCAN_GREEN }]}>{label}</Text>
-          <Text style={s.panelHint} numberOfLines={4} adjustsFontSizeToFit minimumFontScale={0.75}>{hint}</Text>
-          {!full && (
-            <View style={s.checks} accessibilityLabel={`In the frame ${framed ? 'yes' : 'not yet'}, held still ${still ? 'yes' : 'not yet'}, sharp ${sharp ? 'yes' : 'not yet'}`}>
-              <Check on={framed} text="In the frame" />
-              <Check on={still} text="Held still" />
-              <Check on={sharp} text="Sharp" />
-            </View>
-          )}
-          <View style={{ flex: 1 }} />
-          <Text style={s.panelFoot}>
+          <View style={[s.info, { left: padL + 2, top: TOP_BAR + 14 }]}>
+            <Text style={[s.panelLabel, good && { color: SCAN_GREEN }]}>{label}</Text>
+            <Text style={s.panelHint} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={0.75}>{hint}</Text>
+            {!full && (
+              <View style={s.checks} accessibilityLabel={`In the frame ${framed ? 'yes' : 'not yet'}, held still ${still ? 'yes' : 'not yet'}, sharp ${sharp ? 'yes' : 'not yet'}`}>
+                <Check on={framed} text="In the frame" />
+                <Check on={still} text="Held still" />
+                <Check on={sharp} text="Sharp" />
+              </View>
+            )}
+          </View>
+          <Text style={[s.panelFoot, { left: padL + 2, bottom: padB + 12 }]} numberOfLines={2}>
             {totals && totals !== 'one' && !full
               ? 'Photograph every spread where January begins, then tap Done.'
               : full ? 'Tap the photo to look through them.' : autoCapture ? 'The photo is taken by itself.' : 'Auto is off. You take each photo.'}
           </Text>
-        </View>
+        </>
       )}
 
-      {/* Höger: lampa, avtryckare med Auto, tagna uppslag och Done */}
+      {/* Höger: lampa ovanför ramen, avtryckaren med Auto, tagna uppslag och Done under ramen */}
       {landscape && !leaving && (
-        <View style={[s.rightPanel, { width: rightW, paddingRight: padR }]}>
+        <>
           <TouchableOpacity
-            style={[s.round, s.lightBtn, torch && s.roundActive]}
+            style={[s.glass, torch && s.roundActive, { right: padR, top: 6 }]}
             onPress={() => setTorch(v => !v)}
             accessibilityRole="switch" accessibilityState={{ checked: torch }} accessibilityLabel="Light"
           >
-            <Ionicons name={torch ? 'flashlight' : 'flashlight-outline'} size={20} color={torch ? '#06101E' : '#DCE9F5'} />
+            <Ionicons name={torch ? 'flashlight' : 'flashlight-outline'} size={18} color={torch ? '#06101E' : '#FFFFFF'} />
           </TouchableOpacity>
-
-          <Shutter
-            progress={autoCapture && st === 'ready' ? status.progress : 0}
-            disabled={full || st === 'capturing'}
-            onPress={shutter}
-          />
-          <TouchableOpacity
-            style={s.autoTouch}
-            onPress={() => setAutoCapture(v => !v)}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: autoCapture }}
-            accessibilityLabel="Take photos automatically"
-          >
-            <View style={[s.chip, autoCapture && s.chipOn]}>
-              <Text style={[s.chipText, autoCapture && s.chipTextOn]}>AUTO</Text>
-            </View>
-          </TouchableOpacity>
-
-          <View style={[s.rightBottom, { bottom: padB, right: padR }]}>
+          <View style={[s.shutterCol, { right: padR, top: TOP_BAR, bottom: bottomBar }]} pointerEvents="box-none">
+            <Shutter
+              progress={autoCapture && st === 'ready' ? status.progress : 0}
+              disabled={full || st === 'capturing'}
+              onPress={shutter}
+            />
+            <TouchableOpacity
+              style={s.autoTouch}
+              onPress={() => setAutoCapture(v => !v)}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: autoCapture }}
+              accessibilityLabel="Take photos automatically"
+            >
+              <View style={[s.chip, autoCapture && s.chipOn]}>
+                <Text style={[s.chipText, autoCapture && s.chipTextOn]}>AUTO</Text>
+              </View>
+            </TouchableOpacity>
+          </View>
+          <View style={[s.bottomRow, { bottom: padB, right: padR }]}>
             <TouchableOpacity
               style={[s.thumbWrap, spreads.length === 0 && s.thumbEmpty]}
               onPress={() => spreads.length > 0 && setTrayOpen(true)}
@@ -407,11 +422,11 @@ export default function ScanCameraScreen() {
               </TouchableOpacity>
             )}
           </View>
-        </View>
+        </>
       )}
 
       {__DEV__ && !leaving && (
-        <Text style={[s.dev, { left: leftW + 16, bottom: 2 }]}>
+        <Text style={[s.dev, { left: padL + 280, bottom: 2 }]}>
           {`${status.state} · ${status.detector ?? '-'} · sharp ${Math.round(status.sharpness ?? 0)} · lum ${Math.round(status.brightness ?? 0)} · cov ${(status.coverage ?? 0).toFixed(2)} · diff ${(status.sceneDiff ?? 0).toFixed(1)} · aspect ${status.aspect.toFixed(2)}`}
         </Text>
       )}
@@ -470,15 +485,14 @@ export default function ScanCameraScreen() {
 }
 
 const SCAN_GREEN = '#00E8A0';
-const PANEL_BG = 'rgba(10,22,40,0.5)';   // sidopanelerna: 50 % genomskinliga
-const TEXT_SHADOW = { textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 } as const;
+const TEXT_SHADOW = { textShadowColor: 'rgba(0,0,0,0.85)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 5 } as const;
 
-// En rad i vänsterpanelen: tom ring tills kameran är nöjd, grön bock sedan.
+// En bricka till vänster: tom ring tills kameran är nöjd, grön bock (och grön bricka) sedan.
 function Check({ on, text }: { on: boolean; text: string }) {
   return (
-    <View style={s.checkRow}>
+    <View style={[s.checkPill, on && s.checkPillOn]}>
       <View style={[s.checkRing, on && s.checkRingOn]}>
-        {on && <Ionicons name="checkmark" size={13} color="#06101E" />}
+        {on && <Ionicons name="checkmark" size={11} color="#06101E" />}
       </View>
       <Text style={[s.checkText, on && s.checkTextOn]}>{text}</Text>
     </View>
@@ -530,39 +544,34 @@ function Fallback({ insets, icon, title, body, actionLabel, onAction, onClose }:
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
 
-  // Paneler i appens marinblå, alltid mörka (kameran följer inte appens tema) och halvgenomskinliga, så att
-  // kamerabilden syns bakom. Texten har en mjuk skugga för att gå att läsa även över ljusa ytor.
-  leftPanel: {
-    position: 'absolute', left: 0, top: 0, bottom: 0, paddingTop: 8, paddingRight: 12,
-    backgroundColor: PANEL_BG, borderRightWidth: 1, borderRightColor: 'rgba(127,168,200,0.18)',
+  // Allt ligger ovanpå kamerabilden (ingen panel): glasrunda knappar, text med skugga, mörka toner mot sidorna.
+  scrim: { position: 'absolute', top: 0, bottom: 0 },
+  glass: {
+    position: 'absolute', width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)', backgroundColor: 'rgba(10,22,40,0.5)',
   },
-  closeBtn: { width: 44, height: 44, marginLeft: -10, alignItems: 'center', justifyContent: 'center' },
+  info: { position: 'absolute', width: 220, gap: 6 },
   panelLabel: {
-    marginTop: 10, marginBottom: 6, fontFamily: 'JetBrainsMono', fontSize: 10, fontWeight: '700', letterSpacing: 1.8,
-    color: '#00C8E8', ...TEXT_SHADOW,
+    fontFamily: 'JetBrainsMono', fontSize: 10, fontWeight: '700', letterSpacing: 1.8,
+    color: '#33D4ED', ...TEXT_SHADOW,
   },
-  panelHint: { fontFamily: 'Fraunces', fontSize: 19, lineHeight: 23, fontWeight: '600', color: '#fff', marginBottom: 16, ...TEXT_SHADOW },
-  checks: { gap: 9 },
-  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  panelHint: { fontFamily: 'Fraunces', fontSize: 20, lineHeight: 24, fontWeight: '600', color: '#fff', marginBottom: 8, ...TEXT_SHADOW },
+  checks: { gap: 6, alignItems: 'flex-start' },
+  checkPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 7, height: 26, paddingLeft: 6, paddingRight: 11, borderRadius: 13,
+    backgroundColor: 'rgba(10,22,40,0.55)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)',
+  },
+  checkPillOn: { backgroundColor: 'rgba(0,60,48,0.62)', borderColor: 'rgba(0,232,160,0.45)' },
   checkRing: {
-    width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: 'rgba(200,216,232,0.8)',
+    width: 15, height: 15, borderRadius: 8, borderWidth: 1.5, borderColor: 'rgba(220,233,245,0.85)',
     alignItems: 'center', justifyContent: 'center',
   },
   checkRingOn: { borderColor: SCAN_GREEN, backgroundColor: SCAN_GREEN },
-  checkText: { fontSize: 13.5, fontWeight: '600', color: '#D5E3F0', ...TEXT_SHADOW },
+  checkText: { fontSize: 12.5, fontWeight: '600', color: '#E6EFF7' },
   checkTextOn: { color: '#fff' },
-  panelFoot: { fontSize: 12, lineHeight: 16, color: '#C3D5E6', ...TEXT_SHADOW },
-
-  rightPanel: {
-    position: 'absolute', right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: PANEL_BG, borderLeftWidth: 1, borderLeftColor: 'rgba(127,168,200,0.18)',
-  },
-  round: {
-    width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1, borderColor: 'rgba(160,190,215,0.5)', backgroundColor: 'rgba(10,22,40,0.55)',
-  },
+  panelFoot: { position: 'absolute', maxWidth: 260, fontSize: 12, lineHeight: 16, color: '#C3D5E6', ...TEXT_SHADOW },
+  shutterCol: { position: 'absolute', width: 80, alignItems: 'center', justifyContent: 'center' },
   roundActive: { backgroundColor: '#FFB830', borderColor: '#FFB830' },
-  lightBtn: { position: 'absolute', top: 14, left: 18 },   // mitt i panelens 80 pt breda yta
   autoTouch: { height: 44, marginTop: 4, justifyContent: 'center' },
   chip: {
     height: 28, paddingHorizontal: 12, borderRadius: 14, justifyContent: 'center',
@@ -572,7 +581,7 @@ const s = StyleSheet.create({
   chipText: { fontFamily: 'JetBrainsMono', color: '#B4C9DD', fontSize: 11, fontWeight: '700', letterSpacing: 1 },
   chipTextOn: { color: '#5FD9EE' },
 
-  rightBottom: { position: 'absolute', left: 0, alignItems: 'center', gap: 8 },
+  bottomRow: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 8 },
   doneBtn: {
     width: 76, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
     backgroundColor: '#00C8E8',

@@ -41,6 +41,10 @@ export interface RenderSpreadOpts {
   struckRows?: number[];
   /** Cellerna går att trycka på: postMessage {type:'cell', r, c}. Skanningens helskärmsläge. */
   tapCells?: boolean;
+  /** Stående helskärm (skanningens cellruta, 2026-12-01): uppslaget i läsbar storlek (skala 1) i stället för
+   *  inpassat i bredden — man sveper i sidled. Rubrikraden ligger fast överst, den valda cellens rad markeras över
+   *  hela uppslaget, och vyn berättar vilken sida som syns och om den valda cellen syns (postMessage 'view'). */
+  scroll?: boolean;
 }
 
 // Kolumnerna för en sida (eller hela uppslaget).
@@ -441,22 +445,72 @@ const TAP_SCRIPT = `<style>
   td.m-sel { background: rgba(0,168,200,0.18) !important; box-shadow: inset 0 0 0 2px #00A8C8 !important; }
 </style>
 <script>
-  window.__clearSel = function () { document.querySelectorAll('td.m-sel').forEach(function (x) { x.classList.remove('m-sel'); }); };
+  window.__clearSel = function () {
+    document.querySelectorAll('td.m-sel').forEach(function (x) { x.classList.remove('m-sel'); });
+    document.querySelectorAll('tr.m-row').forEach(function (x) { x.classList.remove('m-row'); });
+  };
   // Appen väljer en cell själv (nästa osäkra cell): markera den och rulla fram den.
   window.__selCell = function (r, c) {
     window.__clearSel();
     var t = document.querySelector('td[data-r="' + r + '"][data-c="' + c + '"]');
     if (!t) return;
     t.classList.add('m-sel');
-    try { t.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+    if (t.parentElement) t.parentElement.classList.add('m-row');
+    try { t.scrollIntoView(window.__scrollMode ? { block: 'center', inline: 'center' } : { block: 'nearest', inline: 'nearest' }); } catch (e) {}
+    if (window.__report) setTimeout(window.__report, 200);
   };
   document.addEventListener('click', function (e) {
     var t = e.target && e.target.closest ? e.target.closest('td[data-c]') : null;
     if (!t) return;
     window.__clearSel();
     t.classList.add('m-sel');
+    if (t.parentElement) t.parentElement.classList.add('m-row');
     if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'cell', r: Number(t.getAttribute('data-r')), c: t.getAttribute('data-c') }));
   });
+</script>`;
+
+// Stående helskärm (scroll): fast rubrikrad (varje rubrikrad får sin topp), raden med den valda cellen svagt
+// markerad, och rapporter till appen om vilken sida av uppslaget som syns och om den valda cellen syns.
+// __goSide('left'|'right') sveper till en sida, __showSel() tillbaka till den valda cellen.
+const SCROLL_SCRIPT = `<style>
+  table.lb thead th { position: sticky; z-index: 3; }
+  table.lb thead th.grp--empty { background: #FCF8EE; }
+  tr.m-row:not(.struck) td { background-image: linear-gradient(rgba(0,168,200,0.09), rgba(0,168,200,0.09)); }
+</style>
+<script>
+  window.__scrollMode = true;
+  (function () {
+    function stick() {
+      var top = 0, rows = document.querySelectorAll('table.lb thead tr');
+      for (var i = 0; i < rows.length; i++) {
+        var cells = rows[i].children;
+        for (var j = 0; j < cells.length; j++) cells[j].style.top = top + 'px';
+        top += rows[i].getBoundingClientRect().height;
+      }
+    }
+    stick(); setTimeout(stick, 250);
+    var lastSide = '', lastVis = 'x', timer = null;
+    function gutterX() { var g = document.querySelector('.gutter-line'); return g ? g.getBoundingClientRect().left + window.scrollX : null; }
+    function report() {
+      var W = window.ReactNativeWebView; if (!W) return;
+      var gx = gutterX(), mid = window.scrollX + window.innerWidth / 2;
+      var side = gx == null || mid < gx ? 'left' : 'right';
+      var sel = document.querySelector('td.m-sel'), vis = null;
+      if (sel) { var r = sel.getBoundingClientRect(); vis = r.right > 8 && r.left < window.innerWidth - 8 && r.bottom > 8 && r.top < window.innerHeight - 8; }
+      if (side !== lastSide || vis !== lastVis) { lastSide = side; lastVis = vis; W.postMessage(JSON.stringify({ type: 'view', side: side, selVisible: vis })); }
+    }
+    window.__report = report;
+    window.addEventListener('scroll', function () { if (timer) return; timer = setTimeout(function () { timer = null; report(); }, 120); }, { passive: true });
+    window.__goSide = function (side) {
+      var gx = gutterX(); if (gx == null) return;
+      window.scrollTo({ left: side === 'left' ? 0 : Math.max(0, gx - 10), top: window.scrollY, behavior: 'smooth' });
+    };
+    window.__showSel = function () {
+      var s = document.querySelector('td.m-sel');
+      if (s) try { s.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }); } catch (e) {}
+    };
+    setTimeout(report, 300);
+  })();
 </script>`;
 
 // Kolumnbredd som går att rita: en egen mall med trasig bredd (null/NaN) gav förut en ogiltig viewport.
@@ -474,9 +528,10 @@ export function renderSpreadHTML(opts: RenderSpreadOpts): string {
 <html>
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=${viewportWidth}, user-scalable=yes" />
+<meta name="viewport" content="${opts.scroll ? 'width=device-width, initial-scale=1, maximum-scale=2.5, user-scalable=yes' : `width=${viewportWidth}, user-scalable=yes`}" />
 <style>${spreadStyles(contentWidth, pageWidth, pagePad, margin, opts.bare)}</style>
-${opts.centerVertical ? `<style>
+${opts.scroll ? `<style>body { width: ${viewportWidth}px; } .page { margin: ${margin}px; }</style>` : ''}
+${opts.centerVertical && !opts.scroll ? `<style>
   html, body { height: 100%; }
   body { display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 100vh; }
   .page { margin: 0 !important; }
@@ -485,6 +540,7 @@ ${opts.centerVertical ? `<style>
 <body>
 ${spreadBody(opts)}
 ${opts.tapCells ? TAP_SCRIPT : ''}
+${opts.scroll ? SCROLL_SCRIPT : ''}
 </body>
 </html>`;
 }

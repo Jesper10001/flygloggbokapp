@@ -1,6 +1,8 @@
 // Ett uppslag i en WebView — delas mellan "Dina böcker"-vyn och helskärms-
 // ifyllnadsvyn. interactive=false döljer de tappbara "+"-rutorna (statisk vy).
 // onAspect rapporterar uppslagets höjd/bredd-förhållande (för tight preview).
+// scroll (stående cellruta i skanningen): uppslaget i läsbar storlek, svep i sidled; onView säger vilken sida som
+// syns och om den valda cellen syns, goSide sveper till en sida och showSel (ändras → ) tillbaka till cellen.
 
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { View, Platform } from 'react-native';
@@ -12,6 +14,7 @@ import type { SignatureData } from '../SignaturePad';
 
 export const SpreadWebView = memo(function SpreadWebView({
   spread, template, pilotName, timeFormat, width, signature, interactive = true, centerVertical = false, margin, bare = false, bgColor = '#ECE3CC', side, onlyThisPageTotal, marks, struckRows, onCell, clearSel = 0, selectCell, onAssign, onAspect, onGeometry,
+  scroll = false, onView, goSide, showSel = 0,
 }: {
   spread: LogbookSpread;
   template: LogbookTemplate;
@@ -37,16 +40,22 @@ export const SpreadWebView = memo(function SpreadWebView({
   // topp, sista dataradens botten, sista summeringsradens botten + exakta kolumnkanter
   // (colX = varje cells vänsterkant + sista cellens högerkant, mätt i DOM:en).
   onGeometry?: (g: { top: number; botData: number; botSum: number; colX?: number[] }) => void;
+  scroll?: boolean;
+  onView?: (v: { side: 'left' | 'right'; selVisible: boolean | null }) => void;
+  goSide?: { side: 'left' | 'right'; n: number } | null;
+  showSel?: number;
 }) {
   const html = useMemo(
-    () => renderSpreadHTML({ template, spread, rowsPerSpread: spread.rowsPerSpread ?? template.rows_per_spread, pilotName, timeFormat, signature, interactive, centerVertical, margin, bare, side, onlyThisPageTotal, marks, struckRows, tapCells: !!onCell }),
-    [template, spread, pilotName, timeFormat, signature, interactive, centerVertical, margin, bare, side, onlyThisPageTotal, marks, struckRows, onCell],
+    () => renderSpreadHTML({ template, spread, rowsPerSpread: spread.rowsPerSpread ?? template.rows_per_spread, pilotName, timeFormat, signature, interactive, centerVertical, margin, bare, side, onlyThisPageTotal, marks, struckRows, tapCells: !!onCell, scroll }),
+    [template, spread, pilotName, timeFormat, signature, interactive, centerVertical, margin, bare, side, onlyThisPageTotal, marks, struckRows, onCell, scroll],
   );
   const webRef = useRef<WebView>(null);
   useEffect(() => { if (clearSel) webRef.current?.injectJavaScript('window.__clearSel && window.__clearSel(); true;'); }, [clearSel]);
   // Vald cell från appen. Sidan laddas om när markeringarna ändras, så samma val görs också när den laddat klart.
   const selJs = selectCell ? `window.__selCell && window.__selCell(${Number(selectCell.r)}, ${JSON.stringify(String(selectCell.c))}); true;` : null;
   useEffect(() => { if (selJs) webRef.current?.injectJavaScript(selJs); }, [selJs, selectCell?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (scroll && goSide) webRef.current?.injectJavaScript(`window.__goSide && window.__goSide(${JSON.stringify(goSide.side)}); true;`); }, [scroll, goSide?.side, goSide?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (scroll && showSel) webRef.current?.injectJavaScript('window.__showSel && window.__showSel(); true;'); }, [scroll, showSel]);
   // Vid behov: mät uppslagets naturliga höjd/bredd + datarutornas Y-gränser och rapportera tillbaka.
   const injected = (onAspect || onGeometry)
     ? `(function(){var p=function(){try{var W=window.ReactNativeWebView;`
@@ -65,7 +74,9 @@ export const SpreadWebView = memo(function SpreadWebView({
         source={{ html }}
         style={{ flex: 1, backgroundColor: bgColor }}
         showsVerticalScrollIndicator={false}
-        scalesPageToFit={Platform.OS === 'android'}
+        showsHorizontalScrollIndicator={scroll}
+        directionalLockEnabled={scroll}
+        scalesPageToFit={Platform.OS === 'android' && !scroll}
         scrollEnabled
         injectedJavaScript={injected}
         onLoadEnd={() => { if (selJs) webRef.current?.injectJavaScript(selJs); }}
@@ -76,6 +87,7 @@ export const SpreadWebView = memo(function SpreadWebView({
             else if (m?.type === 'assignCol' && onAssign) onAssign(m.colId);
             else if (m?.type === 'size' && onAspect && m.ratio > 0) onAspect(m.ratio);
             else if (m?.type === 'geom' && onGeometry) onGeometry({ top: m.top, botData: m.botData, botSum: m.botSum, colX: m.colX });
+            else if (m?.type === 'view' && onView) onView({ side: m.side === 'right' ? 'right' : 'left', selVisible: typeof m.selVisible === 'boolean' ? m.selVisible : null });
           } catch {}
         }}
       />
