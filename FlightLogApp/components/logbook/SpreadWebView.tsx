@@ -11,7 +11,7 @@ import type { LogbookSpread } from '../../services/logbook/paginate';
 import type { SignatureData } from '../SignaturePad';
 
 export const SpreadWebView = memo(function SpreadWebView({
-  spread, template, pilotName, timeFormat, width, signature, interactive = true, centerVertical = false, margin, bare = false, bgColor = '#ECE3CC', side, onlyThisPageTotal, marks, onCell, clearSel = 0, selectCell, onAssign, onAspect, onGeometry,
+  spread, template, pilotName, timeFormat, width, signature, interactive = true, centerVertical = false, margin, bare = false, bgColor = '#ECE3CC', side, onlyThisPageTotal, marks, struckRows, onCell, clearSel = 0, selectCell, onAssign, onAspect, onGeometry,
 }: {
   spread: LogbookSpread;
   template: LogbookTemplate;
@@ -27,6 +27,7 @@ export const SpreadWebView = memo(function SpreadWebView({
   side?: 'left' | 'right'; // rendera bara en halva (en fysisk sida)
   onlyThisPageTotal?: boolean; // skannat uppslag: bara "Total this page"
   marks?: Record<string, 'unsure' | 'changed'>; // skanningens helskärm: röda/blå celler (renderSpread)
+  struckRows?: number[];  // skanningens helskärm: strukna rader (sparas inte)
   onCell?: (row: number, colId: string) => void; // skanningens helskärm: tryck på en cell (gör cellerna tryckbara)
   clearSel?: number;     // ändras → markeringen i boken tas bort
   selectCell?: { r: number; c: string; n: number } | null; // appen väljer en cell (n ändras → välj igen)
@@ -38,8 +39,8 @@ export const SpreadWebView = memo(function SpreadWebView({
   onGeometry?: (g: { top: number; botData: number; botSum: number; colX?: number[] }) => void;
 }) {
   const html = useMemo(
-    () => renderSpreadHTML({ template, spread, rowsPerSpread: spread.rowsPerSpread ?? template.rows_per_spread, pilotName, timeFormat, signature, interactive, centerVertical, margin, bare, side, onlyThisPageTotal, marks, tapCells: !!onCell }),
-    [template, spread, pilotName, timeFormat, signature, interactive, centerVertical, margin, bare, side, onlyThisPageTotal, marks, onCell],
+    () => renderSpreadHTML({ template, spread, rowsPerSpread: spread.rowsPerSpread ?? template.rows_per_spread, pilotName, timeFormat, signature, interactive, centerVertical, margin, bare, side, onlyThisPageTotal, marks, struckRows, tapCells: !!onCell }),
+    [template, spread, pilotName, timeFormat, signature, interactive, centerVertical, margin, bare, side, onlyThisPageTotal, marks, struckRows, onCell],
   );
   const webRef = useRef<WebView>(null);
   useEffect(() => { if (clearSel) webRef.current?.injectJavaScript('window.__clearSel && window.__clearSel(); true;'); }, [clearSel]);

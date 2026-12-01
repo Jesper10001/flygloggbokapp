@@ -227,6 +227,12 @@ export function cellRect(grid: PageGrid, rowIndex: number, field: string): Rect 
   return { x: col.left, y: band.y, w: col.right - col.left, h: band.h };
 }
 
+/** Cellens rektangel i en given kolumn — även en kolumn utan fält (en kolumn appen inte sparar än). */
+export function cellRectIn(grid: PageGrid, rowIndex: number, col: GridColumn): Rect {
+  const band = rowBand(grid, rowIndex, (col.left + col.right) / 2);
+  return { x: col.left, y: band.y, w: col.right - col.left, h: band.h };
+}
+
 /** Skannerns egen ruta kring ett värde (procent) → Rect, om den är rimlig. */
 export function boxRect(box: { left?: number; top?: number; right?: number; bottom?: number } | undefined): Rect | null {
   if (!box) return null;

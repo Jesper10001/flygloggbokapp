@@ -11,9 +11,9 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '../../constants/colors';
 import type { ScanRow } from '../../services/scanImport';
-import type { PageGrid } from '../../services/scanGeometry';
-import { scanSpreadAsLogbook, fieldOfColumn } from '../../services/logbook/scanSpread';
-import { cellRect } from '../../services/scanGeometry';
+import type { PageGrid, GridColumn } from '../../services/scanGeometry';
+import { scanSpreadAsLogbook, fieldOfColumn, gridColumnOf, columnKinds } from '../../services/logbook/scanSpread';
+import { cellRect, cellRectIn } from '../../services/scanGeometry';
 import { dittoSource } from '../../services/scanDitto';
 import { inputValue, parseInput, shapeInput, label as fieldLabel, PLACE, UPPER, DURATION, CLOCK, COUNT } from '../../services/scanFields';
 import { searchAirports } from '../../db/icao';
@@ -21,7 +21,7 @@ import { SpreadWebView } from '../logbook/SpreadWebView';
 
 export interface ScannedSpread {
   page: number;                                         // uppslagets index i skanningen
-  rows: ScanRow[];                                      // uppslagets rader (överhoppade visas inte)
+  rows: ScanRow[];                                      // uppslagets rader (strukna visas överstrukna när man redigerar)
   grid: PageGrid | null;
   pageNumbers: { left: number | null; right: number | null };
 }
@@ -39,7 +39,16 @@ export interface CrossRefEditing {
   onLooksRight: (issueId: string) => void;
   onChoose: (rowKey: string, field: string, value: string) => void;   // svarsalternativ (lagrat format)
   optionsFor: (rowKey: string, field: string) => string[];             // svarsalternativ utan fråga (t.ex. platser)
+  // En kolumn som appen inte sparar (utan rubrik, eller "Other type of flight time"): användaren väljer vad den
+  // är. gridIndex = kolumnen i uppslagets rutnät; fromKey = other_times-nyckeln vars värden flyttas till fältet.
+  onNameColumn?: (page: number, gridIndex: number, field: string, fromKey: string | null) => void;
+  // "Discard flight": raden stryks (sparas inte, t.ex. överstruken text som lästes som en flygning) eller tas tillbaka.
+  onDiscard?: (rowKey: string, discard: boolean) => void;
 }
+
+// Korta namn på knapparna när man väljer vad en kolumn är.
+const KIND_LABEL: Record<string, string> = { se_time: 'SE time', me_time: 'ME time', sim: 'FSTD', tng_count: 'Touch-and-goes' };
+const kindLabel = (f: string) => KIND_LABEL[f] ?? fieldLabel(f);
 
 export function LogbookCrossRef(p: {
   spreads: ScannedSpread[];
@@ -57,14 +66,16 @@ export function LogbookCrossRef(p: {
   const listRef = useRef<FlatList>(null);
 
   const books = useMemo(
-    () => p.spreads.map((sp) => ({ sp, ...scanSpreadAsLogbook(sp.rows, sp.grid, sp.pageNumbers, p.rowsPerPage) })),
-    [p.spreads, p.rowsPerPage],
+    () => p.spreads.map((sp) => ({ sp, ...scanSpreadAsLogbook(sp.rows, sp.grid, sp.pageNumbers, p.rowsPerPage, !!p.editing) })),
+    [p.spreads, p.rowsPerPage, !!p.editing], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const startIdx = Math.max(0, books.findIndex((b) => b.sp.page === p.initialPage));
   const [idx, setIdx] = useState(startIdx);
   const cur = books[Math.min(idx, books.length - 1)];
   // Vald cell (redigeringsläget) och dess värde i fältet.
-  const [sel, setSel] = useState<{ page: number; rowKey: string; field: string | null; colLabel: string; slot: number; colId: string } | null>(null);
+  // gridIndex: kolumnen i fotots rutnät (för fotobiten och för att namnge en kolumn utan fält).
+  const [sel, setSel] = useState<{ page: number; rowKey: string; field: string | null; colLabel: string; slot: number; colId: string;
+    gridIndex: number | null; fromKey: string | null } | null>(null);
   // Efter en rättad cell: hoppa till nästa när rapporten räknat om vilka celler som är osäkra.
   const [advance, setAdvance] = useState<{ bi: number; slot: number; colId: string } | null>(null);
   const [allDone, setAllDone] = useState(false);
@@ -95,7 +106,9 @@ export function LogbookCrossRef(p: {
     const row = key ? rowOf(b.sp.page, key) : null;
     if (!row || !col) return;
     const field = fieldOfColumn(col);
-    setSel({ page: b.sp.page, rowKey: row.key, field, colLabel: col.label, slot, colId });
+    const gridIndex = b.fromPhoto ? gridColumnOf(b.sp.grid, colId) : null;
+    const fromKey = !field && col.flightKey && /^other/.test(col.flightKey) ? col.flightKey : null;
+    setSel({ page: b.sp.page, rowKey: row.key, field, colLabel: col.label, slot, colId, gridIndex, fromKey });
     setDraft(field ? inputValue(row.data, field, p.timeFormat) : '');
     setBad(false);
   };
@@ -152,6 +165,69 @@ export function LogbookCrossRef(p: {
     return false;
   };
   const unpick = () => { setSel(null); setBad(false); setClearSel((n) => n + 1); };
+  // En kolumn utan fält: välj vad den är (gäller hela kolumnen), sedan står fältet för cellen öppet.
+  const selBook = sel ? books.find((b) => b.sp.page === sel.page) ?? null : null;
+  const selSkip = !!(sel && rowOf(sel.page, sel.rowKey)?.skip);   // den valda flygningen är struken
+  const naming = !!(sel && !sel.field && sel.gridIndex != null && ed?.onNameColumn && selBook && !selSkip);
+  const kinds = naming && sel && selBook ? columnKinds(selBook.template, sel.colId) : { kinds: [] as string[], guess: null };
+  const [renamed, setRenamed] = useState<{ page: number; slot: number; colId: string } | null>(null);
+  const nameColumn = (field: string) => {
+    if (!sel || sel.gridIndex == null || !ed?.onNameColumn) return;
+    Haptics.selectionAsync().catch(() => {});
+    ed.onNameColumn(sel.page, sel.gridIndex, field, sel.fromKey);
+    setRenamed({ page: sel.page, slot: sel.slot, colId: sel.colId });
+  };
+  // "Discard flight": raden stryks och vyn går vidare till nästa osäkra cell. "Restore flight" tar tillbaka den
+  // (cellen står kvar vald, nu med fältet).
+  const discard = () => {
+    if (!sel || !ed?.onDiscard) return;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+    const bi = books.findIndex((x) => x.sp.page === sel.page);
+    ed.onDiscard(sel.rowKey, true);
+    unpick();
+    if (bi >= 0) setAdvance({ bi, slot: sel.slot, colId: sel.colId });
+  };
+  const restore = () => {
+    if (!sel || !ed?.onDiscard) return;
+    Haptics.selectionAsync().catch(() => {});
+    ed.onDiscard(sel.rowKey, false);
+  };
+  // "Previous": cellerna man varit på, i ordning (även de som redan är rättade eller strukna). Tillbaka tar bort
+  // den senaste; att välja en ny cell lägger till den man lämnar.
+  type Pos = { page: number; rowKey: string; colId: string };
+  const [hist, setHist] = useState<Pos[]>([]);
+  const lastPos = useRef<Pos | null>(null);
+  const backing = useRef(false);
+  useEffect(() => {
+    if (!sel) return;
+    const pos = { page: sel.page, rowKey: sel.rowKey, colId: sel.colId };
+    const last = lastPos.current;
+    lastPos.current = pos;
+    if (backing.current) { backing.current = false; return; }
+    if (last && !(last.page === pos.page && last.rowKey === pos.rowKey && last.colId === pos.colId)) setHist((h) => [...h.slice(-49), last]);
+  }, [sel?.page, sel?.rowKey, sel?.colId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Utan vald cell ("Nothing left to check") går Previous till cellen man just var på.
+  const goPrev = () => {
+    const prev = sel ? hist[hist.length - 1] : lastPos.current;
+    if (!prev) return;
+    if (sel) setHist((h) => h.slice(0, -1));
+    const bi = books.findIndex((b) => b.sp.page === prev.page);
+    const slot = bi >= 0 ? books[bi].slotKeys.indexOf(prev.rowKey) : -1;
+    const hasCol = bi >= 0 && [...books[bi].template.left_columns, ...books[bi].template.right_columns].some((c) => c.id === prev.colId);
+    if (slot < 0 || !hasCol) return;
+    Haptics.selectionAsync().catch(() => {});
+    backing.current = true;
+    setAllDone(false);
+    setStayed(false);
+    selectAt(bi, slot, prev.colId);
+  };
+  // Kolumnen har fått sitt fält (boken ritas om med nya rubriken) → samma cell igen, nu med fältet att skriva i.
+  useEffect(() => {
+    if (!renamed) return;
+    setRenamed(null);
+    const bi = books.findIndex((b) => b.sp.page === renamed.page);
+    if (bi >= 0) selectAt(bi, renamed.slot, renamed.colId);
+  }, [renamed, books]); // eslint-disable-line react-hooks/exhaustive-deps
   const selRow = sel ? rowOf(sel.page, sel.rowKey) : null;
   // Ett ditto-tecken ("-::-") i cellen: raden ovanför där värdet står utskrivet ringas också in.
   const selSrc = sel && selRow ? dittoSource(p.spreads.find((x) => x.page === sel.page)?.rows ?? [], selRow, sel.field) : null;
@@ -290,7 +366,7 @@ export function LogbookCrossRef(p: {
                 <View style={{ width, flex: 1 }}>
                   <SpreadWebView spread={item.spread} template={item.template} pilotName="" timeFormat={p.timeFormat}
                     width={width} interactive={false} centerVertical onlyThisPageTotal
-                    marks={marksBy[index]} onCell={ed ? (r, c) => { setAllDone(false); setStayed(false); pick(item, r, c); } : undefined} clearSel={clearSel}
+                    marks={marksBy[index]} struckRows={ed ? item.struck : undefined} onCell={ed ? (r, c) => { setAllDone(false); setStayed(false); pick(item, r, c); } : undefined} clearSel={clearSel}
                     selectCell={sel && sel.page === item.sp.page ? { r: sel.slot, c: sel.colId, n: selTick } : null} />
                 </View>
               )}
@@ -317,22 +393,59 @@ export function LogbookCrossRef(p: {
 
       {/* Vald cell: fotobiten, vad Claude är osäker på och rätt värde. Överst, så att tangentbordet inte täcker. */}
       {sel && selRow && (
-        <View style={[s.edit, { left: insets.left + 8, right: insets.right + 8, borderColor: selOpen ? Colors.danger + 'BB' : Colors.primary }]}>
+        <View style={[s.edit, { left: insets.left + 8, right: insets.right + 8, borderColor: selSkip ? Colors.cardBorder : selOpen ? Colors.danger + 'BB' : Colors.primary }]}>
           {/* Nyckel per cell: fotobiten byggs om från början för varje vald cell, så att den aldrig visar förra cellens bild. */}
-          <CellSnippet key={`${sel.page}|${sel.rowKey}|${sel.field ?? sel.colLabel}`} photo={ed?.photo(sel.page) ?? null} grid={p.spreads.find((x) => x.page === sel.page)?.grid ?? null}
-            rowIndex={selRow.rowIndex} field={sel.field} danger={selOpen} srcRowIndex={selSrc?.rowIndex ?? null} />
+          <CellSnippet key={`${sel.page}|${sel.rowKey}|${sel.field ?? sel.colId}`} photo={ed?.photo(sel.page) ?? null} grid={p.spreads.find((x) => x.page === sel.page)?.grid ?? null}
+            rowIndex={selRow.rowIndex} field={sel.field} danger={selOpen} srcRowIndex={selSrc?.rowIndex ?? null}
+            col={sel.gridIndex != null ? p.spreads.find((x) => x.page === sel.page)?.grid?.columns[sel.gridIndex] ?? null : null} />
           <View style={{ flex: 1, gap: 6 }}>
-            <Text style={s.editLabel} numberOfLines={1}>ROW {selRow.rowIndex} · {(sel.field ? fieldLabel(sel.field) : sel.colLabel).toUpperCase()}
-              {selSrc ? <Text style={{ color: Colors.primary }}>{`  ·  SAME AS ROW ${selSrc.rowIndex}`}</Text> : null}</Text>
-            {sel.field ? (
+            <View style={s.editTop}>
+              <Text style={[s.editLabel, { flex: 1 }]} numberOfLines={1}>ROW {selRow.rowIndex} · {(sel.field ? fieldLabel(sel.field) : sel.colLabel || 'Column without a name').toUpperCase()}
+                {selSrc ? <Text style={{ color: Colors.primary }}>{`  ·  SAME AS ROW ${selSrc.rowIndex}`}</Text> : null}</Text>
+              {hist.length > 0 && (
+                <TouchableOpacity onPress={goPrev} style={s.topBtn} hitSlop={{ top: 8, bottom: 8 }} accessibilityRole="button" accessibilityLabel="Previous" accessibilityHint="Goes back to the cell you checked before this one">
+                  <Ionicons name="chevron-back" size={14} color="#FFFFFF" />
+                  <Text style={s.topBtnText}>Previous</Text>
+                </TouchableOpacity>
+              )}
+              {ed?.onDiscard && (selSkip ? (
+                <TouchableOpacity onPress={restore} style={[s.topBtn, s.restoreBtn]} hitSlop={{ top: 8, bottom: 8 }} accessibilityRole="button">
+                  <Ionicons name="arrow-undo" size={14} color={Colors.primary} />
+                  <Text style={[s.topBtnText, { color: Colors.primary }]}>Restore flight</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity onPress={discard} style={[s.topBtn, s.discardBtn]} hitSlop={{ top: 8, bottom: 8 }} accessibilityRole="button" accessibilityHint="This row is not saved. You can restore it.">
+                  <Ionicons name="trash-outline" size={14} color={Colors.danger} />
+                  <Text style={[s.topBtnText, { color: Colors.danger }]}>Discard flight</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            {selSkip ? (
+              <Text style={s.editReason} numberOfLines={2}>Discarded. This row isn't saved. Restore it if it is a real flight.</Text>
+            ) : sel.field ? (
               <Text style={[s.editReason, selOpen && { color: Colors.danger }]} numberOfLines={2}>
                 {bad ? "That doesn't look right for this column. Check the value."
                   : selOpen && selIssue ? `Claude is unsure: ${selIssue.reason}` : 'From your photo. Change it if it is wrong.'}
               </Text>
+            ) : naming ? (
+              <Text style={s.editReason} numberOfLines={2}>Blades doesn't save this column yet. What is in it? You choose once, for the whole column.</Text>
             ) : (
               <Text style={s.editReason} numberOfLines={2}>This column is worked out from the flight. Change it under Edit flight in the report.</Text>
             )}
-            {sel.field && (
+            {naming && (
+              <View style={s.editRow}>
+                <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={s.kindChips}>
+                  {kinds.kinds.map((f) => (
+                    <TouchableOpacity key={f} onPress={() => nameColumn(f)} style={[s.kindChip, f === kinds.guess && s.kindChipGuess]}
+                      accessibilityRole="button" accessibilityLabel={`This column is ${kindLabel(f)}`}>
+                      <Text style={[s.kindChipText, f === kinds.guess && s.kindChipGuessText]}>{kindLabel(f)}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+                <TouchableOpacity onPress={unpick} style={s.editCancel} accessibilityRole="button"><Text style={s.editCancelText}>Not now</Text></TouchableOpacity>
+              </View>
+            )}
+            {sel.field && !selSkip && (
               <View style={s.editRow}>
                 {/* Nyckel per cell: fältet byggs om vid varje ny cell så att rätt tangentbord (siffror eller
                     bokstäver) kommer upp direkt — iOS byter inte tangentbord på ett fält som redan har fokus. */}
@@ -346,7 +459,7 @@ export function LogbookCrossRef(p: {
                 </TouchableOpacity>
               </View>
             )}
-            {!sel.field && (
+            {((!sel.field && !naming) || selSkip) && (
               <TouchableOpacity onPress={unpick} style={[s.editCancel, { alignSelf: 'flex-start' }]}><Text style={s.editCancelText}>OK</Text></TouchableOpacity>
             )}
           </View>
@@ -374,11 +487,17 @@ export function LogbookCrossRef(p: {
             <View style={s.doneIcon}><Ionicons name="checkmark" size={22} color="#0A1628" /></View>
             <Text style={s.doneTitle}>Nothing left to check</Text>
             <View style={s.doneBtns}>
+              {lastPos.current && (
+                <TouchableOpacity onPress={goPrev} style={[s.stayBtn, { flexDirection: 'row', gap: 4, paddingHorizontal: 16 }]} accessibilityRole="button" accessibilityLabel="Previous" accessibilityHint="Goes back to the cell you checked last">
+                  <Ionicons name="chevron-back" size={16} color="#FFFFFF" />
+                  <Text style={s.stayBtnText}>Previous</Text>
+                </TouchableOpacity>
+              )}
               <TouchableOpacity onPress={() => setStayed(true)} style={s.stayBtn} accessibilityRole="button" accessibilityHint="Stay here to double-check your corrections">
                 <Text style={s.stayBtnText}>Stay</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={close} style={s.doneBtn} accessibilityRole="button">
-                <Text style={s.doneBtnText}>Go back</Text>
+                <Text style={s.doneBtnText}>Back to report</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -401,12 +520,14 @@ function keyboardFor(field: string, timeFormat: 'decimal' | 'hhmm') {
 // En bit av fotot: cellen (inringad) med lite av grannarna runt om, i fotots egna proportioner.
 // Ett ditto-tecken: biten sträcker sig upp till raden där värdet står utskrivet, som ringas in i blått.
 const SNIP_H = 66, SNIP_W = 230, SNIP_H_MAX = 120;
-function CellSnippet({ photo, grid, rowIndex, field, danger, srcRowIndex }: {
+// Kolumnen i rutnätet (col) när den är känd — även en kolumn utan fält; annars kolumnen för fältet.
+function CellSnippet({ photo, grid, rowIndex, field, danger, srcRowIndex, col }: {
   photo: { uri: string; width: number; height: number } | null; grid: ScannedSpread['grid']; rowIndex: number; field: string | null; danger: boolean;
-  srcRowIndex?: number | null;
+  srcRowIndex?: number | null; col?: GridColumn | null;
 }) {
-  const rect = photo && grid && field ? cellRect(grid, rowIndex, field) : null;
-  const src = photo && grid && field && srcRowIndex ? cellRect(grid, srcRowIndex, field) : null;
+  const at = (ri: number) => (!photo || !grid ? null : col ? cellRectIn(grid, ri, col) : field ? cellRect(grid, ri, field) : null);
+  const rect = at(rowIndex);
+  const src = srcRowIndex ? at(srcRowIndex) : null;
   if (!photo || !rect) {
     return (
       <View style={[s.snip, { alignItems: 'center', justifyContent: 'center' }]}>
@@ -447,6 +568,11 @@ function CellSnippet({ photo, grid, rowIndex, field, danger, srcRowIndex }: {
 const s = StyleSheet.create({
   edit: { position: 'absolute', top: 6, flexDirection: 'row', gap: 12, padding: 10, borderRadius: 14, borderWidth: 1, backgroundColor: '#0F1E3A', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
   editLabel: { color: Colors.textSecondary, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  editTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  topBtn: { height: 28, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 11, borderRadius: 14, borderWidth: 1, borderColor: Colors.cardBorder, backgroundColor: 'rgba(255,255,255,0.05)' },
+  topBtnText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' },
+  discardBtn: { borderColor: Colors.danger + '99', backgroundColor: Colors.danger + '14' },
+  restoreBtn: { borderColor: Colors.primary + '99', backgroundColor: Colors.primary + '14' },
   editReason: { color: Colors.textSecondary, fontSize: 12, lineHeight: 16 },
   editRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   editInput: { flex: 1, minWidth: 80, height: 38, borderRadius: 10, borderWidth: 1, borderColor: Colors.primary, backgroundColor: 'rgba(10,22,40,0.7)', color: '#FFFFFF', fontSize: 16, fontWeight: '700', paddingHorizontal: 10 },
@@ -463,6 +589,11 @@ const s = StyleSheet.create({
   stayBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
   doneBtn: { height: 38, paddingHorizontal: 22, borderRadius: 19, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
   doneBtnText: { color: '#0A1628', fontSize: 14, fontWeight: '800' },
+  kindChips: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 4 },
+  kindChip: { height: 34, paddingHorizontal: 13, borderRadius: 17, borderWidth: 1, borderColor: Colors.primary + '88', backgroundColor: Colors.primary + '14', alignItems: 'center', justifyContent: 'center' },
+  kindChipGuess: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  kindChipText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  kindChipGuessText: { color: '#0A1628', fontWeight: '800' },
   kbBar: { position: 'absolute', left: 0, right: 0, backgroundColor: '#0F1E3A', borderTopWidth: 1, borderTopColor: Colors.cardBorder },
   kbChips: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
   kbLabel: { color: Colors.textSecondary, fontSize: 9.5, fontWeight: '800', letterSpacing: 1, marginRight: 2 },

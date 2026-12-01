@@ -36,6 +36,9 @@ export interface RenderSpreadOpts {
   /** Markerade celler i dataraderna, nyckel `${rad}:${kolumn-id}` (rad = 0-baserad bland flygningarna):
    *  unsure = Claude är osäker (röd), changed = ändrad av användaren (blå). Skanningens helskärmsläge. */
   marks?: Record<string, 'unsure' | 'changed'>;
+  /** Strukna rader (0-baserat bland flygningarna, som marks): ett rött streck över hela raden, som i en pappersbok.
+   *  Skanningens helskärmsläge — flygningen sparas inte. */
+  struckRows?: number[];
   /** Cellerna går att trycka på: postMessage {type:'cell', r, c}. Skanningens helskärmsläge. */
   tapCells?: boolean;
 }
@@ -247,7 +250,8 @@ function spreadBody(opts: RenderSpreadOpts): string {
         return `<td class="cell ${align}${dash}${mark ? ` m-${mark}` : ''}"${tap}>${val}</td>`;
       })
       .join('');
-    dataRows.push(`<tr class="row${r % 2 ? ' odd' : ''}">${cells}</tr>`);
+    const struck = f && opts.struckRows?.includes(r - lead);
+    dataRows.push(`<tr class="row${r % 2 ? ' odd' : ''}${struck ? ' struck' : ''}">${cells}</tr>`);
   }
 
   // Bokregeln (constants/logbookTemplates: applyBookRules) gäller alla böcker: Total this page, Brought forward
@@ -431,6 +435,8 @@ function spreadStyles(contentWidth: number, pageWidth: number, pagePad: number, 
 const TAP_SCRIPT = `<style>
   td.m-unsure { background: #F6CFCF !important; color: #B3261E; font-weight: bold; box-shadow: inset 0 0 0 1px #C62F3E; }
   td.m-changed { color: #0B6FA8; font-weight: bold; }
+  tr.struck td { color: #9C8F78 !important; font-weight: normal !important;
+    background-image: linear-gradient(transparent calc(50% - 1px), #C62F3E calc(50% - 1px), #C62F3E calc(50% + 1px), transparent calc(50% + 1px)); }
   td[data-c] { cursor: pointer; }
   td.m-sel { background: rgba(0,168,200,0.18) !important; box-shadow: inset 0 0 0 2px #00A8C8 !important; }
 </style>

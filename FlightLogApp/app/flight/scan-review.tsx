@@ -2284,6 +2284,44 @@ export default function ScanReviewScreen() {
     setRows((prev) => prev.map((r) => (r.key === rowKey ? { ...r, data: { ...r.data, ...patch } } : r)));
     resolveFields(rowKey, [...Object.keys(patch), 'sim']);
   };
+  // "Discard flight" i helskärmen: raden stryks (sparas inte) eller tas tillbaka — samma som bockrutan på kortet.
+  const discardRow = (rowKey: string, discard: boolean) => {
+    touched.current = true;
+    setRows((prev) => prev.map((r) => (r.key === rowKey ? { ...r, skip: discard } : r)));
+  };
+  // "View as logbook": en kolumn som skanningen inte kopplade till något fält får det fält användaren väljer.
+  // Samma kolumn i de andra uppslagen (lika många kolumner, samma rubrik, samma fält) får det också. Värden som
+  // skanningen lade i "Other type of flight time" för kolumnen (fromKey) flyttas till fältet.
+  const nameColumn = (page: number, gi: number, field: string, fromKey: string | null) => {
+    const base = pagesRef.current[page]?.grid;
+    const src = base?.columns[gi];
+    if (!base || !src) return;
+    const hit = new Set<number>();
+    pagesRef.current = pagesRef.current.map((pg, i) => {
+      const g = pg.grid, c = g?.columns[gi];
+      if (!g || !c) return pg;
+      if (i !== page && !(g.columns.length === base.columns.length && c.field === src.field && c.label === src.label)) return pg;
+      if (g.columns.some((x, j) => j !== gi && x.field === field)) return pg;   // fältet har redan en kolumn där
+      hit.add(i);
+      return { ...pg, grid: { ...g, columns: g.columns.map((x, j) => (j === gi ? { ...x, field } : x)) } };
+    });
+    setPages(pagesRef.current);
+    // Bokens kolumner (läggs på uppslag som läses senare, och sparas till nästa del av boken) får samma fält, så att
+    // valet inte skrivs över av nästa uppslag.
+    const book = bookGridRef.current, bc = book?.columns[gi];
+    if (book && bc && book.columns.length === base.columns.length && bc.field === src.field && bc.label === src.label
+      && !book.columns.some((x, j) => j !== gi && x.field === field)) {
+      bookGridRef.current = { ...book, columns: book.columns.map((x, j) => (j === gi ? { ...x, field } : x)) };
+    }
+    touched.current = true;
+    if (fromKey) {
+      setRows((prev) => prev.map((r) => {
+        const v = hit.has(r.page) ? Number(r.data.other_times?.[fromKey]) : 0;
+        if (!(v > 0) || parseFloat(String((r.data as any)[field] ?? '')) > 0) return r;
+        return { ...r, data: { ...r.data, [field]: String(v) } };
+      }));
+    }
+  };
   const openFieldsFor = (rowKey: string) => new Set(openIssues.flatMap((i) => {
     if (i.group) return i.group.members.filter((m) => m.startsWith(`${rowKey}:f:`) && !resolved[m]).map((m) => m.split(':f:')[1]);
     if (i.rowKey !== rowKey) return [];
@@ -2561,6 +2599,8 @@ export default function ScanReviewScreen() {
               onLooksRight: (id) => answerIssue(id, null),
               onChoose: chooseCell,
               optionsFor: (rowKey, field) => optionsForCell(rowKey, field, null),
+              onNameColumn: nameColumn,
+              onDiscard: discardRow,
             }}
           />
         )}

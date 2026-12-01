@@ -2,6 +2,15 @@
   "about": "Raderna i \"Blades was updated\"-popupen: en post per EAS Update, nyast först, id +1 varje gång. Bara den uppdateringens egna ändringar, på engelska, med New:, Improved: eller Fixed: som App Store-texten och det viktigaste först. Se services/updateNotes.ts och scripts/publish-update.mjs.",
   "updates": [
     {
+      "id": 282,
+      "date": "2026-12-01",
+      "notes": [
+        "Improved: When you check a scanned logbook page, tap any cell to change it right there. A column Blades didn't recognise asks once what it is, for example Instructor.",
+        "New: Discard flight on a row that isn't a flight, such as crossed-out text. It stays crossed out in the book and you can restore it.",
+        "New: Previous takes you back to the cell you checked before."
+      ]
+    },
+    {
       "id": 281,
       "date": "2026-12-01",
       "notes": [
