@@ -3,10 +3,10 @@
 // uppslag i skanningen finns med — svep mellan dem; vyn öppnar på uppslaget man tryckte på. Man lägger
 // pappersboken bredvid och jämför. Nederst står vilket uppslag man är på.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, Modal, StyleSheet, FlatList, useWindowDimensions, Image, TextInput, ScrollView, Keyboard, Dimensions, AppState } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { View, Text, TouchableOpacity, Modal, StyleSheet, FlatList, useWindowDimensions, Image, TextInput, ScrollView, Keyboard, AppState } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets, SafeAreaProvider } from 'react-native-safe-area-context';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '../../constants/colors';
@@ -63,7 +63,7 @@ const RING_ANSWERS: { v: RingAnswer; label: string }[] = [{ v: 'right', label: '
 const KIND_LABEL: Record<string, string> = { se_time: 'SE time', me_time: 'ME time', sim: 'FSTD', tng_count: 'Touch-and-goes' };
 const kindLabel = (f: string) => KIND_LABEL[f] ?? fieldLabel(f);
 
-export function LogbookCrossRef(p: {
+type CrossRefProps = {
   spreads: ScannedSpread[];
   initialPage: number;                 // uppslaget man tryckte på
   initialRowKey?: string;              // ögat på ett flight card: börja i den flygningens första osäkra cell
@@ -71,9 +71,30 @@ export function LogbookCrossRef(p: {
   timeFormat: 'decimal' | 'hhmm';
   onClose: () => void;
   editing?: CrossRefEditing;
-}) {
+};
+
+// Helskärmen är en Modal som vrids till liggande. Fönstrets mått (useWindowDimensions) och appens safe area
+// uppdateras inte alltid när en Modal vrids — vyn blev då mörk (boken ritades bara i liggande) eller ritades
+// med stående bredd. Därför: egen SafeAreaProvider i Modalen (marginaler för just den), och bredd och höjd
+// mäts på vyns egen yta (onLayout).
+export function LogbookCrossRef(p: CrossRefProps) {
+  const closeRef = useRef<() => void>(p.onClose);
+  return (
+    <Modal visible animationType="fade" supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']} onRequestClose={() => closeRef.current()}>
+      <SafeAreaProvider>
+        <CrossRefBody {...p} closeRef={closeRef} />
+      </SafeAreaProvider>
+    </Modal>
+  );
+}
+
+function CrossRefBody(p: CrossRefProps & { closeRef: MutableRefObject<() => void> }) {
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const win = useWindowDimensions();
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);   // vyns egen yta (onLayout)
+  const width = box?.w ?? win.width, height = box?.h ?? win.height;
+  const sizeRef = useRef({ w: width, h: height });
+  sizeRef.current = { w: width, h: height };
   const [ready, setReady] = useState(false);       // dölj boken tills orienteringen lagt sig (ingen stående blixt)
   const [leaving, setLeaving] = useState(false);
   const listRef = useRef<FlatList>(null);
@@ -362,8 +383,8 @@ export function LogbookCrossRef(p: {
     lock();
     let n = 0;
     const iv = setInterval(() => {
-      const d = Dimensions.get('window');
-      if (d.width > d.height || ++n > 12) { clearInterval(iv); return; }
+      const d = sizeRef.current;
+      if (d.w > d.h || ++n > 12) { clearInterval(iv); return; }
       lock();
     }, 250);
     const late = setTimeout(() => setUpright(true), 1800);
@@ -383,6 +404,7 @@ export function LogbookCrossRef(p: {
   }, [width]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Stäng: töm boken, lås stående (vänta aldrig på lockAsync) och stäng strax efter.
+  p.closeRef.current = () => close();
   const close = () => {
     setLeaving(true);
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
@@ -399,8 +421,11 @@ export function LogbookCrossRef(p: {
   const showBook = landscape || upright;   // stående bara om vridningen inte gick
   const many = books.length > 1;
   return (
-    <Modal visible animationType="fade" supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']} onRequestClose={close}>
-      <View style={s.root}>
+    <>
+      <View style={s.root} onLayout={(e) => {
+        const { width: w, height: h } = e.nativeEvent.layout;
+        if (w > 0 && h > 0) setBox((b) => (b && Math.abs(b.w - w) < 0.5 && Math.abs(b.h - h) < 0.5 ? b : { w, h }));
+      }}>
         <View style={[s.header, { paddingLeft: insets.left + 6, paddingRight: insets.right + 6, paddingTop: landscape ? 0 : insets.top }]}>
           <TouchableOpacity onPress={close} style={s.iconBtn} accessibilityLabel="Back to the scan report">
             <Ionicons name="chevron-back" size={22} color={Colors.primary} />
@@ -600,7 +625,7 @@ export function LogbookCrossRef(p: {
         </View>
       )}
 
-    </Modal>
+    </>
   );
 }
 

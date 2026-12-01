@@ -133,6 +133,12 @@ const rows = [row('r7', 7, { instructor: '' }), row('r8', 8, { other_times: { ot
   ok('boken får de strukna raderna', ui.includes('struckRows={ed ? item.struck : undefined}'));
   ok('rapporten stryker raden (skip, som bockrutan)', rv.includes('onDiscard: discardRow') && rv.includes("setRows((prev) => prev.map((r) => (r.key === rowKey ? { ...r, skip: discard } : r)))"));
 
+  console.log('8. Helskärmen i liggande läge (2026-12-01: mörk, eller stående bredd i liggande)');
+  ok('Modalen har en egen SafeAreaProvider', /<Modal visible[\s\S]*?<SafeAreaProvider>\s*<CrossRefBody/.test(ui));
+  ok('bredd och höjd mäts på vyns egen yta (onLayout), inte fönstret', ui.includes('const width = box?.w ?? win.width, height = box?.h ?? win.height;') && ui.includes('<View style={s.root} onLayout={(e) => {'));
+  ok('låset upprepas tills den uppmätta ytan ligger ned', ui.includes('const d = sizeRef.current;') && !ui.includes("Dimensions.get('window')"));
+  ok('boken visas ändå om vridningen inte går (Rotate)', ui.includes('const showBook = landscape || upright;') && ui.includes('>Rotate<'));
+
   console.log(fails ? `\n${fails} FEL` : '\nAllt ok');
   process.exit(fails ? 1 : 0);
 })();
