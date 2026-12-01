@@ -568,6 +568,7 @@ export async function callAnthropicTool<T = any>(opts: ToolCallOptions): Promise
   const data = await response.json();
   reportTokenUsage(Math.ceil(((data.usage?.input_tokens ?? 0) + (data.usage?.output_tokens ?? 0)) * (opts.quotaWeight ?? 1)));
   devLogUsage(opts.model, data.usage, t0, opts.quotaWeight ?? 1);
+  try { opts.onUsage?.({ inputTokens: data.usage?.input_tokens ?? 0, outputTokens: data.usage?.output_tokens ?? 0 }); } catch { /* aldrig fälla anropet */ }
   const content = Array.isArray(data.content) ? data.content : [];
   const toolBlock = content.find((c: any) => c.type === 'tool_use');
   if (toolBlock?.input !== undefined) {

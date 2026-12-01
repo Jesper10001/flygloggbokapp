@@ -19,6 +19,7 @@ import type { PageGrid, GridColumn, Rect } from './scanGeometry';
 import { rowBand, rowHeight, cellRectIn } from './scanGeometry';
 import type { VisionBox } from './scanAlign';
 import { callAnthropicTool } from './anthropicClient';
+import { logScanCall, scanDebugActive, shortHash } from './scanDebug';
 
 const MODEL = process.env.EXPO_PUBLIC_OCR_MODEL || 'claude-sonnet-5-5';   // samma som läsningen (ocr.ts)
 export const CELL_CHECK_TOOL = 'locate_cells';                             // proxyn känner igen det (quotaWeight.ts)
@@ -249,6 +250,7 @@ export function planText(
 export async function locateCells(
   photo: { uri: string; width: number; height: number }, grid: PageGrid, targets: CheckTarget[], pageRows: PageRow[],
   labelOf: (field: string | null, label: string) => string, show: (field: string, v: unknown) => string,
+  page: number | null = null,
 ): Promise<Record<string, CellCheck>> {
   const byCol = new Map<number, CheckTarget[]>();
   for (const t of targets) byCol.set(t.col, [...(byCol.get(t.col) ?? []), t]);
@@ -279,16 +281,38 @@ export async function locateCells(
       content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: img.base64 } });
     }
     if (!ids.size) continue;
-    const res = await callAnthropicTool<{ cells?: any[] }>({
-      model: MODEL,
-      system: SYSTEM,
-      userContent: content,
-      maxTokens: Math.min(MAX_TOKENS_CAP, 300 + 110 * ids.size),
-      toolName: CELL_CHECK_TOOL,
-      toolDescription: 'Where each requested cell is on the image, and what is written in it',
-      inputSchema: SCHEMA,
-      consentPrompt: false,
-    });
+    const maxTokens = Math.min(MAX_TOKENS_CAP, 300 + 110 * ids.size);
+    // Dev scan logbook (services/scanDebug.ts): anropet loggas med texten, tid och tokens.
+    const t0 = Date.now();
+    let usage: { inputTokens: number; outputTokens: number } | null = null;
+    const log = (ok: boolean, error?: string) => {
+      if (!scanDebugActive()) return;
+      const imgs = content.filter((c) => c.type === 'image');
+      logScanCall({
+        kind: 'cell_check', page, model: MODEL, ms: Date.now() - t0, inputTokens: usage?.inputTokens, outputTokens: usage?.outputTokens,
+        maxTokens, systemChars: SYSTEM.length, systemHash: shortHash(SYSTEM),
+        userText: content.filter((c) => c.type === 'text').map((c) => c.text).join('\n\n'),
+        imageKB: Math.round(imgs.reduce((a, c) => a + c.source.data.length * 0.75, 0) / 1024), images: imgs.length, ok, error,
+      });
+    };
+    let res: { cells?: any[] };
+    try {
+      res = await callAnthropicTool<{ cells?: any[] }>({
+        model: MODEL,
+        system: SYSTEM,
+        userContent: content,
+        maxTokens,
+        toolName: CELL_CHECK_TOOL,
+        toolDescription: 'Where each requested cell is on the image, and what is written in it',
+        inputSchema: SCHEMA,
+        consentPrompt: false,
+        onUsage: (u) => { usage = u; },
+      });
+      log(true);
+    } catch (e: any) {
+      log(false, String(e?.message ?? e));
+      throw e;
+    }
     for (const c of Array.isArray(res?.cells) ? res.cells : []) {
       const hit = ids.get(String(c?.id ?? ''));
       if (!hit) continue;

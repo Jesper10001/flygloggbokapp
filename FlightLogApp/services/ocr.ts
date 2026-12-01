@@ -11,6 +11,7 @@ import { validateAgainstVocab } from './scanValidate';
 import { mergeSpreadParsed } from './spreadMerge';
 import { buildPageGrid, remapRawGridX, remapBoxX, type PageGrid, type RawGrid } from './scanGeometry';
 import { reconcileBlockTime } from '../utils/flightTime';
+import { logScanCall, scanDebugActive, scanDebugPage, shortHash } from './scanDebug';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as ImageManipulator from 'expo-image-manipulator';
 
@@ -653,9 +654,22 @@ async function splitSpread(base64: string, leftFraction: number): Promise<{ left
 
 // Kör ETT tool-use-anrop för en bild + given prompt-text.
 async function runOcrCall(base64: string, mediaType: string, userText: string, model = OCR_MODEL): Promise<any> {
+  // Dev scan logbook (services/scanDebug.ts): anropet loggas med prompttext, tid och tokens.
+  const debug = scanDebugActive();
+  const t0 = Date.now();
+  let usage: { inputTokens: number; outputTokens: number } | null = null;
+  const log = (ok: boolean, error?: string) => {
+    if (!debug) return;
+    logScanCall({
+      kind: 'read', page: scanDebugPage(), model, ms: Date.now() - t0, inputTokens: usage?.inputTokens, outputTokens: usage?.outputTokens,
+      maxTokens: 16000, systemChars: SYSTEM_PROMPT.length, systemHash: shortHash(SYSTEM_PROMPT), userText,
+      imageKB: Math.round((base64.length * 0.75) / 1024), images: 1, ok, error,
+    });
+  };
   const toolOpts = {
     model,
     system: SYSTEM_PROMPT,
+    onUsage: (u: { inputTokens: number; outputTokens: number }) => { usage = u; },
     maxTokens: 16000,
     toolName: 'emit_flights',
     toolDescription: 'Returnera alla extraherade flygningsrader från loggbokssidan',
@@ -665,17 +679,25 @@ async function runOcrCall(base64: string, mediaType: string, userText: string, m
       { type: 'text' as const, text: userText },
     ],
   };
-  return OCR_USE_STREAM
-    ? callAnthropicToolStream<any>(toolOpts)
-    : callAnthropicTool<any>(toolOpts);
+  try {
+    const out = await (OCR_USE_STREAM ? callAnthropicToolStream<any>(toolOpts) : callAnthropicTool<any>(toolOpts));
+    log(true);
+    return out;
+  } catch (e: any) {
+    log(false, String(e?.message ?? e));
+    throw e;
+  }
 }
 
 // Gemensam efterbehandling: vokabulär-validering (M3). Best-effort.
-async function finalizeResult(result: OcrPageResult, timeAddition = 0): Promise<OcrPageResult> {
-  try {
-    const vocab = await buildScanVocab();
-    result.flights = validateAgainstVocab(result.flights, vocab);
-  } catch { /* ignorera valideringsfel */ }
+async function finalizeResult(result: OcrPageResult, timeAddition = 0, noHistory = false): Promise<OcrPageResult> {
+  // noHistory (Dev scan logbook): ingen rättning mot loggbokens typer, registreringar och platser.
+  if (!noHistory) {
+    try {
+      const vocab = await buildScanVocab();
+      result.flights = validateAgainstVocab(result.flights, vocab);
+    } catch { /* ignorera valideringsfel */ }
+  }
 
   // Deterministisk tids-avstämning (KOD, inte modellen): total_time är ankaret.
   // Om (ankomst − avgång) avviker > 6 min flaggas raden och time_mismatch-kandidater
@@ -716,7 +738,8 @@ export async function ocrScanPage(
   timeFormat: TimeFormat = 'decimal',
   prevContext?: PageContext,
   // layout: bokens format läst i "Scan your whole logbook" (scanFormat) — används i stället för den digitala bokens.
-  opts: { useBookLayout?: boolean; layout?: LogbookLayout | null; timeAddition?: number; focus?: 'exact' | 'balanced' | 'totals'; model?: string; wholeSpread?: boolean; handwriting?: string } = {},
+  // noHistory (Dev scan logbook): inga inlärda ledtrådar från tidigare skanningar och ingen rättning mot loggboken.
+  opts: { useBookLayout?: boolean; layout?: LogbookLayout | null; timeAddition?: number; focus?: 'exact' | 'balanced' | 'totals'; model?: string; wholeSpread?: boolean; handwriting?: string; noHistory?: boolean } = {},
 ): Promise<OcrPageResult> {
   const model = opts.model ?? OCR_MODEL;
   let baseContext = '';
@@ -735,7 +758,7 @@ export async function ocrScanPage(
     baseContext += `\n\nKONTEXT FRÅN FÖREGÅENDE SIDA (sida ${prevContext.page_number ?? '?'}):\nSista radens värden: date="${prevContext.last_date}", aircraft_type="${prevContext.last_aircraft_type}", registration="${prevContext.last_registration}", dep_place="${prevContext.last_dep_place}", arr_place="${prevContext.last_arr_place}"\nAnvänd dessa som rolling state för ditto-symboler på denna sidas FÖRSTA rad.`;
   }
   // Bifoga inlärda mappningar från tidigare skanningar
-  const learnedHint = await buildContextHint();
+  const learnedHint = opts.noHistory ? '' : await buildContextHint();
   if (learnedHint) baseContext += `\n\n${learnedHint}`;
   // Handstilsprofilen (services/scanHandwriting.ts): siffror som förväxlas — en uppmaning att flagga, aldrig att läsa om.
   if (opts.handwriting) baseContext += `\n\n${opts.handwriting}`;
@@ -773,7 +796,7 @@ export async function ocrScanPage(
           console.log(`[OCR] ✅ SPLIT-VÄG AKTIV — vänster+höger ihopslaget, ${merged.flights.length} rader, ${secs()}s`);
           const result = parseOcrResponse(merged);
           result.grid = buildPageGrid(combineHalfGrids(lpFull?.grid, rpFull?.grid), layout, null);
-          return finalizeResult(result, add);
+          return finalizeResult(result, add, !!opts.noHistory);
         }
         console.log(`[OCR] ⚠️  Split lästes men merge blev osäker (vänster ${lp?.flights?.length ?? 0} / höger ${rp?.flights?.length ?? 0} rader) — faller tillbaka.`);
       } catch (e) {
@@ -800,7 +823,7 @@ export async function ocrScanPage(
   // direkt (numren i en mall från en tidigare skanning stämmer inte alltid med kolumnerna Claude ser).
   result.grid = buildPageGrid(parsed?.grid, layout, layout && !opts.wholeSpread ? layout.columns.map((c) => ({ field: c.field, label: c.label })) : null, !!opts.wholeSpread);
   console.log(`[OCR] 📄 HELA-UPPSLAG-VÄG (ett anrop) — ${result.flights.length} rader, ${secs()}s`);
-  return finalizeResult(result, add);
+  return finalizeResult(result, add, !!opts.noHistory);
 }
 
 // Halvsidans geometri (procent av halvan) → hela uppslaget: x = offset + x·scale. Kolumnernas index i

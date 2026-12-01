@@ -49,7 +49,15 @@ export interface CrossRefEditing {
   // rader flygningens celler hittades bort från sin rad (övriga ringar på raden följer med).
   checkFor?: (rowKey: string, field: string) => CellCheck | null;
   rowShiftFor?: (rowKey: string) => number;
+  // Dev scan logbook (store/devScanStore): svaret om ringen satt på rätt cell, per cell.
+  ringVerdict?: (rowKey: string, field: string) => RingAnswer | null;
+  onRingVerdict?: (v: {
+    verdict: RingAnswer | null; page: number; rowKey: string; field: string; rowIndex: number; shownRow: number;
+    check: string; open: boolean; value: string; rect: number[] | null;
+  }) => void;
 }
+type RingAnswer = 'right' | 'wrong' | 'unsure';
+const RING_ANSWERS: { v: RingAnswer; label: string }[] = [{ v: 'right', label: 'Right cell' }, { v: 'wrong', label: 'Wrong cell' }, { v: 'unsure', label: "Can't tell" }];
 
 // Korta namn på knapparna när man väljer vad en kolumn är.
 const KIND_LABEL: Record<string, string> = { se_time: 'SE time', me_time: 'ME time', sim: 'FSTD', tng_count: 'Touch-and-goes' };
@@ -282,6 +290,22 @@ export function LogbookCrossRef(p: {
   };
   // Svarsalternativen: frågans eller cellens förslag; för platser sökträffar på det man skriver.
   const [hits, setHits] = useState<string[]>([]);
+  // Dev scan logbook: satt ringen på rätt cell? Ringen som visades sparas med svaret (fotots andelar).
+  const ringNow = sel?.field && ed?.ringVerdict ? ed.ringVerdict(sel.rowKey, sel.field) : null;
+  const answerRing = (v: RingAnswer) => {
+    if (!sel?.field || !selRow || !ed?.onRingVerdict) return;
+    Haptics.selectionAsync().catch(() => {});
+    const grid = p.spreads.find((x) => x.page === sel.page)?.grid ?? null;
+    const col = sel.gridIndex != null ? grid?.columns[sel.gridIndex] ?? null : null;
+    const ri = selRow.rowIndex + (selCheck?.rect ? 0 : selShift);
+    const r = selCheck?.rect ?? (grid ? (col ? cellRectIn(grid, ri, col) : cellRect(grid, ri, sel.field)) : null);
+    const q = (n: number) => Math.round(n * 1000) / 1000;
+    ed.onRingVerdict({
+      verdict: ringNow === v ? null : v, page: sel.page, rowKey: sel.rowKey, field: sel.field, rowIndex: selRow.rowIndex,
+      shownRow: rowShown, check: selCheck?.status ?? 'none', open: selOpen, value: String((selRow.data as any)[sel.field] ?? ''),
+      rect: r ? [q(r.x), q(r.y), q(r.w), q(r.h)] : null,
+    });
+  };
   const baseOpts = sel?.field && ed
     ? [...new Set([...(seen.opt ? [seen.opt] : []), ...(selIssue?.options?.length ? selIssue.options : ed.optionsFor(sel.rowKey, sel.field))])]
     : [];
@@ -489,6 +513,21 @@ export function LogbookCrossRef(p: {
             ) : (
               <Text style={s.editReason} numberOfLines={2}>This column is worked out from the flight. Change it under Edit flight in the report.</Text>
             )}
+            {ed?.onRingVerdict && sel.field && !selSkip && (
+              <View style={s.ringRow}>
+                <Text style={s.ringLabel}>RING ON THE RIGHT CELL?</Text>
+                {RING_ANSWERS.map(({ v, label: l }) => {
+                  const on = ringNow === v;
+                  return (
+                    <TouchableOpacity key={v} onPress={() => answerRing(v)} hitSlop={{ top: 6, bottom: 6 }}
+                      style={[s.ringChip, on && (v === 'right' ? s.ringOk : v === 'wrong' ? s.ringBad : s.ringMid)]}
+                      accessibilityRole="radio" accessibilityState={{ checked: on }}>
+                      <Text style={[s.ringChipText, on && v === 'right' && s.ringChipTextOn]}>{l}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
             {naming && (
               <View style={s.editRow}>
                 <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={s.kindChips}>
@@ -630,6 +669,14 @@ const s = StyleSheet.create({
   edit: { position: 'absolute', top: 6, flexDirection: 'row', gap: 12, padding: 10, borderRadius: 14, borderWidth: 1, backgroundColor: '#0F1E3A', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
   editLabel: { color: Colors.textSecondary, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   editTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  ringRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  ringLabel: { color: Colors.textMuted, fontSize: 9.5, fontWeight: '800', letterSpacing: 1, marginRight: 2 },
+  ringChip: { height: 26, paddingHorizontal: 10, borderRadius: 13, borderWidth: 1, borderColor: Colors.cardBorder, alignItems: 'center', justifyContent: 'center' },
+  ringOk: { backgroundColor: Colors.success, borderColor: Colors.success },
+  ringBad: { backgroundColor: Colors.danger, borderColor: Colors.danger },
+  ringMid: { backgroundColor: 'rgba(255,255,255,0.14)' },
+  ringChipText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  ringChipTextOn: { color: '#0A1628', fontWeight: '800' },
   topBtn: { height: 28, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 11, borderRadius: 14, borderWidth: 1, borderColor: Colors.cardBorder, backgroundColor: 'rgba(255,255,255,0.05)' },
   topBtnText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' },
   discardBtn: { borderColor: Colors.danger + '99', backgroundColor: Colors.danger + '14' },

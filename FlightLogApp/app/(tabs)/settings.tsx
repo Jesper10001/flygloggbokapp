@@ -4,6 +4,7 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, TextInput, Switch, Linking, LayoutAnimation, Modal, Pressable, AppState } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { DEV_TOOLS } from '../../constants/devTools';
 import * as Location from 'expo-location';
 import * as Application from 'expo-application';
 import { FONT_SERIF } from '../../components/logbook-page/tokens';
@@ -749,8 +750,32 @@ export default function SettingsScreen() {
 
       {/* Blades introduction — centrerad pillerknapp (design C2). */}
       <IntroductionButton onPress={() => beginTour(isDrone ? 'drone' : 'pilot')} />
-      <View style={{ marginTop: 6, marginBottom: 28, alignItems: 'center' }}>
+      <View style={{ marginTop: 6, marginBottom: DEV_TOOLS ? 10 : 28, alignItems: 'center' }}>
       </View>
+
+      {/* Utvecklarverktyg, bara i TestFlight-bygget (constants/devTools.ts): Dev scan logbook och Replay onboarding. */}
+      {DEV_TOOLS && (
+        <View style={styles.devBox}>
+          <Text style={styles.devEyebrow}>TESTFLIGHT · FOR DEVELOPMENT</Text>
+          <TouchableOpacity style={styles.devRow} onPress={() => router.push('/dev/scan' as any)} accessibilityRole="button">
+            <Ionicons name="scan-outline" size={18} color={Colors.primary} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.devTitle}>Dev scan logbook</Text>
+              <Text style={styles.devSub}>Scan without saving, then rate it and send the report.</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+          </TouchableOpacity>
+          <View style={styles.devLine} />
+          <TouchableOpacity style={styles.devRow} onPress={() => router.push('/onboarding?preview=1' as any)} accessibilityRole="button">
+            <Ionicons name="play-back-outline" size={18} color={Colors.primary} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.devTitle}>Replay onboarding</Text>
+              <Text style={styles.devSub}>See the onboarding as a new user does. Nothing is saved.</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+          </TouchableOpacity>
+        </View>
+      )}
 
 
       {/* Blade-coins — förklarande popup */}
@@ -781,6 +806,12 @@ export default function SettingsScreen() {
 // ── Styles ──────────────────────────────────────────────────────────────────
 
 function makeSettingsStyles() { return StyleSheet.create({
+  devBox: { marginHorizontal: 16, marginBottom: 28, paddingTop: 12, paddingHorizontal: 14, paddingBottom: 4, borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', borderColor: Colors.cardBorder, backgroundColor: 'rgba(255,255,255,0.03)' },
+  devEyebrow: { color: Colors.textMuted, fontSize: 10, fontWeight: '800', letterSpacing: 1.3, marginBottom: 2 },
+  devRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, minHeight: 44 },
+  devTitle: { color: Colors.textPrimary, fontSize: 15, fontWeight: '700' },
+  devSub: { color: Colors.textSecondary, fontSize: 12.5, lineHeight: 17, marginTop: 1 },
+  devLine: { height: 0.5, backgroundColor: Colors.border },
   toggle: {
     flexDirection: 'row', backgroundColor: Colors.elevated,
     borderRadius: 8, padding: 3, gap: 3,

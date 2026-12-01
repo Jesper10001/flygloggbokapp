@@ -68,6 +68,13 @@ import {
 } from '../../services/scanGeometry';
 import { dittoSource } from '../../services/scanDitto';
 import { visionCheck, locateCells, norm as checkNorm, type CellCheck, type CheckTarget, type PageRow } from '../../services/scanCellCheck';
+import { useDevScanStore, isDevScan } from '../../store/devScanStore';
+import { setScanDebugPage } from '../../services/scanDebug';
+import { buildDevScanReport, verdictSummary, type DevAnswers } from '../../services/devScanReport';
+import { DevScanFinish } from '../../components/scan/DevScanFinish';
+import { NOTES_ID } from '../../services/updateNotes';
+import * as Application from 'expo-application';
+import * as Updates from 'expo-updates';
 import {
   alignGrid, chooseBookGrid, type BookColumns, type AlignRow, completeGridFromHeaders, untangleColumns, crossCheckCounts, measureRows, relocateColumnsByValues, reconcileSimSpill, pageTotalsByVision, columnMovePlan, landingAgreement, type ColumnMove, type VisionBox,
 } from '../../services/scanAlign';
@@ -643,6 +650,16 @@ export default function ScanReviewScreen() {
   const { width: W, height: H } = useWindowDimensions();
   const { timeFormat } = useTimeFormatStore();
   const { loadFlights, loadStats } = useFlightStore();
+  // "Dev scan logbook" (store/devScanStore): ingen hänsyn till loggbokens flygningar eller tidigare skanningar,
+  // inget sparas eller lärs in, och skanningen slutar med frågeformuläret och rapporten (DevScanFinish).
+  const dev = useRef(isDevScan()).current;
+  const matchRows = (rs: ScanRow[], tb: TimeBasis) => (dev ? Promise.resolve(EMPTY_SCAN_MATCH) : matchScanRows(rs, tb));
+  const devSafeSet = (key: string, value: string) => (dev ? Promise.resolve() : setSetting(key, value));
+  const devVerdicts = useDevScanStore((st) => st.verdicts);
+  const [devForm, setDevForm] = useState(false);
+  const devReads = useRef<Record<number, unknown>>({});
+  const devT0 = useRef(Date.now());
+  useEffect(() => () => { if (dev) useDevScanStore.getState().stop(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [pages, setPages] = useState<PageState[]>([]);
   const [rows, setRows] = useState<ScanRow[]>([]);
@@ -763,7 +780,7 @@ export default function ScanReviewScreen() {
   const additionRef = useRef<number | null>(null);
   const learnedAddition = useRef<Promise<number | null> | null>(null);
   if (!learnedAddition.current) {
-    learnedAddition.current = getSetting('scan_time_addition')
+    learnedAddition.current = (dev ? Promise.resolve(null) : getSetting('scan_time_addition'))
       .then((v) => { const n = parseFloat(v ?? ''); return n > 0 && n <= 0.5 ? n : null; })
       .catch(() => null);
   }
@@ -801,7 +818,7 @@ export default function ScanReviewScreen() {
   useEffect(() => {
     if (!rows.length) return;
     let live = true;
-    const t = setTimeout(() => { matchScanRows(rows, timeBasis).then((m) => { if (live) setScanMatch(m); }).catch(() => {}); }, 400);
+    const t = setTimeout(() => { matchRows(rows, timeBasis).then((m) => { if (live) setScanMatch(m); }).catch(() => {}); }, 400);
     return () => { live = false; clearTimeout(t); };
   }, [matchSig]); // eslint-disable-line react-hooks/exhaustive-deps
   const [aircraft, setAircraft] = useState<Record<string, AircraftInput>>({});
@@ -952,8 +969,10 @@ export default function ScanReviewScreen() {
         if (!base64) throw new Error("Couldn't open the photo. Choose it again from your library.");
         // En omgång ur en hel bok: bokens format (läst från första uppslaget) är kolumnlistan, och bokens eget
         // tidsformat styr tolkningen.
+        if (dev) setScanDebugPage(i);
         result = await ocrScanPage(base64, page.mediaType, bookFormatRef.current?.timeFormat ?? fmtRef.current, ctx,
-          { useBookLayout: getScanUseBookLayout(), ...(bookFormatRef.current ? { layout: layoutRef.current } : {}), timeAddition, model: OCR_MODEL, wholeSpread: true, handwriting: handwritingHint(handRef.current) || undefined });
+          { useBookLayout: dev ? false : getScanUseBookLayout(), ...(bookFormatRef.current ? { layout: layoutRef.current } : dev ? { layout: null } : {}), timeAddition, model: OCR_MODEL, wholeSpread: true, handwriting: handwritingHint(handRef.current) || undefined, noHistory: dev });
+        if (dev) devReads.current[i] = result;
         if (page.readUri) FileSystem.writeAsStringAsync(page.readUri, JSON.stringify(result)).catch(() => {});
       }
       // Sidnumren lästes inte: de sidnummer uppslaget bör ha enligt bokens sidspann.
@@ -1211,20 +1230,20 @@ export default function ScanReviewScreen() {
       const format = book ? await loadScanFormat(book.formatId) : null;
       bookFormatRef.current = format;
       if (format) bookGridRef.current = format.template ?? { columns: format.columns.map((c) => ({ field: c.field, label: c.label, left: c.left, right: c.right })), spine: format.spine, score: -1 };
-      getSecondPilotCounts().then((list) => { knownKeysRef.current = new Set(list.map((x) => nameKey(x.name))); setKnownNames(list); }).catch(() => {});
+      (dev ? Promise.resolve([] as Awaited<ReturnType<typeof getSecondPilotCounts>>) : getSecondPilotCounts()).then((list) => { knownKeysRef.current = new Set(list.map((x) => nameKey(x.name))); setKnownNames(list); }).catch(() => {});
       handKey.current = format ? `scan_handwriting:${format.id}` : 'scan_handwriting';
       try {
-        const hp = JSON.parse((await getSetting(handKey.current)) || 'null');
+        const hp = JSON.parse((dev ? null : await getSetting(handKey.current)) || 'null');
         if (hp && hp.v === 1 && hp.pairs && typeof hp.pairs === 'object') handRef.current = hp;
       } catch { /* ingen profil */ }
       try {
-        const saved = JSON.parse((await getSetting('scan_value_rules')) || '[]');
+        const saved = JSON.parse((dev ? null : await getSetting('scan_value_rules')) || '[]');
         if (Array.isArray(saved)) { rulesRef.current = saved; setRules(saved); }
       } catch { /* inga sparade regler */ }
-      getFleetRegistrationTypes().then(setFleetRegs).catch(() => {});
+      if (!dev) getFleetRegistrationTypes().then(setFleetRegs).catch(() => {});
       const [types, layout] = await Promise.all([
-        getAllAircraftTypes().catch(() => []),
-        format ? Promise.resolve(formatToLayout(format)) : getScanUseBookLayout() ? getActiveBookLayout() : Promise.resolve(null),
+        dev ? Promise.resolve([]) : getAllAircraftTypes().catch(() => []),
+        format ? Promise.resolve(formatToLayout(format)) : !dev && getScanUseBookLayout() ? getActiveBookLayout() : Promise.resolve(null),
       ]);
       knownRef.current = new Set(types.map((t: any) => String(t.aircraft_type ?? '').toUpperCase()).filter(Boolean));
       setKnown(knownRef.current);
@@ -1700,7 +1719,7 @@ export default function ScanReviewScreen() {
     handCounted.current.add(cell);
     const beforePairs = new Set(activePairs(handRef.current, handBlocked.current).map((x) => `${x.read}>${x.actual}`));
     handRef.current = recordCorrection(handRef.current, swaps);
-    setSetting(handKey.current, JSON.stringify(handRef.current)).catch(() => {});
+    devSafeSet(handKey.current, JSON.stringify(handRef.current)).catch(() => {});
     const fresh = activePairs(handRef.current, handBlocked.current).filter((x) => !beforePairs.has(`${x.read}>${x.actual}`));
     if (!fresh.length) return;
     const list = rows.map((r) => (r.key === row.key ? { ...r, data: { ...r.data, [field]: value } } : { ...r }));
@@ -1731,7 +1750,7 @@ export default function ScanReviewScreen() {
     handFixes.current = handFixes.current.filter((f) => f.pair !== pair);
     handBlocked.current.add(pair);
     handRef.current = { ...handRef.current, pairs: { ...handRef.current.pairs, [pair]: 0 } };
-    setSetting(handKey.current, JSON.stringify(handRef.current)).catch(() => {});
+    devSafeSet(handKey.current, JSON.stringify(handRef.current)).catch(() => {});
     setRows((prev) => prev.map((r) => {
       const mine = fixes.filter((f) => f.rowKey === r.key && String((r.data as any)[f.field] ?? '') === f.to);
       const hasHand = (r.data.field_issues ?? []).some((x) => x.hand === pair);
@@ -1744,7 +1763,7 @@ export default function ScanReviewScreen() {
   const saveRules = (next: ValueRule[]) => {
     rulesRef.current = next;
     setRules(next);
-    setSetting('scan_value_rules', JSON.stringify(next)).catch(() => {});
+    devSafeSet('scan_value_rules', JSON.stringify(next)).catch(() => {});
   };
   // En registrering som inte finns i flottan, eller som granskningen frågar om: ett svar räcker och gäller
   // direkt alla rader med samma läsning (annars först efter LEARN_AFTER lika svar).
@@ -1825,7 +1844,7 @@ export default function ScanReviewScreen() {
     touched.current = true;
     additionRef.current = h;
     setAddition(h);
-    setSetting('scan_time_addition', String(h)).catch(() => {});
+    devSafeSet('scan_time_addition', String(h)).catch(() => {});
     // Redan lästa uppslag: tillägget som stod i cellerna men lästes utan läggs till där sidans summa bekräftar.
     setRows((prev) => {
       const copy = prev.map((r) => ({ ...r }));
@@ -1948,7 +1967,7 @@ export default function ScanReviewScreen() {
       const role = rs.field === 'second_pilot' ? crewRoleFor(row.data, remarkRoles[issue.id] ?? defaultCrewRole(row.data)) : undefined;
       setRows((prev) => prev.map((r) => (r.key === row.key
         ? { ...r, data: { ...r.data, [rs.field]: value, remarks: cleaned, ...(role ? { second_pilot_role: role } : {}) } } : r)));
-      if (rs.field === 'second_pilot') saveLearnedMapping('second_pilot', rs.original_text, value).catch(() => {});
+      if (rs.field === 'second_pilot' && !dev) saveLearnedMapping('second_pilot', rs.original_text, value).catch(() => {});
     } else if (sg.toSim) toSimulator([{ rowKey: row.key, sg }]);
     else if (issue.kind === 'choice') setField(row.key, sg.field, chipKey(sg.value));
     else setField(row.key, sg.field, sg.value);
@@ -2066,7 +2085,7 @@ export default function ScanReviewScreen() {
     if (busy) { Alert.alert('Still reading', 'Wait until every spread has been read.'); return; }
     const go = async () => {
       Keyboard.dismiss(); setTyping(false); setSelection(null);
-      setScanMatch(await matchScanRows(rows, timeBasis).catch(() => scanMatch));
+      setScanMatch(await matchRows(rows, timeBasis).catch(() => scanMatch));
       setStage('report');
     };
     if (openIssues.length > 0) {
@@ -2144,6 +2163,7 @@ export default function ScanReviewScreen() {
 
   const saveReport = async () => {
     if (savingRef.current) return;
+    if (dev) { Keyboard.dismiss(); setDevForm(true); return; }   // Dev scan logbook: inget sparas
     savingRef.current = true;
     setSaving(true);
     try {
@@ -2350,7 +2370,7 @@ export default function ScanReviewScreen() {
     if (!pages.some((pg) => pg.status === 'done') || rows.length === 0) return;
     autoReport.current = true;
     (async () => {
-      setScanMatch(await matchScanRows(rows, timeBasis).catch(() => EMPTY_SCAN_MATCH));
+      setScanMatch(await matchRows(rows, timeBasis).catch(() => EMPTY_SCAN_MATCH));
       setStage('report');
       setOverlay('hidden');
     })();
@@ -2482,7 +2502,7 @@ export default function ScanReviewScreen() {
     if (rest.length) {
       try {
         ai = await locateCells({ uri: pg.uri, width: pg.width, height: pg.height }, grid, rest, pageRows,
-          (f, l) => (f ? label(f) : l || 'no header'), (f, v) => display({ [f]: v } as any, f, fmt));
+          (f, l) => (f ? label(f) : l || 'no header'), (f, v) => display({ [f]: v } as any, f, fmt), idx);
       } catch (e: any) {
         console.warn(`[SCAN] Ringkontroll uppslag ${idx + 1}: Claude svarade inte (${e?.message ?? e}) — ringarna ritas som förut`);
       }
@@ -2521,6 +2541,43 @@ export default function ScanReviewScreen() {
       .map(([, c]) => c.row - r.rowIndex);
     return ds.length && ds.every((d) => d === ds[0]) ? ds[0] : 0;
   };
+
+  // ── Dev scan logbook: rapporten (services/devScanReport.ts) och avslutet ──
+  const devReport = (answers: DevAnswers) => {
+    const st = useDevScanStore.getState();
+    return buildDevScanReport({
+      meta: {
+        generated: new Date().toISOString(),
+        app: `${Application.nativeApplicationVersion ?? '?'} (build ${Application.nativeBuildVersion ?? '?'})`,
+        update: `${Updates.updateId ?? 'embedded'} · notes ${NOTES_ID} · channel ${Updates.channel ?? '-'}`,
+        device: `${Platform.OS} ${String(Platform.Version)}`,
+        model: OCR_MODEL,
+        'time format': timeFormat,
+        'time basis': timeBasis,
+        focus: focus ?? 'exact',
+        spreads: pages.length,
+        rows: rows.length,
+        'minutes in the scan': ((Date.now() - devT0.current) / 60000).toFixed(1),
+        history: 'ignored (no logbook match, no learned hints, no saved layout, no handwriting profile, no value rules, no fleet, no vocabulary check)',
+      },
+      answers,
+      pages: pages.map((pg, i) => ({ ...pg, uri: undefined, visionWords: wordsOf(i).length, alignScore: pageInputs.current.get(i)?.score })),
+      rows,
+      issues: issues.map((i) => ({ ...i, state: isDone(i) ? (resolved[i.id] ?? 'done') : 'open' })),
+      cellChecks,
+      verdicts: st.verdicts,
+      calls: st.calls,
+      columnChecks: pages.map((pg, idx) => columnTotals(rows, idx, pg.totals?.by_field)),
+      rawReads: devReads.current,
+    });
+  };
+  const devRings = (() => {
+    const v = verdictSummary(devVerdicts);
+    return Object.keys(devVerdicts).length
+      ? `${v.total}. By check: ${v.byCheck}.`
+      : "You haven't rated any rings. Open a red cell with the eye and answer Right cell or Wrong cell under the question.";
+  })();
+  const devDone = () => { setDevForm(false); useDevScanStore.getState().stop(); closedRef.current = true; router.back(); };
 
   // Stänga: läsningen slutar. I en hel bok är de lästa uppslagen sparade (öppnas delen igen kostar de inga
   // coins); i en vanlig skanning försvinner de, och coinsen de kostat kommer inte tillbaka.
@@ -2660,6 +2717,7 @@ export default function ScanReviewScreen() {
           onRestoreCrew={restoreCrew}
           onBack={close}
           onSave={saveReport}
+          saveLabel={dev ? 'Finish the dev scan' : undefined}
           handwriting={handLearned}
           onUndoHandwriting={undoHand}
           specs={modelSpecs}
@@ -2698,10 +2756,15 @@ export default function ScanReviewScreen() {
               onDiscard: discardRow,
               checkFor,
               rowShiftFor,
+              ...(dev ? {
+                ringVerdict: (rowKey: string, field: string) => devVerdicts[`${rowKey}|${field}`]?.verdict ?? null,
+                onRingVerdict: (v) => useDevScanStore.getState().setVerdict(`${v.rowKey}|${v.field}`, v.verdict ? { ...v, verdict: v.verdict, at: Date.now() } : null),
+              } : {}),
             }}
           />
         )}
         {paperGuide && <PaperFixGuide visible timeFormat={timeFormat} onClose={() => { setPaperGuide(false); leave(); }} />}
+        {dev && <DevScanFinish visible={devForm} ringSummary={devRings} buildReport={devReport} onClose={() => setDevForm(false)} onDone={devDone} />}
       </View>
     );
   }

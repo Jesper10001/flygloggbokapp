@@ -90,6 +90,7 @@ export function ScanReportSimple(p: {
   onRestoreCrew: (rowKey: string) => void;
   onBack: () => void;
   onSave: () => void;
+  saveLabel?: string;   // Dev scan logbook: knappen sparar inget (frågeformuläret i stället)
   // Handstilsprofilen: förväxlade siffror som lärts av rättningarna, vad de ändrat, och Undo.
   handwriting?: { pair: string; fixed: number; suggested: number }[];
   onUndoHandwriting?: (pair: string) => void;
@@ -447,7 +448,7 @@ export function ScanReportSimple(p: {
         <TouchableOpacity style={[s.save, (p.saving || saved.length === 0) && { opacity: 0.6 }]} onPress={p.onSave} disabled={p.saving || saved.length === 0}
           activeOpacity={0.9} accessibilityRole="button">
           <GlassFill radius={27} />
-          {p.saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.saveText}>Save {saved.length} {saved.length === 1 ? 'flight' : 'flights'}</Text>}
+          {p.saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.saveText}>{p.saveLabel ?? `Save ${saved.length} ${saved.length === 1 ? 'flight' : 'flights'}`}</Text>}
         </TouchableOpacity>
       </View>
     </View>

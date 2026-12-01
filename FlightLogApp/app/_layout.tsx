@@ -376,6 +376,7 @@ export default function RootLayout() {
         <Stack.Screen name="flight/scan-review" options={{ headerShown: false, animation: 'fade', gestureEnabled: false }} />
         <Stack.Screen name="import/index" options={{ title: 'Import logbook', presentation: 'modal' }} />
         <Stack.Screen name="import/scan" options={{ title: 'Logbook scan', presentation: 'modal' }} />
+        <Stack.Screen name="dev/scan" options={{ title: 'Dev scan logbook', presentation: 'modal' }} />
         <Stack.Screen name="import/scan-book" options={{ title: 'Whole logbook', headerBackTitle: 'Back' }} />
         {/* Ingen orientation här: skärmen vrider sig själv med expo-screen-orientation. Med orientation: 'landscape'
             nekades återgången till stående när kameran stängdes, och appen blev kvar liggande. */}

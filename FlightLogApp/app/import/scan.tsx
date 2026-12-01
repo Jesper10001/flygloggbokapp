@@ -4,6 +4,7 @@ import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
 } from 'react-native';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useDevScanStore } from '../../store/devScanStore';
 import { OnboardingImportSkip } from '../../components/onboarding/OnboardingImportSkip';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../constants/colors';
@@ -41,6 +42,8 @@ export default function ScanImportScreen() {
   const limitText = paying ? `Up to ${limit} spreads per scan` : `Up to ${limit} spreads per scan on the free plan`;
   const from = useLocalSearchParams<{ from?: string }>().from;
   useEffect(() => { setScanFromOnboarding(from === 'onboarding'); }, [from]);
+  // Den vanliga skanningen: ett kvarglömt "Dev scan logbook"-läge (store/devScanStore) slås av.
+  useEffect(() => { useDevScanStore.getState().stop(); }, []);
   const { load, totalRemaining, monthlyRemaining, extraScans, canScan, loaded } = useScanQuotaStore();
   const [showBuy, setShowBuy] = useState(false);
   const logbookScan = useLogbookScanStart({ replace: true, onNoScans: () => setShowBuy(true) });

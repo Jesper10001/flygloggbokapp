@@ -11,6 +11,7 @@ import { askAiConsent } from '../../services/aiConsent';
 import { isScanCameraAvailable } from '../../modules/scan-camera';
 import { useScanQuotaStore } from '../../store/scanQuotaStore';
 import { setScanBatch, setScanBookSession, type ScanImage } from '../../store/scanStore';
+import { useDevScanStore } from '../../store/devScanStore';
 import {
   useScanBookStore, sessionsOf, expectedPages, ledgerRange, photoFile, thumbFile, wordsFile, readFile, SESSION_SIZE,
   type BookPhoto, type BookSession,
@@ -37,6 +38,7 @@ export default function ScanBookScreen() {
   const [adding, setAdding] = useState(false);
 
   useEffect(() => { st.load(); }, []);
+  useEffect(() => { useDevScanStore.getState().stop(); }, []);   // hela boken är aldrig en dev-skanning
 
   const photos = project?.photos ?? [];
   const sessions = useMemo(() => sessionsOf(photos), [photos]);

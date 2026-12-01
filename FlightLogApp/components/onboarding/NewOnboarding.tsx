@@ -198,8 +198,9 @@ export default function NewOnboarding({ preview = false, crewOnly = false }: { p
 
   const finalize = async (w: Where | null, _bought?: PaywallResult) => {
     const dest = destFor(w);
-    // Förhandsvisningen sparar ingenting, men öppnar de riktiga sidorna (skanning, import, starttotaler).
-    if (preview) { if (dest) router.replace(dest as any); else router.back(); return; }
+    // Förhandsvisningen ("Replay onboarding" i Inställningar) sparar ingenting, men lämnar över som den riktiga:
+    // importsidan med "Skip for now" (from=onboarding), som tar en till startsidan.
+    if (preview) { if (dest) router.replace(`${dest}?from=onboarding` as any); else router.back(); return; }
     try {
       if (!craft) { router.replace('/(tabs)'); return; }
       if (crew) {
