@@ -39,6 +39,7 @@ import { getCrewFlights } from '../db/crew';
 import { getCrewAircraft } from '../db/crewAircraft';
 import { cleanupTourDemo } from '../services/tourDemoFlight';
 import { SCAN_OPEN } from '../store/scanStore';
+import { fillVars } from '../services/logbookPackage';
 import { TourCaptionBar } from './TourCaptionBar';
 import { useTabBarSpace } from './GlassTabBar';
 
@@ -52,6 +53,10 @@ const TB_SLOP = { top: 8, bottom: 8, left: 3, right: 3 };
 const SETTLE = 380;   // en push/back eller ett flikbyte hinner bli klart
 const SPOT_WAIT = 1500; // så länge väntar kortet högst på ljuset — sen visas det ändå
 const REPLAY_HINT = 'You can replay this tour anytime in Settings, under "Blades introduction".';
+// Rundturen för en mottagen loggbok ("Test user tour") spelas inte om från Blades introduction.
+const endHint = (mode: TourMode) => (mode === 'logbook' ? 'Your logbook is ready. Enjoy Blades.' : REPLAY_HINT);
+// Ljusen kan bero på användarens data (den senaste flygningen: logrow-p{latestId}).
+const spotsOf = (step: TourStep) => (step.spots ?? []).map((id) => fillVars(id, useTourStore.getState().vars));
 const DIM = 'rgba(4,10,20,0.68)';
 const PILOT_SCAN_WITH_LOGBOOK = 'The scan button fills in flights from a photo: an ACARS printout or the flight log screen, or a page of your paper logbook.';
 const PILOT_HOURS_WITH_SCAN = 'Scan your paper logbook, import a file from another app, or enter your totals by hand. Your stats update at once.';
@@ -59,8 +64,8 @@ const PILOT_HOURS_WITH_SCAN = 'Scan your paper logbook, import a file from anoth
 // Flikens route + en nonce (så vy/expand-effekterna triggar om) och, för loggboken, exempelradens månad.
 function tabRoute(step: TourStep): string {
   const extras: string[] = [`t=${Date.now()}`];
-  if (step.focusToday) {
-    const m = /^(\d{4})-(\d{2})/.exec(tourExampleDate());
+  if (step.focusToday || step.focusLatest) {
+    const m = /^(\d{4})-(\d{2})/.exec(step.focusLatest ? useTourStore.getState().vars.latestDate ?? '' : tourExampleDate());
     if (m) extras.push(`focusYear=${Number(m[1])}`, `focusMonth=${Number(m[2])}`);
   }
   return step.tab + (step.tab.includes('?') ? '&' : '?') + extras.join('&');
@@ -174,7 +179,7 @@ export function TourHost() {
       const s = useTourStore.getState();
       if (!s.active) return false;
       if (s.phase === 'moving') return true;
-      if (s.stepIndex === 0) { s.stop(); useToastStore.getState().show(REPLAY_HINT); return true; }
+      if (s.stepIndex === 0) { s.stop(); useToastStore.getState().show(endHint(s.mode)); return true; }
       s.prev();
       return true;
     });
@@ -217,7 +222,7 @@ export function TourHost() {
       }
 
       // 4 · Ljuset: vänta tills skärmen rapporterat något som syns. Dröjer det visas kortet ändå.
-      const ids = step.spots ?? [];
+      const ids = spotsOf(step);
       st().setSpots(ids);
       if (ids.length) {
         await waitFor(() => ids.some((id) => !!st().spotRects[id]), SPOT_WAIT); if (!alive()) return;
@@ -308,9 +313,9 @@ export function TourHost() {
           <Animated.View entering={FadeInDown.duration(320)} style={[styles.shadow, { left: 10, right: 10, bottom: Math.max(insets.bottom, 10) + 4 }]}>
             <View style={[styles.cardClip, { borderRadius: 30 }]}>
               <CardGlass intensity={40} />
-              <ReadySheet mode={mode} title={step.title}
+              <ReadySheet mode={mode} title={fillVars(step.title, useTourStore.getState().vars)}
                 onBack={prev}
-                onExplore={() => { stop(); useToastStore.getState().show(REPLAY_HINT); }}
+                onExplore={() => { stop(); useToastStore.getState().show(endHint(mode)); }}
                 onGo={(go) => {
                   // Rundturen avslutas HELT innan man går vidare — den ligger aldrig kvar dold i bakgrunden.
                   stop();
@@ -328,7 +333,7 @@ export function TourHost() {
   const FH = frame?.h ?? H;
   const ox = frame?.x ?? 0;
   const oy = frame?.y ?? 0;
-  const rects = (step.spots ?? [])
+  const rects = spotsOf(step)
     .map((id) => { const r = spotRects[id]; return { id, r: r ? { ...r, x: r.x - ox, y: r.y - oy } : undefined }; })
     .filter((x): x is { id: string; r: SpotRect } => !!x.r && x.r.y + x.r.h > 0 && x.r.y < FH && x.r.x + x.r.w > 0 && x.r.x < FW);
   const dimPath = `M0 0H${FW}V${FH}H0Z ${rects.map((x) => holePath(x.r)).join(' ')}`;
@@ -342,7 +347,7 @@ export function TourHost() {
 
   const isFirst = stepIndex === 0;
   const body = mode === 'pilot' && SCAN_OPEN && step.key === 'hours' ? PILOT_HOURS_WITH_SCAN
-    : mode === 'pilot' && SCAN_OPEN && step.key === 'logscan' ? PILOT_SCAN_WITH_LOGBOOK : step.body;
+    : mode === 'pilot' && SCAN_OPEN && step.key === 'logscan' ? PILOT_SCAN_WITH_LOGBOOK : fillVars(step.body, useTourStore.getState().vars);
 
   // Skanningsknappens val: ovanför knappen när de får plats, annars under, i linje med knappens närmaste sida.
   const menuAnchor = step.menu ? rects[0]?.r : undefined;
@@ -417,7 +422,7 @@ export function TourHost() {
               {/* Rubriken och knapparna delar rad, så kortet tar så lite av skärmen som möjligt. */}
               <View style={styles.headRow}>
                 <Animated.View key={stepIndex} entering={FadeInDown.duration(300)} style={{ flex: 1 }}>
-                  <Text style={styles.title} maxFontSizeMultiplier={1.3}>{step.title}</Text>
+                  <Text style={styles.title} maxFontSizeMultiplier={1.3}>{fillVars(step.title, useTourStore.getState().vars)}</Text>
                 </Animated.View>
                 <View style={styles.transport}>
                   <TouchableOpacity onPress={prev} disabled={isFirst} activeOpacity={0.8} style={[styles.sb, isFirst && styles.tbOff]} hitSlop={TB_SLOP}
@@ -495,6 +500,14 @@ function ReadySheet({ mode, title, onGo, onExplore, onBack }: {
             { key: 'flight', label: 'Log your first flight', sub: 'Tap the B, spin in the time, tap your seat and what you did, and save.', cta: 'Log a flight', go: '/crew-flight/add', done: rows.some((f) => f.source === 'manual') },
             { key: 'fleet', label: 'Add your helicopters', sub: 'Add the types you fly once, then pick them with one tap every time you log.', cta: 'Open Fleet', go: '/(tabs)/crew-log?view=fleet', done: fleet.length > 0 },
             { key: 'backfill', label: 'Add your earlier hours', sub: 'Enter your totals from before Blades, so your flight time and rounds are complete.', cta: 'Backfill hours', go: '/crew-imported?backfill=1', done: rows.some((f) => f.source === 'backfill') },
+          ];
+        } else if (mode === 'logbook') {
+          // En mottagen loggbok: flygningarna finns redan — nästa steg är att logga nästa och bygga boken.
+          const [fc, books] = await Promise.all([getManualFlightCount(), listDigitalBooks('digital')]);
+          list = [
+            { key: 'book', label: 'Build your digital logbook', sub: 'Blades already knows the format of your paper logbook. Pick it and your pages are laid out the same way.', cta: 'Open Book', go: '/(tabs)/log?view=book', done: books.length > 0 },
+            { key: 'flight', label: 'Log your next flight', sub: 'Tap the B when you land, add the route and the times, and save.', cta: 'Log a flight', go: '/flight/add', done: fc > 0 },
+            { key: 'profile', label: 'Add your name', sub: 'Your name and callsign go on your logbook pages and on flights you share.', cta: 'Open Profile', go: '/settings/profile', done: false },
           ];
         } else if (mode === 'drone') {
           const [drones, fc, books] = await Promise.all([listDrones(), getDroneFlightCount(), listDigitalBooks('drone')]);

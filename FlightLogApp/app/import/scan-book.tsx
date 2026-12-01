@@ -12,6 +12,8 @@ import { isScanCameraAvailable } from '../../modules/scan-camera';
 import { useScanQuotaStore } from '../../store/scanQuotaStore';
 import { setScanBatch, setScanBookSession, type ScanImage } from '../../store/scanStore';
 import { useDevScanStore } from '../../store/devScanStore';
+import { useDevShareStore } from '../../store/devShareStore';
+import { useDevUserStore } from '../../services/devUser';
 import {
   useScanBookStore, sessionsOf, expectedPages, ledgerRange, photoFile, thumbFile, wordsFile, readFile, SESSION_SIZE,
   type BookPhoto, type BookSession,
@@ -30,6 +32,9 @@ const COLS = 4;
 const toPage = (t: string) => { const n = parseInt(t, 10); return Number.isFinite(n) && n > 0 ? n : null; };
 
 export default function ScanBookScreen() {
+  // Dev: "Scan a logbook to share" pågår (store/devShareStore).
+  const shareSess = useDevShareStore((st) => st.session);
+  const sharing = useDevUserStore((st) => st.dev) && !!shareSess?.scanning;
   const router = useRouter();
   const { width: W } = useWindowDimensions();
   const st = useScanBookStore();
@@ -176,6 +181,15 @@ export default function ScanBookScreen() {
     <ScrollView style={s.container} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
       {/* Från onboardingen: Skip for now innan några foton lagts till (sedan: Save for later nedan). */}
       <OnboardingImportSkip kind="scan" show={photos.length === 0} />
+      {/* Dev: "Scan a logbook to share" — delarna går till filen, inte till den egna loggboken. */}
+      {sharing && shareSess && (
+        <View style={s.shareBanner} accessibilityRole="text">
+          <Ionicons name="share-outline" size={18} color="#FFD080" />
+          <Text style={s.shareText}>
+            Scanning {shareSess.title}'s logbook to a file. Nothing goes into your own logbook.{shareSess.flights ? ` ${shareSess.flights} flights in the file so far.` : ''}
+          </Text>
+        </View>
+      )}
       <View style={s.hero}>
         <Text style={s.title}>Scan your whole logbook</Text>
         <Text style={s.subtitle}>
@@ -431,6 +445,8 @@ export default function ScanBookScreen() {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
+  shareBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,184,48,0.6)', backgroundColor: 'rgba(255,184,48,0.08)' },
+  shareText: { flex: 1, color: Colors.textPrimary, fontSize: 13, lineHeight: 18 },
   content: { padding: 16, paddingBottom: 48, gap: 12 },
 
   // Samma mått och färger som Scan logbook (app/import/scan.tsx).

@@ -17,10 +17,14 @@
 //               rundturen går vidare när exemplet är klart
 //   focusToday— loggboken: fäll ut exempelradens månad
 //   final     — sista stoppet: "You're ready" med nästa steg. Här stannar uppspelningen.
+//   focusLatest — loggboken: fäll ut månaden med den senaste flygningen (rundturen för en mottagen loggbok)
+//
+// "logbook" (2026-12-01, "Test user tour"): rundturen för den som tagit emot en hel loggbok (services/logbookShare).
+// Inga exempel: texterna fylls med användarens egna siffror ({flights}, {hours} …, services/logbookPackage tourVars).
 
 import { TOUR_EXAMPLE_ID } from './tourDemoData';
 
-export type TourMode = 'pilot' | 'drone' | 'crew';
+export type TourMode = 'pilot' | 'drone' | 'crew' | 'logbook';
 
 export interface TourStep {
   key: string;
@@ -34,6 +38,7 @@ export interface TourStep {
   menu?: boolean;
   logDemo?: boolean;
   focusToday?: boolean;
+  focusLatest?: boolean;
   final?: boolean;
 }
 
@@ -129,5 +134,28 @@ export const TOURS: Record<TourMode, TourStep[]> = {
       body: 'Import a CSV or Excel file, Flygtidsuppföljning too, or backfill your earlier totals by hand. Your stats update at once.' },
     { key: 'ready', stop: 7, seconds: 0, tab: '/(tabs)/crew-dashboard', final: true,
       title: "You're ready", body: '' },
+  ],
+  // En mottagen loggbok ("Test user tour"): sju stopp genom användarens egen loggbok, utan exempel.
+  logbook: [
+    { key: 'welcome', stop: 1, seconds: 9, tab: '/(tabs)', spots: ['dash-stats'],
+      title: 'Your logbook is in Blades',
+      body: '{flights} flights and {hours} hours, from {firstDate} to {lastDate}. Everything you log from now on adds to it.' },
+    { key: 'logbook', stop: 2, seconds: 9, tab: '/(tabs)/log?view=list', focusLatest: true, spots: ['logrow-p{latestId}'],
+      title: 'Every flight, one by one',
+      body: 'Newest first: {latestRoute} on {latestDateLong}. Tap any flight to see it or change it.' },
+    { key: 'book', stop: 3, seconds: 10, tab: '/(tabs)/log?view=book', spots: ['book-spread'],
+      title: 'Laid out like your paper logbook',
+      body: 'Book shows your flights as pages, with totals carried forward. Export the pages as a PDF whenever you need them.' },
+    { key: 'fleet', stop: 4, seconds: 9, tab: '/(tabs)/log?view=fleet', spots: ['pilot-fleet'],
+      title: '{types} aircraft {typesWord} in your fleet',
+      body: 'You have flown {topType} the most, {topTypeHours} hours. Tap a type to see its hours and photos.' },
+    { key: 'airports', stop: 5, seconds: 10, tab: '/(tabs)', spots: ['dash-globe'],
+      title: '{airports} airports visited',
+      body: 'You have been to {topAirport} the most, {topAirportVisits} times. Tap the globe and choose Visited airports to see every one of them on the map.' },
+    { key: 'insights', stop: 6, seconds: 10, tab: '/(tabs)/insights', spots: ['insights-top'],
+      title: 'Where your flying is heading',
+      body: '{night} hours at night and {pic} as PIC. Insights shows your next hour mark, how far you are from your next licence, and your records.' },
+    { key: 'ready', stop: 7, seconds: 0, tab: '/(tabs)', final: true,
+      title: 'Your logbook is ready', body: '' },
   ],
 };

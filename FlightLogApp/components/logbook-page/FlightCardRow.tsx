@@ -9,6 +9,7 @@ import { roleLabel, isPicFlight, arrUtc, dayOfMonth, weekdayShort } from './flig
 import { placeCode } from '../../utils/format';
 import { TourSpot } from '../TourSpot';
 import { TOUR_EXAMPLE_ID } from '../../constants/tourDemoData';
+import { useTourStore } from '../../store/tourStore';
 
 // Liten pill-badge; ikonen kan vara en Ionicon (t.ex. natt-måne) eller en MaterialCommunityIcon
 // (t.ex. tankning/NVG). Håll storlekarna små så alla badges linjerar med natt-månen.
@@ -28,6 +29,8 @@ export function Badge({ color, label, ion, mci }: {
 
 export function FlightCardRow({ flight: f, accent, onPress, first }: { flight: Flight; accent: string; onPress: () => void; first?: boolean }) {
   const { formatTime } = useTimeFormat();
+  // Rundturen för en mottagen loggbok lyser upp den senaste riktiga flygningen.
+  const tourLatest = useTourStore((st) => (st.active && st.mode === 'logbook' ? st.vars.latestId ?? '' : ''));
   const role = roleLabel(f);
   const roleColor = isPicFlight(f) ? accent : Colors.textSecondary;
   return (
@@ -66,7 +69,7 @@ export function FlightCardRow({ flight: f, accent, onPress, first }: { flight: F
       </View>
       <Ionicons name="chevron-forward" size={15} color={Colors.textMuted} />
       {/* Blades introduction: loggboksstoppet lyser upp exempelraden (den finns bara i minnet). */}
-      {f.id === TOUR_EXAMPLE_ID ? <TourSpot id={`logrow-p${f.id}`} radius={12} inset={2} /> : null}
+      {f.id === TOUR_EXAMPLE_ID || (tourLatest && String(f.id) === tourLatest) ? <TourSpot id={`logrow-p${f.id}`} radius={12} inset={2} /> : null}
     </TouchableOpacity>
   );
 }

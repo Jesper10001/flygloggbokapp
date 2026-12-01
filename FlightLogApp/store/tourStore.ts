@@ -33,6 +33,7 @@ interface TourStore {
   formReady: boolean;                    // Log flight-formuläret är monterat (exemplet kan starta)
   pageOpen: boolean;                     // rundturen håller Log flight öppen (sidan förblir push tills den stängts)
   examplePilot: Flight | null;           // exempelflygningen: BARA i minnet, visas överst i loggbokslistan
+  vars: Record<string, string>;           // rundturen för en mottagen loggbok: användarens egna siffror i texterna
   exampleDrone: DroneFlight | null;
   exampleCrew: CrewFlight | null;        // crew: exempelpasset ur Log flight, bara i minnet (som pilotens)
   pressTarget: string | null; // id på knappen som just nu "trycks" (se TourPress)
@@ -49,7 +50,7 @@ interface TourStore {
   caption: string | null;     // bildtexten i den smala raden medan demon fyller i formuläret
   demoProgress: number;       // 0–1, demons förlopp (tunn linje i bildtextraden)
   demoFlight: TourDemoFlight | null;
-  start: (mode: TourMode) => void;
+  start: (mode: TourMode, vars?: Record<string, string>) => void;
   setDemo: (v: boolean) => void;
   next: () => void;           // vidare; förbi sista steget → avsluta
   prev: () => void;
@@ -107,9 +108,10 @@ export const useTourStore = create<TourStore>((set, get) => ({
   formReady: false,
   pageOpen: false,
   examplePilot: null,
+  vars: {},
   exampleDrone: null,
   exampleCrew: null,
-  start: (mode) => set({ ...RUN_RESET, active: true, mode, stepIndex: 0, promptMode: null }),
+  start: (mode, vars) => set({ ...RUN_RESET, active: true, mode, stepIndex: 0, promptMode: null, vars: vars ?? {} }),
   setDemo: (v) => set({ demo: v }),
   next: () => {
     const { mode, stepIndex } = get();

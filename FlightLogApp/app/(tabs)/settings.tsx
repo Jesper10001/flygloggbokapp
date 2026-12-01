@@ -4,7 +4,12 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, TextInput, Switch, Linking, LayoutAnimation, Modal, Pressable, AppState } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { DEV_TOOLS } from '../../constants/devTools';
+import { useDevUserStore, refreshDevUser } from '../../constants/devTools';
+import { useDevShareStore, startShareSession, updateShareSession, endShareSession } from '../../store/devShareStore';
+import { pickSharedFile, useLogbookReceiveStore, writeSharePackage, shareLogbookFile, deleteSharePackage } from '../../services/logbookShare';
+import { newPackage } from '../../services/logbookPackage';
+import { beginLogbookTour } from '../../services/logbookTour';
+import { useScanBookStore } from '../../store/scanBookStore';
 import * as Location from 'expo-location';
 import * as Application from 'expo-application';
 import { FONT_SERIF } from '../../components/logbook-page/tokens';
@@ -40,7 +45,7 @@ import { clearDroneRegistryCategories, getDroneFlightCount, listCertificates } f
 import { getSetting, setSetting } from '../../db/flights';
 import { SignatureView, type SignatureData } from '../../components/SignaturePad';
 import { ModeToggleRow, IntroductionButton } from '../../components/settings/ModeToggleRow';
-import { pickSharedFlightFile } from '../../services/flightShareActions';
+
 import { useSharedFlightStore } from '../../store/sharedFlightStore';
 import { useVersionStore } from '../../store/versionStore';
 import { useRegulationStandardStore } from '../../store/regulationStandardStore';
@@ -129,13 +134,59 @@ export default function SettingsScreen() {
 
   // Profildata — laddas från settings-DB
   const [profileName, setProfileName] = useState('');
-  // Import → "Open a shared flight": välj en .bladesflight-fil och gå till mottagarskärmen.
+  // Import → "Open a shared flight or logbook": en .bladesflight-fil går till flygningens mottagarskärm, en hel
+  // loggbok (services/logbookShare.ts) till loggbokens.
   const openSharedFlightFile = async () => {
-    const res = await pickSharedFlightFile().catch(() => null);
-    if (!res) return;   // avbrutet
+    const picked = await pickSharedFile().catch(() => null);
+    if (!picked) return;   // avbrutet
+    if (picked.kind === 'logbook') {
+      useLogbookReceiveStore.getState().setPending(picked.pkg);
+      router.push('/logbook-receive' as any);
+      return;
+    }
+    const res = picked.res;
     if (res.ok) useSharedFlightStore.getState().setPending(res.payload);
     // En fil som inte går att läsa visas som ett besked på samma skärm.
     router.push((res.ok ? '/shared-flight' : `/shared-flight?problem=${res.reason}`) as any);
+  };
+  // ── Utvecklarverktygen (bara utvecklarens profil, services/devUser.ts) ──
+  const devTools = useDevUserStore((st) => st.dev);
+  const shareSess = useDevShareStore((st) => st.session);
+  // "Scan a logbook to share": någon annans pappersloggbok skannas till en fil i stället för till den egna loggboken.
+  const startShareScan = () => {
+    const proj = useScanBookStore.getState().project;
+    if (proj && proj.photos.some((ph) => ph.savedIn == null)) {
+      Alert.alert('Finish your own scan first', 'Your own logbook scan has spreads left. Finish it or remove it under Import → Logbook scan → Whole logbook, then start the shared one.');
+      return;
+    }
+    Alert.prompt('Whose logbook?', 'The name the file and the receiver see, for example "Anna Berg".', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Start', onPress: async (name?: string) => {
+        const sess = await startShareSession(name ?? '');
+        await writeSharePackage(sess.id, newPackage(sess.title)).catch(() => {});
+        setTimeout(() => router.push('/import/scan-book' as any), 250);
+      } },
+    ], 'plain-text');
+  };
+  const shareFileNow = async () => {
+    if (!shareSess) return;
+    if (!shareSess.flights) { Alert.alert('Nothing in the file yet', 'Scan and save at least one part of the logbook first.'); return; }
+    const ok = await shareLogbookFile(shareSess.id).catch(() => false);
+    if (!ok) Alert.alert("Couldn't find the file", 'Start a new shared scan.');
+  };
+  const finishShare = () => {
+    if (!shareSess) return;
+    Alert.alert('Stop scanning to the file?', `Scans go into your own logbook again. ${shareSess.title}'s file is kept, so you can still share it.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Stop', onPress: () => { updateShareSession({ scanning: false }).catch(() => {}); } },
+    ]);
+  };
+  const deleteShare = () => {
+    if (!shareSess) return;
+    Alert.alert(`Delete ${shareSess.title}'s file?`, `The ${shareSess.flights} scanned flights are removed from this phone. Copies you have shared are not affected.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: async () => { await deleteSharePackage(shareSess.id); await endShareSession(); } },
+    ]);
   };
   const [signature, setSignature] = useState<SignatureData | null>(null); // pilotsignatur → visas till höger i profilkortet
   const [profileInitials, setProfileInitials] = useState('');
@@ -148,6 +199,7 @@ export default function SettingsScreen() {
   // AI-tokenförbrukning (delad store — samma siffra som gate-kollarna i övriga appen)
 
   useFocusEffect(useCallback(() => {
+    refreshDevUser().catch(() => {});
     useRegulationStandardStore.getState().load();
     useTokenQuotaStore.getState().load();
     useFlightStore.getState().loadFlights();
@@ -548,8 +600,8 @@ export default function SettingsScreen() {
           {/* Delad flygning som fil (.bladesflight): samma mottagarskärm som länken från AirDrop. */}
           {isPilot && <Row
             icon="download-outline" iconColor={Colors.primary}
-            title="Open a shared flight"
-            subtitle="A flight file from your second pilot"
+            title="Open a shared flight or logbook"
+            subtitle="A flight from your second pilot, or a whole logbook"
             onClick={openSharedFlightFile}
             separatorColor={Colors.background}
           />}
@@ -740,18 +792,70 @@ export default function SettingsScreen() {
 
       {/* Blades introduction — centrerad pillerknapp (design C2). */}
       <IntroductionButton onPress={() => beginTour(isDrone ? 'drone' : 'pilot')} />
-      <View style={{ marginTop: 6, marginBottom: DEV_TOOLS ? 10 : 28, alignItems: 'center' }}>
+      <View style={{ marginTop: 6, marginBottom: devTools ? 10 : 28, alignItems: 'center' }}>
       </View>
 
-      {/* Utvecklarverktyg, bara i TestFlight-bygget (constants/devTools.ts): Dev scan logbook och Replay onboarding. */}
-      {DEV_TOOLS && (
+      {/* Utvecklarverktyg, bara för utvecklarens profil (services/devUser.ts): Dev scan logbook, Scan a logbook to
+          share, Test user tour och Replay onboarding. */}
+      {devTools && (
         <View style={styles.devBox}>
-          <Text style={styles.devEyebrow}>TESTFLIGHT · FOR DEVELOPMENT</Text>
+          <Text style={styles.devEyebrow}>DEVELOPER · ONLY ON YOUR PROFILE</Text>
           <TouchableOpacity style={styles.devRow} onPress={() => router.push('/dev/scan' as any)} accessibilityRole="button">
             <Ionicons name="scan-outline" size={18} color={Colors.primary} />
             <View style={{ flex: 1 }}>
               <Text style={styles.devTitle}>Dev scan logbook</Text>
               <Text style={styles.devSub}>Scan without saving, then rate it and send the report.</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+          </TouchableOpacity>
+          <View style={styles.devLine} />
+          {/* Scan a logbook to share: skanna en testanvändares loggbok till en fil och skicka den. */}
+          {!shareSess ? (
+            <TouchableOpacity style={styles.devRow} onPress={startShareScan} accessibilityRole="button">
+              <Ionicons name="share-outline" size={18} color={Colors.primary} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.devTitle}>Scan a logbook to share</Text>
+                <Text style={styles.devSub}>Scan someone's whole paper logbook into a file instead of your own logbook, then send it to them.</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+            </TouchableOpacity>
+          ) : (
+            <View style={[styles.devRow, { alignItems: 'flex-start' }]}>
+              <Ionicons name="share-outline" size={18} color={Colors.primary} style={{ marginTop: 2 }} />
+              <View style={{ flex: 1, gap: 8 }}>
+                <View>
+                  <Text style={styles.devTitle}>{shareSess.title}'s logbook</Text>
+                  <Text style={styles.devSub}>
+                    {shareSess.flights} {shareSess.flights === 1 ? 'flight' : 'flights'} from {shareSess.parts} {shareSess.parts === 1 ? 'part' : 'parts'} in the file. {shareSess.scanning ? 'Scans go into this file, not your logbook.' : 'Scans go into your own logbook again.'}
+                  </Text>
+                </View>
+                <View style={styles.devActions}>
+                  <TouchableOpacity style={styles.devChip} accessibilityRole="button"
+                    onPress={() => { if (!shareSess.scanning) updateShareSession({ scanning: true }).catch(() => {}); router.push('/import/scan-book' as any); }}>
+                    <Text style={styles.devChipText}>{shareSess.scanning ? 'Scan more' : 'Scan to the file again'}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[styles.devChip, styles.devChipMain]} onPress={shareFileNow} accessibilityRole="button">
+                    <Text style={[styles.devChipText, { color: '#0A1628' }]}>Share the file</Text>
+                  </TouchableOpacity>
+                  {shareSess.scanning ? (
+                    <TouchableOpacity style={styles.devChip} onPress={finishShare} accessibilityRole="button">
+                      <Text style={styles.devChipText}>Stop</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                  <TouchableOpacity style={styles.devChip} onPress={deleteShare} accessibilityRole="button">
+                    <Text style={[styles.devChipText, { color: Colors.danger }]}>Delete</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+          )}
+          <View style={styles.devLine} />
+          {/* Test user tour: rundturen som den som tar emot en loggbok får, på din egen loggbok. */}
+          <TouchableOpacity style={styles.devRow} onPress={() => { beginLogbookTour().catch(() => {}); }} accessibilityRole="button">
+            <Ionicons name="map-outline" size={18} color={Colors.primary} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.devTitle}>Test user tour</Text>
+              <Text style={styles.devSub}>The tour someone gets after receiving a logbook, run on your own logbook.</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
           </TouchableOpacity>
@@ -797,6 +901,10 @@ export default function SettingsScreen() {
 // ── Styles ──────────────────────────────────────────────────────────────────
 
 function makeSettingsStyles() { return StyleSheet.create({
+  devActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  devChip: { height: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: Colors.cardBorder, alignItems: 'center', justifyContent: 'center' },
+  devChipMain: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  devChipText: { color: Colors.textPrimary, fontSize: 13, fontWeight: '700' },
   devBox: { marginHorizontal: 16, marginBottom: 28, paddingTop: 12, paddingHorizontal: 14, paddingBottom: 4, borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', borderColor: Colors.cardBorder, backgroundColor: 'rgba(255,255,255,0.03)' },
   devEyebrow: { color: Colors.textMuted, fontSize: 10, fontWeight: '800', letterSpacing: 1.3, marginBottom: 2 },
   devRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, minHeight: 44 },

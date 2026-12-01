@@ -68,8 +68,8 @@ const ocr = read('services/ocr.ts');
 const rv = read('app/flight/scan-review.tsx');
 ok('prompten: läs det tryckta formatet och tolka datumen efter det', ocr.includes('DATUM (VIKTIGT):') && ocr.includes('dd/mm/yy → "12/11/24" = 2024-11-12') && ocr.includes('Piloten följer inte alltid det tryckta formatet'));
 ok('svaret har date_format', ocr.includes("date_format: { type: 'string' },") && ocr.includes("dateFormat: typeof parsed.date_format === 'string'"));
-ok('pilotens inställning skickas med som ledtråd', ocr.includes('PILOTENS DATUMFORMAT:') && rv.includes('dateFormat: dev ? undefined : bookDateRef.current'));
-ok('inställningen läses ur den aktiva digitala loggboken (inte i Dev scan)', rv.includes('dateFormatLabel(bookDateFormat(b.custom_cols))') && rv.includes('if (dev) return;'));
+ok('pilotens inställning skickas med som ledtråd', ocr.includes('PILOTENS DATUMFORMAT:') && rv.includes('dateFormat: fresh ? undefined : bookDateRef.current'));
+ok('inställningen läses ur den aktiva digitala loggboken (inte i Dev scan)', rv.includes('dateFormatLabel(bookDateFormat(b.custom_cols))') && rv.includes('if (fresh) return;'));
 
 console.log('4. Cellrutan, design A');
 const ui = read('components/scan/LogbookCrossRef.tsx');

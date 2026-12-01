@@ -73,6 +73,9 @@ import {
   timeDoubtSettled, dateDoubtSettled, prefixOnlyDoubt, totalDoubtSettled, clockGap, clockSpan, hourFixes,
 } from '../../services/scanIssueRules';
 import { useDevScanStore, isDevScan } from '../../store/devScanStore';
+import { isShareScan, useDevShareStore, updateShareSession } from '../../store/devShareStore';
+import { appendSharePart } from '../../services/logbookShare';
+import { summarize as summarizePackage } from '../../services/logbookPackage';
 import { getActiveDigitalBook } from '../../db/digitalBooks';
 import { bookDateFormat, dateFormatLabel } from '../../constants/logbookTemplates';
 import { setScanDebugPage } from '../../services/scanDebug';
@@ -706,8 +709,12 @@ export default function ScanReviewScreen() {
   // "Dev scan logbook" (store/devScanStore): ingen hänsyn till loggbokens flygningar eller tidigare skanningar,
   // inget sparas eller lärs in, och skanningen slutar med frågeformuläret och rapporten (DevScanFinish).
   const dev = useRef(isDevScan()).current;
-  const matchRows = (rs: ScanRow[], tb: TimeBasis) => (dev ? Promise.resolve(EMPTY_SCAN_MATCH) : matchScanRows(rs, tb));
-  const devSafeSet = (key: string, value: string) => (dev ? Promise.resolve() : setSetting(key, value));
+  // "Scan a logbook to share" (bara dev, store/devShareStore): någon annans loggbok skannas till en fil. Som Dev scan
+  // utan historik och utan att något lärs in (fresh), men delarna sparas i filen i stället för i den egna loggboken.
+  const share = useRef(isShareScan()).current;
+  const fresh = dev || share;
+  const matchRows = (rs: ScanRow[], tb: TimeBasis) => (fresh ? Promise.resolve(EMPTY_SCAN_MATCH) : matchScanRows(rs, tb));
+  const devSafeSet = (key: string, value: string) => (fresh ? Promise.resolve() : setSetting(key, value));
   const devVerdicts = useDevScanStore((st) => st.verdicts);
   const devAdjusted = useDevScanStore((st) => st.adjusted);
   const [devForm, setDevForm] = useState(false);
@@ -716,7 +723,7 @@ export default function ScanReviewScreen() {
   // Hur piloten skriver datum enligt den digitala loggboken ("dd/mm/yy"): en ledtråd till läsningen (inte i Dev scan).
   const bookDateRef = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (dev) return;
+    if (fresh) return;
     getActiveDigitalBook().then((b) => { bookDateRef.current = (b && dateFormatLabel(bookDateFormat(b.custom_cols))) || undefined; }).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { if (dev) useDevScanStore.getState().stop(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -840,7 +847,7 @@ export default function ScanReviewScreen() {
   const additionRef = useRef<number | null>(null);
   const learnedAddition = useRef<Promise<number | null> | null>(null);
   if (!learnedAddition.current) {
-    learnedAddition.current = (dev ? Promise.resolve(null) : getSetting('scan_time_addition'))
+    learnedAddition.current = (fresh ? Promise.resolve(null) : getSetting('scan_time_addition'))
       .then((v) => { const n = parseFloat(v ?? ''); return n > 0 && n <= 0.5 ? n : null; })
       .catch(() => null);
   }
@@ -1031,7 +1038,7 @@ export default function ScanReviewScreen() {
         // tidsformat styr tolkningen.
         if (dev) setScanDebugPage(i);
         result = await ocrScanPage(base64, page.mediaType, bookFormatRef.current?.timeFormat ?? fmtRef.current, ctx,
-          { useBookLayout: dev ? false : getScanUseBookLayout(), ...(bookFormatRef.current ? { layout: layoutRef.current } : dev ? { layout: null } : {}), timeAddition, model: OCR_MODEL, wholeSpread: true, handwriting: handwritingHint(handRef.current) || undefined, noHistory: dev, dateFormat: dev ? undefined : bookDateRef.current });
+          { useBookLayout: fresh ? false : getScanUseBookLayout(), ...(bookFormatRef.current ? { layout: layoutRef.current } : fresh ? { layout: null } : {}), timeAddition, model: OCR_MODEL, wholeSpread: true, handwriting: handwritingHint(handRef.current) || undefined, noHistory: fresh, dateFormat: fresh ? undefined : bookDateRef.current });
         if (dev) devReads.current[i] = result;
         if (page.readUri) FileSystem.writeAsStringAsync(page.readUri, JSON.stringify(result)).catch(() => {});
       }
@@ -1291,20 +1298,20 @@ export default function ScanReviewScreen() {
       const format = book ? await loadScanFormat(book.formatId) : null;
       bookFormatRef.current = format;
       if (format) bookGridRef.current = format.template ?? { columns: format.columns.map((c) => ({ field: c.field, label: c.label, left: c.left, right: c.right })), spine: format.spine, score: -1 };
-      (dev ? Promise.resolve([] as Awaited<ReturnType<typeof getSecondPilotCounts>>) : getSecondPilotCounts()).then((list) => { knownKeysRef.current = new Set(list.map((x) => nameKey(x.name))); setKnownNames(list); }).catch(() => {});
+      (fresh ? Promise.resolve([] as Awaited<ReturnType<typeof getSecondPilotCounts>>) : getSecondPilotCounts()).then((list) => { knownKeysRef.current = new Set(list.map((x) => nameKey(x.name))); setKnownNames(list); }).catch(() => {});
       handKey.current = format ? `scan_handwriting:${format.id}` : 'scan_handwriting';
       try {
-        const hp = JSON.parse((dev ? null : await getSetting(handKey.current)) || 'null');
+        const hp = JSON.parse((fresh ? null : await getSetting(handKey.current)) || 'null');
         if (hp && hp.v === 1 && hp.pairs && typeof hp.pairs === 'object') handRef.current = hp;
       } catch { /* ingen profil */ }
       try {
-        const saved = JSON.parse((dev ? null : await getSetting('scan_value_rules')) || '[]');
+        const saved = JSON.parse((fresh ? null : await getSetting('scan_value_rules')) || '[]');
         if (Array.isArray(saved)) { rulesRef.current = saved; setRules(saved); }
       } catch { /* inga sparade regler */ }
-      if (!dev) getFleetRegistrationTypes().then(setFleetRegs).catch(() => {});
+      if (!fresh) getFleetRegistrationTypes().then(setFleetRegs).catch(() => {});
       const [types, layout] = await Promise.all([
-        dev ? Promise.resolve([]) : getAllAircraftTypes().catch(() => []),
-        format ? Promise.resolve(formatToLayout(format)) : !dev && getScanUseBookLayout() ? getActiveBookLayout() : Promise.resolve(null),
+        fresh ? Promise.resolve([]) : getAllAircraftTypes().catch(() => []),
+        format ? Promise.resolve(formatToLayout(format)) : !fresh && getScanUseBookLayout() ? getActiveBookLayout() : Promise.resolve(null),
       ]);
       knownRef.current = new Set(types.map((t: any) => String(t.aircraft_type ?? '').toUpperCase()).filter(Boolean));
       setKnown(knownRef.current);
@@ -2031,7 +2038,7 @@ export default function ScanReviewScreen() {
       const role = rs.field === 'second_pilot' ? crewRoleFor(row.data, remarkRoles[issue.id] ?? defaultCrewRole(row.data)) : undefined;
       setRows((prev) => prev.map((r) => (r.key === row.key
         ? { ...r, data: { ...r.data, [rs.field]: value, remarks: cleaned, ...(role ? { second_pilot_role: role } : {}) } } : r)));
-      if (rs.field === 'second_pilot' && !dev) saveLearnedMapping('second_pilot', rs.original_text, value).catch(() => {});
+      if (rs.field === 'second_pilot' && !fresh) saveLearnedMapping('second_pilot', rs.original_text, value).catch(() => {});
     } else if (sg.toSim) toSimulator([{ rowKey: row.key, sg }]);
     else if (issue.kind === 'choice') setField(row.key, sg.field, chipKey(sg.value));
     else setField(row.key, sg.field, sg.value);
@@ -2230,6 +2237,54 @@ export default function ScanReviewScreen() {
     if (dev) { Keyboard.dismiss(); setDevForm(true); return; }   // Dev scan logbook: inget sparas
     savingRef.current = true;
     setSaving(true);
+    if (share) {
+      // "Scan a logbook to share": omgången läggs i delningsfilen — raderna som de skulle ha sparats, sidnumren,
+      // tidsbasen, de nya flygplanstyperna med uppgifterna ur rapporten och bokens format. Inget i den egna loggboken.
+      try {
+        const sess = useDevShareStore.getState().session;
+        if (!sess) throw new Error('The logbook file is gone. Start again from Settings.');
+        const best = pages.map((p, idx) => ({ idx, n: rows.filter((r) => r.page === idx && !r.skip).length, grid: p.grid }))
+          .filter((x) => x.grid && x.n > 0).sort((a, b) => b.n - a.n)[0];
+        const pkg = await appendSharePart(sess.id, sess.title, {
+          at: new Date().toISOString(),
+          rows,
+          pageNumbers: pages.map((p) => p.pageNumbers),
+          timeBasis,
+          types: newTypes.map(({ type }) => {
+            const a = aircraft[type] ?? emptyAircraftInput();
+            return { type, speed: parseInt(a.speed, 10) || 0, endurance: parseFloat(a.endurance) || 0, crew: [...a.crew].sort().join(','), category: a.category, engine: a.engine };
+          }),
+          template: best ? { rows: rows.filter((r) => r.page === best.idx), grid: best.grid, rowsPerPage: rowsPerPageOf(best.idx) } : null,
+        });
+        const sum = summarizePackage(pkg);
+        await updateShareSession({ flights: sum.flights, parts: sum.parts });
+        const kept = rows.filter((r) => !r.skip).sort((a, b) => a.page - b.page || a.rowIndex - b.rowIndex);
+        const book = bookRef.current;
+        let bookLeft: number | null = null;
+        if (book) {
+          const last = kept[kept.length - 1]?.data;
+          const doneIds = book.photoIds.filter((_, idx) => pages[idx]?.status === 'done');
+          await useScanBookStore.getState().sessionSaved(doneIds, kept.length, last ? {
+            last_date: last.date, last_aircraft_type: last.aircraft_type, last_registration: last.registration,
+            last_dep_place: last.dep_place, last_arr_place: last.arr_place, page_number: (pages[kept[kept.length - 1].page]?.pageNumbers.left ?? undefined) as number | undefined,
+          } : undefined);
+          bookLeft = useScanBookStore.getState().project?.photos.filter((ph) => ph.savedIn == null).length ?? 0;
+          if (bookFormatRef.current && bookGridRef.current && bookGridRef.current.score >= 0) {
+            saveScanFormat({ ...bookFormatRef.current, template: bookGridRef.current }).catch(() => {});
+          }
+        }
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        const msg = [`${kept.length} ${kept.length === 1 ? 'flight' : 'flights'} added to ${sess.title}'s logbook file. It now holds ${sum.flights} flights.`];
+        if (bookLeft != null) msg.push(bookLeft ? `${bookLeft === 1 ? 'One spread is' : `${bookLeft} spreads are`} left to scan.` : 'Every spread is in the file. Share it from Settings.');
+        Alert.alert('Added to the logbook file', msg.join(' '), [{ text: 'OK', onPress: leave }]);
+      } catch (e: any) {
+        Alert.alert("Couldn't add it to the file", e?.message ?? 'Try again.');
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
+      }
+      return;
+    }
     try {
       // Nya flygplanstyper med uppgifterna från rapporten (som CSV-importen).
       for (const { type } of newTypes) {
@@ -2808,7 +2863,7 @@ export default function ScanReviewScreen() {
           onRestoreCrew={restoreCrew}
           onBack={close}
           onSave={saveReport}
-          saveLabel={dev ? 'Finish the dev scan' : undefined}
+          saveLabel={dev ? 'Finish the dev scan' : share ? 'Add to the logbook file' : undefined}
           handwriting={handLearned}
           onUndoHandwriting={undoHand}
           specs={modelSpecs}

@@ -62,15 +62,15 @@ ok('rowChanges: 0 och tomt räknas lika', R.rowChanges({ pic: '0', a: '' }, { pi
 console.log('2. Dev-skanningen tar ingen hänsyn till historik och sparar inget');
 const rv = read('app/flight/scan-review.tsx');
 const ocr = read('services/ocr.ts');
-ok('jämförelsen med loggboken stängs av', rv.includes('const matchRows = (rs: ScanRow[], tb: TimeBasis) => (dev ? Promise.resolve(EMPTY_SCAN_MATCH) : matchScanRows(rs, tb));') && (rv.match(/matchScanRows\(/g) || []).length === 1);
+ok('jämförelsen med loggboken stängs av', rv.includes('const matchRows = (rs: ScanRow[], tb: TimeBasis) => (fresh ? Promise.resolve(EMPTY_SCAN_MATCH) : matchScanRows(rs, tb));') && (rv.match(/matchScanRows\(/g) || []).length === 1);
 ok('inga inlärda inställningar skrivs (handstil, regler, tillägg)', !/setSetting\(handKey|setSetting\('scan_value_rules'|setSetting\('scan_time_addition'/.test(rv) && (rv.match(/devSafeSet\(/g) || []).length >= 4);
-ok('inga inlärda inställningar läses', rv.includes("(dev ? null : await getSetting(handKey.current))") && rv.includes("(dev ? null : await getSetting('scan_value_rules'))") && rv.includes("(dev ? Promise.resolve(null) : getSetting('scan_time_addition'))"));
-ok('flottan, typerna, namnen och bokens layout används inte', rv.includes('if (!dev) getFleetRegistrationTypes()') && rv.includes('dev ? Promise.resolve([]) : getAllAircraftTypes()') && rv.includes('getSecondPilotCounts()).then') && rv.includes('!dev && getScanUseBookLayout() ? getActiveBookLayout()'));
-ok('läsningen utan inlärda ledtrådar och utan ordförråd från loggboken', rv.includes('noHistory: dev') && ocr.includes("opts.noHistory ? '' : await buildContextHint()") && ocr.includes('if (!noHistory) {'));
-ok('namnmappningar lärs inte in', rv.includes("rs.field === 'second_pilot' && !dev) saveLearnedMapping"));
+ok('inga inlärda inställningar läses', rv.includes("(fresh ? null : await getSetting(handKey.current))") && rv.includes("(fresh ? null : await getSetting('scan_value_rules'))") && rv.includes("(fresh ? Promise.resolve(null) : getSetting('scan_time_addition'))"));
+ok('flottan, typerna, namnen och bokens layout används inte', rv.includes('if (!fresh) getFleetRegistrationTypes()') && rv.includes('fresh ? Promise.resolve([]) : getAllAircraftTypes()') && rv.includes('getSecondPilotCounts()).then') && rv.includes('!fresh && getScanUseBookLayout() ? getActiveBookLayout()'));
+ok('läsningen utan inlärda ledtrådar och utan ordförråd från loggboken', rv.includes('noHistory: fresh') && rv.includes('const fresh = dev || share;') && ocr.includes("opts.noHistory ? '' : await buildContextHint()") && ocr.includes('if (!noHistory) {'));
+ok('namnmappningar lärs inte in', rv.includes("rs.field === 'second_pilot' && !fresh) saveLearnedMapping"));
 const save = rv.slice(rv.indexOf('const saveReport = async () => {'), rv.indexOf('const saveReport = async () => {') + 400);
 ok('Save sparar inget: formuläret i stället (före saveScanRows)', save.includes('if (dev) { Keyboard.dismiss(); setDevForm(true); return; }'));
-ok('knappen heter Finish the dev scan', rv.includes("saveLabel={dev ? 'Finish the dev scan' : undefined}") && read('components/scan/ScanReportSimple.tsx').includes('p.saveLabel ??'));
+ok('knappen heter Finish the dev scan', rv.includes("saveLabel={dev ? 'Finish the dev scan' : share ? 'Add to the logbook file' : undefined}") && read('components/scan/ScanReportSimple.tsx').includes('p.saveLabel ??'));
 ok('läget slås av när granskningen stängs och vid vanlig skanning', rv.includes('useEffect(() => () => { if (dev) useDevScanStore.getState().stop(); }, [])') && read('app/import/scan.tsx').includes('useDevScanStore.getState().stop()') && read('app/import/scan-book.tsx').includes('useDevScanStore.getState().stop()'));
 ok('ett kvarglömt läge gäller högst tre timmar', read('store/devScanStore.ts').includes('const MAX_AGE_MS = 3 * 60 * 60 * 1000;'));
 
@@ -84,8 +84,8 @@ ok('samma knapp igen tar bort svaret', ui.includes('verdict: ringNow === v ? nul
 console.log('4. Inställningar: bara i TestFlight-bygget');
 const st = read('app/(tabs)/settings.tsx');
 const dt = read('constants/devTools.ts');
-ok('verktygen syns bara med DEV_TOOLS (kanalen preview eller dev)', st.includes('{DEV_TOOLS && (') && dt.includes("export const DEV_TOOLS = __DEV__ || channel === 'preview';"));
-ok('under Blades introduction', st.indexOf('<IntroductionButton') < st.indexOf('{DEV_TOOLS && ('));
+ok('verktygen syns bara för utvecklarens profil (2026-12-01; förut kanalen preview)', st.includes('{devTools && (') && dt.includes("export { useDevUserStore, isDevUser, refreshDevUser } from '../services/devUser';"));
+ok('under Blades introduction', st.indexOf('<IntroductionButton') < st.indexOf('{devTools && ('));
 ok('Dev scan logbook och Replay onboarding', st.includes("router.push('/dev/scan' as any)") && st.includes("router.push('/onboarding?preview=1' as any)"));
 ok('dev-sidan finns och är registrerad', fs.existsSync(path.join(ROOT, 'app/dev/scan.tsx')) && read('app/_layout.tsx').includes('name="dev/scan"'));
 ok('Replay onboarding lämnar över som den riktiga (Skip for now)', read('components/onboarding/NewOnboarding.tsx').includes('if (preview) { if (dest) router.replace(`${dest}?from=onboarding` as any); else router.back(); return; }'));

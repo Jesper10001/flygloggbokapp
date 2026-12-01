@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../constants/colors';
 import { useTranslation } from '../../hooks/useTranslation';
 import { getSetting, setSetting } from '../../db/flights';
+import { refreshDevUser } from '../../services/devUser';
 import { SignatureView, SignatureModal, type SignatureData } from '../../components/SignaturePad';
 import { SubscriptionPanel } from '../../components/PlanCoinsSection';
 import { useAppModeStore } from '../../store/appModeStore';
@@ -59,6 +60,8 @@ export default function ProfileScreen() {
       const auto = `${form.profile_first_name[0]}${form.profile_last_name[0]}`.toUpperCase();
       await setSetting('profile_initials', auto);
     }
+    // Utvecklarverktygen följer profilen (services/devUser.ts).
+    await refreshDevUser().catch(() => false);
   };
   // Abonnemanget öppnar RevenueCats fönster, som inte syns ovanpå en modal: spara det man skrivit, stäng
   // profilsidan och vänta tills den gått ned innan fönstret visas. Visas det medan modalen fortfarande glider

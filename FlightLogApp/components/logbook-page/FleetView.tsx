@@ -21,6 +21,7 @@ import { FleetEmptyPreview } from './FleetEmptyPreview';
 import { useTabBarSpace } from '../GlassTabBar';
 import { AutoHeightPager } from '../AutoHeightPager';
 import { fleetScrollProps } from './fleetHold';
+import { TourSpot } from '../TourSpot';
 
 const PAGE_W = Dimensions.get('window').width - 28; // karusell-sidbredd (matchar tidigare fullbreddskort)
 
@@ -90,6 +91,8 @@ export function FleetView({ accent, headerRight }: { accent: string; headerRight
       </View>
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 14, paddingBottom: tabSpace + 28 }} {...fleetScrollProps}>
+        {/* Rundturen för en mottagen loggbok: flottan (första kortet). */}
+        {sorted.length > 0 && <View pointerEvents="none" style={{ position: 'absolute', left: 14, right: 14, top: 14, height: 300 }}><TourSpot id="pilot-fleet" /></View>}
         {sorted.length === 0 ? (
           <FleetEmptyPreview kind={previewKind} accent={accent} />
         ) : pages.length === 1 ? (

@@ -1,3 +1,5 @@
+import { refreshDevUser } from '../services/devUser';
+import { hydrateDevShare } from '../store/devShareStore';
 import { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, Linking, ActivityIndicator, AppState, Image, Alert, Platform } from 'react-native';
 import { Stack, useRouter, usePathname } from 'expo-router';
@@ -198,6 +200,9 @@ export default function RootLayout() {
         await useOperatorStore.getState().loadOperatorId();
         await usePilotTypeStore.getState().load();
         await useProfileStore.getState().load();
+        // Utvecklarverktygen syns bara för utvecklarens profil; delningsläget för en skannad loggbok överlever omstarter.
+        await refreshDevUser().catch(() => false);
+        await hydrateDevShare().catch(() => null);
         await cleanupDittoEntries();
         // Registreringar som finns sparade både med nolla och med bokstaven O (KIL026 och KILO26) slås ihop en
         // gång, före första skärmen så att Fleet och listorna är rätt direkt. Får aldrig fälla starten.
@@ -367,6 +372,7 @@ export default function RootLayout() {
         <Stack.Screen name="bulk-edit" options={{ headerShown: false }} />
         {/* Genomskinlig: i pilotläget visas inget här, Log flight öppnas direkt över skärmen man var på. */}
         <Stack.Screen name="shared-flight" options={{ headerShown: false, presentation: 'transparentModal', animation: 'fade' }} />
+        <Stack.Screen name="logbook-receive" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
         {/* Helskärmarna börjar stående och vrids av FullscreenShell när in-toningen är klar (setOptions), så att
             Insights bakom aldrig roterar under toningen. */}
         <Stack.Screen name="projections-full" options={{ headerShown: false, animation: 'fade', animationDuration: 220, gestureEnabled: false, orientation: 'portrait_up' }} />

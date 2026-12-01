@@ -10,6 +10,7 @@ import { OnboardingImportSkip, leaveToDashboard } from '../../components/onboard
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { pickImportFile, importFromFile, generateImportSummary, type ImportResult } from '../../services/import';
+import { readLogbookFile, useLogbookReceiveStore } from '../../services/logbookShare';
 import { askAiConsent, isAiConsentError } from '../../services/aiConsent';
 import { estimateNightForImport, countComputable, type NightBasis, type NightEstimate } from '../../services/importNight';
 import { CondBar } from '../../components/logflight/CondBar';
@@ -654,6 +655,11 @@ export default function ImportScreen() {
     if (!(await askAiConsent())) return;
     const file = await pickImportFile();
     if (!file) return;
+    // En hel loggbok från Blades (services/logbookShare.ts) är ingen fil att mappa: loggbokens egen mottagarskärm.
+    if (/\.json$/i.test(file.name)) {
+      const pkg = await readLogbookFile(file.uri).catch(() => null);
+      if (pkg) { useLogbookReceiveStore.getState().setPending(pkg); router.push('/logbook-receive' as any); return; }
+    }
 
     setFileName(file.name);
     setImporting(true);

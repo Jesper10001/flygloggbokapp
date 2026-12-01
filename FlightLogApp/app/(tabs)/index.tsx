@@ -722,6 +722,8 @@ export default function DashboardScreen() {
   const onScanRowLayout = useTourScrollTo('dash-scan', dashScrollRef, 170);
   // Stoppet "Share a flight": Latest flight rullas upp mot mitten av skärmen (ovanför rundturens kort).
   const onShareLayout = useTourScrollTo('dash-share', dashScrollRef, Math.round(Dimensions.get('window').height * 0.3));
+  // Rundturen för en mottagen loggbok ("Test user tour"): globen med de besökta flygplatserna.
+  const onGlobeLayout = useTourScrollTo('dash-globe', dashScrollRef, 90);
 
   // Väder hämtas INTE automatiskt — bara när man drar ner sidan (pull-to-refresh = "Fetch WX").
   // Väderkortet är dolt tills dess (då står "Fetch WX ↓" på WORKLOAD-raden). Närmaste-fält-fallbacken sköts
@@ -1103,7 +1105,8 @@ export default function DashboardScreen() {
 
           {/* Globe-sektion: snurrbar 3D-glob. Enkel-tryck fäller ut tre kart-val; läget cyklas auto.
               Lägre zIndex än bildkarusellen → globen bleeder UPP bakom karusellen, inte framför. */}
-          <View style={{ marginTop: 8, marginHorizontal: -12, alignItems: 'center', zIndex: 1 }}>
+          <View onLayout={onGlobeLayout} style={{ marginTop: 8, marginHorizontal: -12, alignItems: 'center', zIndex: 1 }}>
+            <TourSpot id="dash-globe" radius={28} inset={0} />
             <View style={{ width: '100%', alignItems: 'center' }}>
               <DashboardGlobe onGrab={setGlobeGrabbed} onTap={() => setGlobeMenuOpen((v) => !v)} />
               {/* Platser utan position: liten notis i globens övre vänstra hörn (hinten står till höger). Rutan den
