@@ -75,11 +75,26 @@ console.log('4. Cellrutan, design A');
 const ui = read('components/scan/LogbookCrossRef.tsx');
 ok('platsraden: PAGE, ROW, COLUMN', ui.includes('<WhereItem label="PAGE"') && ui.includes('<WhereItem label="ROW"') && ui.includes('<WhereItem label="COLUMN"'));
 ok('sidan räknas från kolumnens sida i uppslaget', ui.includes("const left = selBook.template.left_columns.some((c) => c.id === sel.colId);") && ui.includes("side: left ? 'left' : 'right'"));
-ok('fältet ligger i listen på tangentbordet, 20 pt', ui.includes('<View style={[s.dock, { bottom: kb,') && /dockInput: \{[^}]*fontSize: 20/.test(ui));
+ok('fältet ligger i listen på tangentbordet, 20 pt', ui.includes('style={[s.dock, { bottom: kb,') && /dockInput: \{[^}]*fontSize: 20/.test(ui));
 ok('det som stod innan visas när man ändrar', ui.includes("{!unchanged && <Text style={s.was} numberOfLines={1}>Was "));
 ok('förslagen i samma list, Save/Looks right längst till höger', ui.includes("{typing && hits.length ? 'AIRPORTS' : 'SUGGESTIONS'}") && ui.includes("{unchanged ? (selOpen ? 'Looks right' : 'Done') : 'Save'}"));
 ok('CHECKED på fotobiten', ui.includes("badge={selAdj ? 'adjusted' : checked ? 'checked' : selCheck?.status === 'pending' ? 'pending' : null}"));
 ok('den gamla listen med bara förslag är borta', !ui.includes('s.kbBar,'));
+
+console.log('4b. Kortet ryms ovanför listen (2026-12-01: ringraden doldes, platsen kortades)');
+ok('platsen och knapparna på en egen rad över hela kortet, fotobiten och frågan under', ui.indexOf('<View style={s.whereBox}') < ui.indexOf('<View style={s.editBody}>') && ui.indexOf('<View style={s.editBody}>') < ui.indexOf('<CellSnippet key='));
+ok('sidan och raden kortas aldrig, kolumnen får krympa sist', ui.includes('grow ? { flexShrink: 1 } : { flexShrink: 0 }') && ui.includes('<WhereItem label="COLUMN" value={selWhere.col} grow />'));
+ok('frågans rader räknas ut efter platsen ovanför listen', ui.includes('numberOfLines={reasonLines}') && ui.includes('Math.floor((roomAbove - 53 - (ed?.onRingVerdict ? 25 : 0)) / 16)'));
+ok('listens höjd mäts', ui.includes('if (h > 0 && h !== dockH) setDockH(h);'));
+ok('förslagen gör inte listen högre', /kbChips: \{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 \}/.test(ui));
+const fit = (screenH, kbH, dockH, dev) => {
+  const room = screenH - kbH - dockH;
+  const lines = Math.max(1, Math.min(dev ? 2 : 3, Math.floor((room - 53 - (dev ? 25 : 0)) / 16)));
+  const body = Math.max(56, lines * 16 + (dev ? 3 + 22 : 0));
+  return 6 + 2 + 12 + 26 + 5 + body <= room;
+};
+ok('iPhone i liggande (393 pt, tangentbord 223): kortet slutar ovanför listen, även i Dev scan', fit(393, 223, 57, true) && fit(393, 223, 57, false));
+ok('iPhone SE i liggande (375 pt, tangentbord 209): också', fit(375, 209, 57, true) && fit(375, 209, 57, false));
 
 console.log('5. Adjust ring (Dev scan)');
 const body = RA.dragRect({ x: 0.2, y: 0.3, w: 0.05, h: 0.02 }, 'body', 0.01, -0.005);

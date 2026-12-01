@@ -434,6 +434,12 @@ function CrossRefBody(p: CrossRefProps & { closeRef: MutableRefObject<() => void
 
   const landscape = width > height;
   const showBook = landscape || upright;
+  // Plats för frågan ovanför listen på tangentbordet: kortets fasta delar (avstånd överst 6, ram 2, marginaler 12,
+  // platsraden 26 + 5, luft 2 = 53) och i Dev scan ringraden (22 + 3) dras av; en rad text är 16 pt. Högst 2 rader
+  // i Dev scan, 3 annars, minst 1. Fotobiten är 56 pt hög och ryms bredvid.
+  const [dockH, setDockH] = useState(57);
+  const roomAbove = kb > 0 ? height - kb - dockH : height - dockH - insets.bottom;
+  const reasonLines = Math.max(1, Math.min(ed?.onRingVerdict ? 2 : 3, Math.floor((roomAbove - 53 - (ed?.onRingVerdict ? 25 : 0)) / 16)));
   // Var cellen är: sidan (vänster eller höger i uppslaget), raden och kolumnen.
   const selWhere = (() => {
     if (!sel || !selBook || !selRow) return null;
@@ -522,96 +528,99 @@ function CrossRefBody(p: CrossRefProps & { closeRef: MutableRefObject<() => void
         </View>
       </View>
 
-      {/* Vald cell (design A, 2026-12-01): kortet överst med fotobiten, var cellen är (sida, rad, kolumn), frågan och
-          knapparna; fältet, förslagen och Save i listen ovanför tangentbordet, så att det man skriver alltid syns. */}
+      {/* Vald cell (design A, 2026-12-01; omgjord samma dag): rad 1 över hela kortet med var cellen är (sida, rad,
+          kolumn) och knapparna; rad 2 med fotobiten och frågan (+ ringraden i Dev scan). Frågans rader räknas ut efter
+          platsen ovanför listen på tangentbordet, så att inget hamnar bakom den. */}
       {sel && selRow && (
         <View style={[s.edit, { left: insets.left + 8, right: insets.right + 8, borderColor: selSkip ? Colors.cardBorder : selOpen ? Colors.danger + 'BB' : Colors.primary }]}>
-          {/* Nyckel per cell: fotobiten byggs om från början för varje vald cell, så att den aldrig visar förra cellens bild. */}
-          <CellSnippet key={`${sel.page}|${sel.rowKey}|${sel.field ?? sel.colId}`} photo={ed?.photo(sel.page) ?? null} grid={p.spreads.find((x) => x.page === sel.page)?.grid ?? null}
-            rowIndex={selRow.rowIndex + (selCheck?.rect ? 0 : selShift)} field={sel.field} danger={selOpen} srcRowIndex={selSrc?.rowIndex ?? null}
-            col={sel.gridIndex != null ? p.spreads.find((x) => x.page === sel.page)?.grid?.columns[sel.gridIndex] ?? null : null}
-            override={selAdj ? toRect(selAdj) : selCheck?.rect ?? null} rowOnly={!selAdj && selCheck?.status === 'missing'}
-            badge={selAdj ? 'adjusted' : checked ? 'checked' : selCheck?.status === 'pending' ? 'pending' : null} />
-          <View style={{ flex: 1, gap: 4 }}>
-            <View style={s.editTop}>
-              {selWhere && (
-                <View style={s.whereBox} accessibilityRole="text" accessibilityLabel={`Page ${selWhere.page ?? ''} ${selWhere.side}, row ${selWhere.row} of ${selWhere.rows}, column ${selWhere.col}`}>
-                  <WhereItem label="PAGE" value={selWhere.page != null ? String(selWhere.page) : '–'} sub={selWhere.side} first />
-                  <WhereItem label="ROW" value={String(selWhere.row)} sub={`of ${selWhere.rows}`} />
-                  <WhereItem label="COLUMN" value={selWhere.col} />
+          <View style={s.editTop}>
+            {selWhere && (
+              <View style={s.whereBox} accessibilityRole="text" accessibilityLabel={`Page ${selWhere.page ?? ''} ${selWhere.side}, row ${selWhere.row} of ${selWhere.rows}, column ${selWhere.col}`}>
+                <WhereItem label="PAGE" value={selWhere.page != null ? String(selWhere.page) : '–'} sub={selWhere.side} first />
+                <WhereItem label="ROW" value={String(selWhere.row)} sub={`of ${selWhere.rows}`} />
+                <WhereItem label="COLUMN" value={selWhere.col} grow />
+              </View>
+            )}
+            <View style={{ flex: 1 }} />
+            {hist.length > 0 && (
+              <TouchableOpacity onPress={goPrev} style={s.topBtn} hitSlop={{ top: 8, bottom: 8 }} accessibilityRole="button" accessibilityLabel="Previous" accessibilityHint="Goes back to the cell you checked before this one">
+                <Ionicons name="chevron-back" size={14} color="#FFFFFF" />
+                <Text style={s.topBtnText}>Previous</Text>
+              </TouchableOpacity>
+            )}
+            {ed?.onDiscard && (selSkip ? (
+              <TouchableOpacity onPress={restore} style={[s.topBtn, s.restoreBtn]} hitSlop={{ top: 8, bottom: 8 }} accessibilityRole="button">
+                <Ionicons name="arrow-undo" size={14} color={Colors.primary} />
+                <Text style={[s.topBtnText, { color: Colors.primary }]}>Restore flight</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity onPress={discard} style={[s.topBtn, s.discardBtn]} hitSlop={{ top: 8, bottom: 8 }} accessibilityRole="button" accessibilityHint="This row is not saved. You can restore it.">
+                <Ionicons name="trash-outline" size={14} color={Colors.danger} />
+                <Text style={[s.topBtnText, { color: Colors.danger }]}>Discard flight</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <View style={s.editBody}>
+            {/* Nyckel per cell: fotobiten byggs om från början för varje vald cell, så att den aldrig visar förra cellens bild. */}
+            <CellSnippet key={`${sel.page}|${sel.rowKey}|${sel.field ?? sel.colId}`} photo={ed?.photo(sel.page) ?? null} grid={p.spreads.find((x) => x.page === sel.page)?.grid ?? null}
+              rowIndex={selRow.rowIndex + (selCheck?.rect ? 0 : selShift)} field={sel.field} danger={selOpen} srcRowIndex={selSrc?.rowIndex ?? null}
+              col={sel.gridIndex != null ? p.spreads.find((x) => x.page === sel.page)?.grid?.columns[sel.gridIndex] ?? null : null}
+              override={selAdj ? toRect(selAdj) : selCheck?.rect ?? null} rowOnly={!selAdj && selCheck?.status === 'missing'}
+              badge={selAdj ? 'adjusted' : checked ? 'checked' : selCheck?.status === 'pending' ? 'pending' : null} />
+            <View style={{ flex: 1, gap: 3 }}>
+              {selSkip ? (
+                <Text style={s.editReason} numberOfLines={2}>Discarded. This row isn't saved. Restore it if it is a real flight.</Text>
+              ) : sel.field ? (
+                <Text style={[s.editReason, selOpen && { color: Colors.danger }]} numberOfLines={reasonLines}>
+                  {selSrc ? <Text style={{ color: Colors.primary }}>{`Same as row ${selSrc.rowIndex}. `}</Text> : null}
+                  {bad ? "That doesn't look right for this column. Check the value."
+                    : selOpen && selIssue ? `Claude is unsure: ${cleanReason(selIssue.reason)}${seen.note}${selCheck?.status === 'missing' && !selAdj ? " The cell couldn't be pinned down on your photo, so the whole row is shown." : ''}`
+                    : seen.note ? `From your photo.${seen.note}` : 'From your photo. Change it if it is wrong.'}
+                </Text>
+              ) : naming ? (
+                <Text style={s.editReason} numberOfLines={2}>Blades doesn't save this column yet. What is in it? You choose once, for the whole column.</Text>
+              ) : (
+                <Text style={s.editReason} numberOfLines={2}>This column is worked out from the flight. Change it under Edit flight in the report.</Text>
+              )}
+              {ed?.onRingVerdict && sel.field && !selSkip && (
+                <View style={s.ringRow}>
+                  <Text style={s.ringLabel}>RING ON THE RIGHT CELL?</Text>
+                  {RING_ANSWERS.map(({ v, label: l }) => {
+                    const on = ringNow === v;
+                    return (
+                      <TouchableOpacity key={v} onPress={() => answerRing(v)} hitSlop={{ top: 6, bottom: 6 }}
+                        style={[s.ringChip, on && (v === 'right' ? s.ringOk : v === 'wrong' ? s.ringBad : s.ringMid)]}
+                        accessibilityRole="radio" accessibilityState={{ checked: on }}>
+                        <Text style={[s.ringChipText, on && v === 'right' && s.ringChipTextOn]}>{l}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                  {ed.onRingAdjust && ed.photo(sel.page) && (
+                    <TouchableOpacity onPress={openAdjust} hitSlop={{ top: 6, bottom: 6 }} style={[s.ringChip, s.adjustChip]} accessibilityRole="button"
+                      accessibilityHint="Opens the photo big so you can move and resize the ring">
+                      <Ionicons name="move" size={11} color={'#7FE6F5'} />
+                      <Text style={s.ringChipText}>{selAdj ? 'Adjusted' : 'Adjust ring'}</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               )}
-              <View style={{ flex: 1 }} />
-              {hist.length > 0 && (
-                <TouchableOpacity onPress={goPrev} style={s.topBtn} hitSlop={{ top: 8, bottom: 8 }} accessibilityRole="button" accessibilityLabel="Previous" accessibilityHint="Goes back to the cell you checked before this one">
-                  <Ionicons name="chevron-back" size={14} color="#FFFFFF" />
-                  <Text style={s.topBtnText}>Previous</Text>
-                </TouchableOpacity>
+              {naming && (
+                <View style={s.editRow}>
+                  <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={s.kindChips}>
+                    {kinds.kinds.map((f) => (
+                      <TouchableOpacity key={f} onPress={() => nameColumn(f)} style={[s.kindChip, f === kinds.guess && s.kindChipGuess]}
+                        accessibilityRole="button" accessibilityLabel={`This column is ${kindLabel(f)}`}>
+                        <Text style={[s.kindChipText, f === kinds.guess && s.kindChipGuessText]}>{kindLabel(f)}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                  <TouchableOpacity onPress={unpick} style={s.editCancel} accessibilityRole="button"><Text style={s.editCancelText}>Not now</Text></TouchableOpacity>
+                </View>
               )}
-              {ed?.onDiscard && (selSkip ? (
-                <TouchableOpacity onPress={restore} style={[s.topBtn, s.restoreBtn]} hitSlop={{ top: 8, bottom: 8 }} accessibilityRole="button">
-                  <Ionicons name="arrow-undo" size={14} color={Colors.primary} />
-                  <Text style={[s.topBtnText, { color: Colors.primary }]}>Restore flight</Text>
-                </TouchableOpacity>
-              ) : (
-                <TouchableOpacity onPress={discard} style={[s.topBtn, s.discardBtn]} hitSlop={{ top: 8, bottom: 8 }} accessibilityRole="button" accessibilityHint="This row is not saved. You can restore it.">
-                  <Ionicons name="trash-outline" size={14} color={Colors.danger} />
-                  <Text style={[s.topBtnText, { color: Colors.danger }]}>Discard flight</Text>
-                </TouchableOpacity>
-              ))}
+              {((!sel.field && !naming) || selSkip) && (
+                <TouchableOpacity onPress={unpick} style={[s.editCancel, { alignSelf: 'flex-start' }]}><Text style={s.editCancelText}>OK</Text></TouchableOpacity>
+              )}
             </View>
-            {selSkip ? (
-              <Text style={s.editReason} numberOfLines={2}>Discarded. This row isn't saved. Restore it if it is a real flight.</Text>
-            ) : sel.field ? (
-              <Text style={[s.editReason, selOpen && { color: Colors.danger }]} numberOfLines={ed?.onRingVerdict ? 2 : 3}>
-                {selSrc ? <Text style={{ color: Colors.primary }}>{`Same as row ${selSrc.rowIndex}. `}</Text> : null}
-                {bad ? "That doesn't look right for this column. Check the value."
-                  : selOpen && selIssue ? `Claude is unsure: ${cleanReason(selIssue.reason)}${seen.note}${selCheck?.status === 'missing' && !selAdj ? " The cell couldn't be pinned down on your photo, so the whole row is shown." : ''}`
-                  : seen.note ? `From your photo.${seen.note}` : 'From your photo. Change it if it is wrong.'}
-              </Text>
-            ) : naming ? (
-              <Text style={s.editReason} numberOfLines={2}>Blades doesn't save this column yet. What is in it? You choose once, for the whole column.</Text>
-            ) : (
-              <Text style={s.editReason} numberOfLines={2}>This column is worked out from the flight. Change it under Edit flight in the report.</Text>
-            )}
-            {ed?.onRingVerdict && sel.field && !selSkip && (
-              <View style={s.ringRow}>
-                <Text style={s.ringLabel}>RING ON THE RIGHT CELL?</Text>
-                {RING_ANSWERS.map(({ v, label: l }) => {
-                  const on = ringNow === v;
-                  return (
-                    <TouchableOpacity key={v} onPress={() => answerRing(v)} hitSlop={{ top: 6, bottom: 6 }}
-                      style={[s.ringChip, on && (v === 'right' ? s.ringOk : v === 'wrong' ? s.ringBad : s.ringMid)]}
-                      accessibilityRole="radio" accessibilityState={{ checked: on }}>
-                      <Text style={[s.ringChipText, on && v === 'right' && s.ringChipTextOn]}>{l}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-                {ed.onRingAdjust && ed.photo(sel.page) && (
-                  <TouchableOpacity onPress={openAdjust} hitSlop={{ top: 6, bottom: 6 }} style={[s.ringChip, s.adjustChip]} accessibilityRole="button"
-                    accessibilityHint="Opens the photo big so you can move and resize the ring">
-                    <Ionicons name="move" size={11} color={'#7FE6F5'} />
-                    <Text style={s.ringChipText}>{selAdj ? 'Adjusted' : 'Adjust ring'}</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            )}
-            {naming && (
-              <View style={s.editRow}>
-                <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={s.kindChips}>
-                  {kinds.kinds.map((f) => (
-                    <TouchableOpacity key={f} onPress={() => nameColumn(f)} style={[s.kindChip, f === kinds.guess && s.kindChipGuess]}
-                      accessibilityRole="button" accessibilityLabel={`This column is ${kindLabel(f)}`}>
-                      <Text style={[s.kindChipText, f === kinds.guess && s.kindChipGuessText]}>{kindLabel(f)}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-                <TouchableOpacity onPress={unpick} style={s.editCancel} accessibilityRole="button"><Text style={s.editCancelText}>Not now</Text></TouchableOpacity>
-              </View>
-            )}
-            {((!sel.field && !naming) || selSkip) && (
-              <TouchableOpacity onPress={unpick} style={[s.editCancel, { alignSelf: 'flex-start' }]}><Text style={s.editCancelText}>OK</Text></TouchableOpacity>
-            )}
           </View>
         </View>
       )}
@@ -619,7 +628,7 @@ function CrossRefBody(p: CrossRefProps & { closeRef: MutableRefObject<() => void
       {/* Listen på tangentbordet: Cancel, fältet (stort), det som stod innan, förslagen och Save. Utan tangentbord
           ligger den längst ned. */}
       {sel?.field && selRow && !selSkip && !adjusting && (
-        <View style={[s.dock, { bottom: kb, paddingLeft: insets.left + 12, paddingRight: insets.right + 12, paddingBottom: kb > 0 ? 7 : Math.max(7, insets.bottom) }]}>
+        <View onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== dockH) setDockH(h); }} style={[s.dock, { bottom: kb, paddingLeft: insets.left + 12, paddingRight: insets.right + 12, paddingBottom: kb > 0 ? 7 : Math.max(7, insets.bottom) }]}>
           <TouchableOpacity onPress={unpick} style={s.dockX} accessibilityRole="button" accessibilityLabel="Cancel">
             <Ionicons name="close" size={18} color={Colors.textSecondary} />
           </TouchableOpacity>
@@ -686,11 +695,11 @@ function CrossRefBody(p: CrossRefProps & { closeRef: MutableRefObject<() => void
 }
 
 // Platsraden i rutan: en liten rubrik och ett stort värde (PAGE 70 left · ROW 1 of 12 · COLUMN Registration).
-function WhereItem({ label: l, value, sub, first }: { label: string; value: string; sub?: string; first?: boolean }) {
+function WhereItem({ label: l, value, sub, first, grow }: { label: string; value: string; sub?: string; first?: boolean; grow?: boolean }) {
   return (
-    <View style={[s.whereItem, !first && s.whereDivider]}>
+    <View style={[s.whereItem, !first && s.whereDivider, grow ? { flexShrink: 1 } : { flexShrink: 0 }]}>
       <Text style={s.whereLabel}>{l}</Text>
-      <Text style={s.whereValue} numberOfLines={1}>{value}{sub ? <Text style={s.whereSub}>{` ${sub}`}</Text> : null}</Text>
+      <Text style={[s.whereValue, grow && { flexShrink: 1 }]} numberOfLines={1}>{value}{sub ? <Text style={s.whereSub}>{` ${sub}`}</Text> : null}</Text>
     </View>
   );
 }
@@ -706,7 +715,7 @@ function keyboardFor(field: string, timeFormat: 'decimal' | 'hhmm') {
 
 // En bit av fotot: cellen (inringad) med lite av grannarna runt om, i fotots egna proportioner.
 // Ett ditto-tecken: biten sträcker sig upp till raden där värdet står utskrivet, som ringas in i blått.
-const SNIP_H = 66, SNIP_W = 230, SNIP_H_MAX = 120;
+const SNIP_H = 56, SNIP_W = 190, SNIP_H_MAX = 56;   // ditto: båda raderna skalas in i samma höjd
 // Kolumnen i rutnätet (col) när den är känd — även en kolumn utan fält; annars kolumnen för fältet.
 // override: ringen där kontrollen hittade cellen (services/scanCellCheck.ts). rowOnly: cellen gick inte att hitta
 // på fotot — raden markeras i stället för en ring kring en gissad cell.
@@ -767,14 +776,15 @@ function CellSnippet({ photo, grid, rowIndex, field, danger, srcRowIndex, col, o
 }
 
 const s = StyleSheet.create({
-  edit: { position: 'absolute', top: 6, flexDirection: 'row', gap: 12, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, backgroundColor: '#0F1E3A', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
+  editBody: { flexDirection: 'row', gap: 12 },
+  edit: { position: 'absolute', top: 6, gap: 5, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, backgroundColor: '#0F1E3A', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
   editLabel: { color: Colors.textSecondary, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   editTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  whereBox: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, paddingVertical: 3, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.05)' },
-  whereItem: { paddingHorizontal: 10, gap: 1, flexShrink: 1 },
+  whereBox: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, height: 26, borderRadius: 9, backgroundColor: 'rgba(255,255,255,0.06)' },
+  whereItem: { flexDirection: 'row', alignItems: 'baseline', gap: 5, paddingHorizontal: 10 },
   whereDivider: { borderLeftWidth: 1, borderLeftColor: 'rgba(127,168,200,0.28)' },
   whereLabel: { color: '#8FA8C0', fontSize: 8.5, fontWeight: '800', letterSpacing: 1.1 },
-  whereValue: { color: '#FFFFFF', fontSize: 15, lineHeight: 18, fontWeight: '800' },
+  whereValue: { color: '#FFFFFF', fontSize: 14.5, fontWeight: '800' },
   whereSub: { color: Colors.textSecondary, fontSize: 11, fontWeight: '600' },
   dock: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 7, backgroundColor: '#0F1E3A', borderTopWidth: 1, borderTopColor: Colors.cardBorder },
   dockX: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: Colors.cardBorder, alignItems: 'center', justifyContent: 'center' },
@@ -786,13 +796,13 @@ const s = StyleSheet.create({
   snipBadgeText: { fontSize: 8.5, fontWeight: '800', letterSpacing: 0.7 },
   ringRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   ringLabel: { color: Colors.textMuted, fontSize: 9.5, fontWeight: '800', letterSpacing: 1, marginRight: 2 },
-  ringChip: { height: 26, paddingHorizontal: 10, borderRadius: 13, borderWidth: 1, borderColor: Colors.cardBorder, alignItems: 'center', justifyContent: 'center' },
+  ringChip: { height: 22, paddingHorizontal: 10, borderRadius: 13, borderWidth: 1, borderColor: Colors.cardBorder, alignItems: 'center', justifyContent: 'center' },
   ringOk: { backgroundColor: Colors.success, borderColor: Colors.success },
   ringBad: { backgroundColor: Colors.danger, borderColor: Colors.danger },
   ringMid: { backgroundColor: 'rgba(255,255,255,0.14)' },
   ringChipText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
   ringChipTextOn: { color: '#0A1628', fontWeight: '800' },
-  topBtn: { height: 28, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 11, borderRadius: 14, borderWidth: 1, borderColor: Colors.cardBorder, backgroundColor: 'rgba(255,255,255,0.05)' },
+  topBtn: { height: 26, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 11, borderRadius: 14, borderWidth: 1, borderColor: Colors.cardBorder, backgroundColor: 'rgba(255,255,255,0.05)' },
   topBtnText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' },
   discardBtn: { borderColor: Colors.danger + '99', backgroundColor: Colors.danger + '14' },
   restoreBtn: { borderColor: Colors.primary + '99', backgroundColor: Colors.primary + '14' },
@@ -818,7 +828,7 @@ const s = StyleSheet.create({
   kindChipText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
   kindChipGuessText: { color: '#0A1628', fontWeight: '800' },
   kbBar: { position: 'absolute', left: 0, right: 0, backgroundColor: '#0F1E3A', borderTopWidth: 1, borderTopColor: Colors.cardBorder },
-  kbChips: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  kbChips: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
   kbLabel: { color: Colors.textSecondary, fontSize: 9.5, fontWeight: '800', letterSpacing: 1, marginRight: 2 },
   kbChip: { height: 34, paddingHorizontal: 16, borderRadius: 17, borderWidth: 1, borderColor: Colors.primary, backgroundColor: Colors.primary + '1F', alignItems: 'center', justifyContent: 'center' },
   kbChipText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800', letterSpacing: 0.5 },
