@@ -19,6 +19,7 @@ import {
 import { pageStep } from '../../services/scanFormat';
 import { coinsPerSpread as spreadCost } from '../../utils/tokenGate';
 import { label as fieldLabel } from '../../services/scanFields';
+import { OnboardingImportSkip, useFromOnboarding, leaveToDashboard } from '../../components/onboarding/OnboardingImportSkip';
 
 // "Scan your whole logbook": alla uppslag läggs till på en gång. Varje foto förbereds direkt (boken letas upp,
 // vrids, rätas och beskärs) och formatet läses från första uppslaget, så att varje omgång går rakt till
@@ -36,6 +37,15 @@ export default function ScanBookScreen() {
   const cameraAvailable = isScanCameraAvailable();
   const [sourcePicker, setSourcePicker] = useState(false);
   const [adding, setAdding] = useState(false);
+  // "Save for later" (2026-12-01): fotona och delarna ligger kvar på telefonen; en ruta säger var man fortsätter.
+  // Från onboardingen landar man sedan på dashboarden, annars där man kom ifrån.
+  const fromOnboarding = useFromOnboarding();
+  const [laterOpen, setLaterOpen] = useState(false);
+  const leaveForLater = () => {
+    setLaterOpen(false);
+    // Rutan (en native Modal) hinner stängas innan man lämnar sidan.
+    setTimeout(() => { if (fromOnboarding) leaveToDashboard(); else router.back(); }, 400);
+  };
 
   useEffect(() => { st.load(); }, []);
   useEffect(() => { useDevScanStore.getState().stop(); }, []);   // hela boken är aldrig en dev-skanning
@@ -164,6 +174,8 @@ export default function ScanBookScreen() {
 
   return (
     <ScrollView style={s.container} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      {/* Från onboardingen: Skip for now innan några foton lagts till (sedan: Save for later nedan). */}
+      <OnboardingImportSkip kind="scan" show={photos.length === 0} />
       <View style={s.hero}>
         <Text style={s.title}>Scan your whole logbook</Text>
         <Text style={s.subtitle}>
@@ -181,6 +193,32 @@ export default function ScanBookScreen() {
         </TouchableOpacity>
       ) : (
         <>
+          {/* Nu eller senare: en del i taget nu, eller spara allt och fortsätt en annan gång. */}
+          {!allSaved && (
+            <View style={[s.card, { borderColor: Colors.primary + '55' }]}>
+              <Text style={s.cardTitle}>Now or later</Text>
+              <Text style={s.body}>
+                {nextPart
+                  ? `Check part ${nextPart.number} now (${nextPart.photos.length === 1 ? 'one spread' : `${nextPart.photos.length} spreads`}), or save your photos and carry on another time.`
+                  : 'Save your photos and carry on another time.'}
+              </Text>
+              <View style={s.laterRow}>
+                {nextPart && (
+                  <TouchableOpacity style={[s.primaryBtn, { flex: 1 }, (nextPart.photos.some((ph) => ph.status === 'waiting' || ph.status === 'preparing') || formatStatus === 'reading') && { opacity: 0.45 }]}
+                    onPress={() => startPart(nextPart)} disabled={nextPart.photos.some((ph) => ph.status === 'waiting' || ph.status === 'preparing') || formatStatus === 'reading'}
+                    activeOpacity={0.85} accessibilityRole="button">
+                    <Text style={s.primaryBtnText}>{`Scan part ${nextPart.number} now`}</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity style={[s.laterBtn, { flex: 1 }]} onPress={() => setLaterOpen(true)} activeOpacity={0.85} accessibilityRole="button"
+                  accessibilityHint="Keeps your photos on this phone so you can continue later">
+                  <Ionicons name="bookmark-outline" size={16} color={Colors.primary} />
+                  <Text style={s.laterBtnText}>Save for later</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
           {/* Fotona: miniatyrer i bokens ordning, med sidnummer och läge */}
           <View style={s.card}>
             <View style={s.cardHead}>
@@ -354,6 +392,21 @@ export default function ScanBookScreen() {
         </>
       )}
 
+      {/* Save for later: var man fortsätter */}
+      <GlassDialog
+        visible={laterOpen}
+        onClose={() => setLaterOpen(false)}
+        eyebrow="SAVED FOR LATER"
+        title="Your logbook scan is kept"
+        body={[
+          `Your ${photos.length === 1 ? 'spread is' : `${photos.length} spreads are`} saved on this phone${working ? ', and Blades keeps straightening them in the background' : ''}.`,
+          (project?.sessionsSaved ?? 0) > 0 ? `The ${project!.sessionsSaved === 1 ? 'part' : `${project!.sessionsSaved} parts`} you've checked ${project!.sessionsSaved === 1 ? 'is' : 'are'} already in your logbook.` : '',
+          'Carry on any time: Settings → Import → Logbook scan → Whole logbook.',
+        ].filter(Boolean).join(' ')}
+        primary={{ label: fromOnboarding ? 'Go to my logbook' : 'OK', onPress: leaveForLater }}
+        secondary={{ label: 'Keep scanning', onPress: () => setLaterOpen(false) }}
+      />
+
       <GlassDialog
         visible={sourcePicker}
         onClose={() => setSourcePicker(false)}
@@ -445,6 +498,9 @@ const s = StyleSheet.create({
   startBtnText: { color: Colors.background, fontSize: 14, fontWeight: '800' },
   doneTitle: { color: Colors.textPrimary, fontSize: 15, fontWeight: '800' },
   primaryBtn: { alignItems: 'center', paddingVertical: 12, borderRadius: 12, backgroundColor: Colors.primary },
+  laterRow: { flexDirection: 'row', gap: 10 },
+  laterBtn: { flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: Colors.primary + '88' },
+  laterBtnText: { color: Colors.primary, fontSize: 15, fontWeight: '800' },
   primaryBtnText: { color: Colors.background, fontSize: 15, fontWeight: '800' },
   discard: { color: Colors.dangerLight, fontSize: 13.5, fontWeight: '700' },
 

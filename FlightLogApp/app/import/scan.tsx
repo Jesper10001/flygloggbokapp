@@ -74,7 +74,8 @@ export default function ScanImportScreen() {
     if (!paying && !wholeBook?.photos.length) { presentPaywall('Logbook scan'); return; }
     if (!(await ready())) return;
     // replace: startsidan är ett modalfönster; granskningen och kameran öppnas ovanpå helbokssidan.
-    router.replace('/import/scan-book');
+    // Från onboardingen följer det med, så att hela boken också kan sparas till senare och landa på dashboarden.
+    router.replace((from === 'onboarding' ? '/import/scan-book?from=onboarding' : '/import/scan-book') as any);
   };
 
   // Läses om när man kommer tillbaka från loggbokssidan (där mallen väljs).

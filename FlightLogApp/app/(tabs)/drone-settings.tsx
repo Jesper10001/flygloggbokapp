@@ -29,6 +29,7 @@ import { TourSpot } from '../../components/TourSpot';
 import { useFlightStore } from '../../store/flightStore';
 import { refreshEntitlement } from '../../services/purchases';
 import { redeemAndApply } from '../../services/promo';
+import { PromoRedeemDialog } from '../../components/PromoCodeField';
 import { useTokenQuotaStore } from '../../store/tokenQuotaStore';
 import { coinShopAvailable } from '../../services/coinPacks';
 import { UpgradeCard, CoinsCard, type PlanTheme } from '../../components/PlanCoinsSection';
@@ -78,6 +79,7 @@ export default function DroneSettingsScreen() {
   const setAltUnit = useAltitudeUnitStore((s) => s.setUnit);
   const [locGranted, setLocGranted] = useState(false);
   const [showCoinInfo, setShowCoinInfo] = useState(false);
+  const [promoOpen, setPromoOpen] = useState(false);   // kodrutan med det tredelade fältet (components/PromoCodeField)
   const planTheme: PlanTheme = { card: DR.surface, border: DR.border, text: DR.text, label: DR.text3, accent };
   const appLockEnabled = useAppLockStore((s) => s.enabled);
   const appLockAvailable = useAppLockStore((s) => s.available);
@@ -471,19 +473,7 @@ export default function DroneSettingsScreen() {
               } },
             ]);
           }}
-          onPress={() => {
-            Alert.prompt(
-              'Redeem promo code',
-              'Enter your code for Blades Premium, Blades Max or Blade coins.',
-              async (code?: string) => {
-                const c = (code ?? '').trim();
-                if (!c) return;
-                const res = await redeemAndApply(c);
-                Alert.alert(res.title, res.body);
-              },
-              'plain-text',
-            );
-          }} />
+          onPress={() => setPromoOpen(true)} />
       </SectionCard>
       )}
 
@@ -526,6 +516,7 @@ export default function DroneSettingsScreen() {
         accent={accent}
         text={{ title: 'Export logbook pages', choose: 'Choose how many of your latest page spreads to export as a PDF.', whole: 'Whole logbook', customPages: 'Custom pages', of: 'of', exportBtn: 'Export PDF' }}
       />
+      <PromoRedeemDialog visible={promoOpen} onClose={() => setPromoOpen(false)} />
     </ScrollView>
   );
 }

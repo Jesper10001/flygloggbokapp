@@ -10,6 +10,7 @@ import type { PurchasesOffering, PurchasesPackage } from 'react-native-purchases
 import { useFlightStore } from '../../store/flightStore';
 import { setSetting, getSetting } from '../../db/flights';
 import { redeemAndApply } from '../../services/promo';
+import { PromoCodeField } from '../../components/PromoCodeField';
 import { getPremiumOffering, purchasePackage, restorePurchases, refreshTokenQuota } from '../../services/purchases';
 import { useToastStore } from '../../components/Toast';
 import { GlassDialog, DialogIcon } from '../../components/GlassDialog';
@@ -231,21 +232,8 @@ export default function PremiumScreen() {
         primary={{ label: promoBusy ? 'Checking…' : 'Apply', onPress: applyPromo, disabled: promoBusy || !promoCode.trim() }}
         secondary={{ label: 'Cancel', onPress: () => { setPromoOpen(false); setPromoCode(''); } }}
       >
-        <TextInput
-          value={promoCode}
-          onChangeText={setPromoCode}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          placeholder="Code"
-          placeholderTextColor={N.text4}
-          style={{
-            alignSelf: 'stretch', marginTop: 16, height: 52, borderRadius: 16, paddingHorizontal: 16, textAlign: 'center',
-            backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.2)',
-            color: N.text, fontSize: 18, fontWeight: '700', letterSpacing: 2,
-          }}
-          returnKeyType="done"
-          onSubmitEditing={applyPromo}
-        />
+        {/* Koden i tre fält: BLADESMAX · XXXX · XXXX, bindestrecken sätts av appen (components/PromoCodeField). */}
+        <PromoCodeField value={promoCode} onChange={setPromoCode} onSubmit={applyPromo} textColor={N.text} mutedColor={N.text4} />
       </GlassDialog>
     </View>
   );

@@ -37,6 +37,7 @@ import { useTokenQuotaStore } from '../../store/tokenQuotaStore';
 import { coinShopAvailable } from '../../services/coinPacks';
 import { refreshEntitlement } from '../../services/purchases';
 import { redeemAndApply } from '../../services/promo';
+import { PromoRedeemDialog } from '../../components/PromoCodeField';
 import { useAppLockStore } from '../../store/appLockStore';
 import { useAiConsentStore } from '../../store/aiConsentStore';
 import { requestAiConsent } from '../../services/aiConsent';
@@ -58,6 +59,7 @@ export default function CrewSettingsScreen() {
   const [exporting, setExporting] = useState(false);
   const [expanded, setExpanded] = useState<Section | null>(null);
   const [showCoinInfo, setShowCoinInfo] = useState(false);
+  const [promoOpen, setPromoOpen] = useState(false);   // kodrutan med det tredelade fältet (components/PromoCodeField)
   const [profileName, setProfileName] = useState('');
   const [signature, setSignature] = useState<SignatureData | null>(null);
   const [locGranted, setLocGranted] = useState(false);
@@ -321,14 +323,7 @@ export default function CrewSettingsScreen() {
                   } },
                 ]);
               }}
-              onClick={() => {
-                Alert.prompt('Redeem promo code', 'Enter your code for Blades Premium, Blades Max or Blade coins.', async (code?: string) => {
-                  const c = (code ?? '').trim();
-                  if (!c) return;
-                  const res = await redeemAndApply(c);
-                  Alert.alert(res.title, res.body);
-                }, 'plain-text');
-              }} />
+              onClick={() => setPromoOpen(true)} />
           ) : null}
         </Card>
       )}
@@ -341,6 +336,7 @@ export default function CrewSettingsScreen() {
 
       {/* Blade coins — förklarande popup (= pilotens) */}
       <CoinInfoDialog visible={showCoinInfo} onClose={() => setShowCoinInfo(false)} shopHint={(isPremium || isMax) && coinShopAvailable()} />
+      <PromoRedeemDialog visible={promoOpen} onClose={() => setPromoOpen(false)} />
     </ScrollView>
   );
 }

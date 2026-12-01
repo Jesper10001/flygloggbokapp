@@ -35,6 +35,7 @@ import { useProfileStore, type SubRole } from '../../store/profileStore';
 import { PremiumModal } from '../../components/PremiumModal';
 import { refreshEntitlement } from '../../services/purchases';
 import { redeemAndApply } from '../../services/promo';
+import { PromoRedeemDialog } from '../../components/PromoCodeField';
 import { clearDroneRegistryCategories, getDroneFlightCount, listCertificates } from '../../db/drones';
 import { getSetting, setSetting } from '../../db/flights';
 import { SignatureView, type SignatureData } from '../../components/SignaturePad';
@@ -82,6 +83,7 @@ export default function SettingsScreen() {
   const [exportingCSV, setExportingCSV] = useState(false);
   const [exportingPages, setExportingPages] = useState(false);
   const [pagesModal, setPagesModal] = useState(false);
+  const [promoOpen, setPromoOpen] = useState(false);   // kodrutan med det tredelade fältet (components/PromoCodeField)
   const [pagesTotal, setPagesTotal] = useState(0);
   const [pagesChoice, setPagesChoice] = useState<number | 'whole' | 'custom'>(3);
   const [pagesCustom, setPagesCustom] = useState('');
@@ -712,19 +714,7 @@ export default function SettingsScreen() {
               } },
             ]);
           }}
-          onClick={() => {
-            Alert.prompt(
-              'Redeem promo code',
-              'Enter your code for Blades Premium, Blades Max or Blade coins.',
-              async (code?: string) => {
-                const c = (code ?? '').trim();
-                if (!c) return;
-                const res = await redeemAndApply(c);
-                Alert.alert(res.title, res.body);
-              },
-              'plain-text',
-            );
-          }}
+          onClick={() => setPromoOpen(true)}
         />
       </Card>
       )}
@@ -796,6 +786,7 @@ export default function SettingsScreen() {
         text={{ title: t('export_logbook_pages'), choose: t('dlb_export_choose'), whole: 'Whole logbook', customPages: 'Custom pages', of: t('dlb_export_max'), note: t('dlb_export_note'), exportBtn: t('dlb_export_btn') }}
       />
 
+      <PromoRedeemDialog visible={promoOpen} onClose={() => setPromoOpen(false)} />
     </ScrollView>
   );
 }

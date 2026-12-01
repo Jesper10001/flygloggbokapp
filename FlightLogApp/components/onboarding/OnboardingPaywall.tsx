@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, ScrollView, ActivityIndicator, Linking, StyleSheet, TextInput } from 'react-native';
 import { GlassDialog, DialogIcon } from '../GlassDialog';
 import { redeemAndApply } from '../../services/promo';
+import { PromoCodeField } from '../PromoCodeField';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -237,17 +238,8 @@ export function OnboardingPaywall({ plans, pilot, lic, paper, overview = false, 
         primary={{ label: promoBusy ? 'Checking…' : 'Apply', onPress: applyPromo, disabled: promoBusy || !promoCode.trim() }}
         secondary={{ label: 'Cancel', onPress: closePromo }}
       >
-        <TextInput
-          value={promoCode}
-          onChangeText={(t) => { setPromoCode(t); setPromoMsg(''); }}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          placeholder="Code"
-          placeholderTextColor={MUTED}
-          style={s.promoInput}
-          returnKeyType="done"
-          onSubmitEditing={applyPromo}
-        />
+        {/* Koden i tre fält: BLADESMAX · XXXX · XXXX, bindestrecken sätts av appen (components/PromoCodeField). */}
+        <PromoCodeField value={promoCode} onChange={(t) => { setPromoCode(t); setPromoMsg(''); }} onSubmit={applyPromo} mutedColor={MUTED} />
       </GlassDialog>
     </View>
   );
